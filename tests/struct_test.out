@@ -1,0 +1,28 @@
+struct test
+origin: 313
+sum of &origin: 16
+moved: 1333
+points: 130
+p[3]: 309
+&points[4]: 416
+ones: 211407
+chain: 33
+last: 44
+sum of the list: 110
+label: first
+value of the global: 99
+counts: 130
+name: abc
+nodes[2].name: x
+&n->counts[2]: 16
+&n->value: 23
+&n->name[1]: 98
+unsigned compares: 2
+flags >> 28: 8
+sizeof(struct node): 44
+NODE_BYTES: 44
+sizeof(struct point *): 4
+sizeof(char): 1
+pool: 1201
+null pointer
+done

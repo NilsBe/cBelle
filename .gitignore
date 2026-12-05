@@ -1,0 +1,8 @@
+# what the checks and the bootstrap leave
+bootstrap/cbelle_new
+bootstrap/cbelle_new.exe
+*.o
+examples/**/*
+!examples/**/
+!examples/**/*.c
+__pycache__/

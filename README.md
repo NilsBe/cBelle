@@ -1,0 +1,115 @@
+# cBelle
+
+**A C compiler in a single file that compiles itself. It builds programs for Windows, Linux, macOS and microcontroller
+boards without an assembler or a linker.**
+
+cBelle turns a subset of C directly into a finished executable: an EXE for Windows, an ELF for Linux, a Mach-O for
+macOS, or a RAM image for a microcontroller board. The compiler lives in one C file of roughly 8,200 lines, written in
+the subset it compiles. It serves as the C compiler for [Asmonite](https://github.com/NilsBe/asmonite) and also runs on
+its own.
+
+[Deutsch](README.de.md)
+
+## Fifteen targets
+
+|  | x86 | x64 | ARM (32 bits) | ARM64 |
+|---|---|---|---|---|
+| **Windows** (PE) | `windows-x86` | `windows-x64` | `windows-arm` | `windows-arm64` |
+| **Linux** (ELF, with libc) | `linux-x86` | `linux-x64` | `linux-arm` | `linux-arm64` |
+| **macOS** (Mach-O, with libSystem) |  | `macos-x64` (Intel) |  |  |
+
+| Boards | Architecture | Targets |
+|---|---|---|
+| ESP32, ESP32-S3 | Xtensa | `esp32`, `esp32s3` |
+| ESP32-C3, ESP32-S31 | RISC-V (RV32IM) | `esp32c3`, `esp32s31` |
+| Raspberry Pi Pico, Pico 2 | Arm Cortex-M (Thumb-1) | `pico`, `pico2` |
+
+A program for a board runs on the Asmonite console on that board. See [boards](docs/boards.md) for board setup, and
+[targets](docs/targets.md) for calling conventions and memory layouts.
+
+## Quick start
+
+```sh
+bin\cbelle examples/common/hanoi.c hanoi.exe -I lib/windows -I lib                # Windows
+bin/cbelle examples/common/hanoi.c hanoi --target linux-x64 -I lib/linux -I lib   # Linux
+bin/cbelle examples/common/hanoi.c hanoi --target macos-x64 -I lib/macos -I lib   # macOS (Intel)
+bin/cbelle examples/common/hanoi.c hanoi --target pico -I lib/pico -I lib        # a board
+```
+
+Run `cbelle --help` to see all options. Passing `--map` writes a debugger map with lines, functions, and variables.
+
+## One readable file
+
+`cbelle.c` is split into four groups. Each section in them starts with a heading that says what it contains:
+
+| Group | Role |
+|---|---|
+| **Front end** | Lexer with `#include`, `#define`, `#ifdef`, and `#pragma`; first pass collects declarations |
+| **Code generation** | One back end per architecture: Thumb, Xtensa, RISC-V, A64, x64; x86 lives in the operations the parser calls |
+| **Parser** | Second pass: reads each function and emits machine code immediately without building a syntax tree |
+| **Output** | File writers for PE, ELF, and board images, plus the debugger map |
+
+There is no optimizer and no intermediate representation. Expressions leave results in a register, and pending operands
+go onto the stack. Details are in [internals](docs/internals.md).
+
+## Self-hosting
+
+Whichever system it runs on, cBelle compiles `cbelle.c` into the same bytes. The repository includes prebuilt starting
+binaries in `bin/`: `cbelle.exe` for Windows and `cbelle` for Linux x64. Any C compiler can build cBelle from source
+instead, producing the exact same files:
+
+```sh
+sh bootstrap/bootstrap.sh gcc      # or clang, tcc, g++ ... (Windows: bootstrap\bootstrap gcc)
+```
+
+Builds using gcc, clang, tcc, and g++ (as C++) all produce identical bytes. The bootstrap process and compiler
+requirements are covered in [bootstrap](docs/bootstrap.md).
+
+## Speed
+
+Linux x64, best of five runs, lower is faster:
+
+|  | cBelle | gcc -O0 | gcc -O2 | clang -O0 | clang -O2 | tcc |
+|---|---|---|---|---|---|---|
+| fib(35), run time | 59 ms | 64 ms | 21 ms | 55 ms | 31 ms | 77 ms |
+| quicksort of 1,000,000 ints | 143 ms | 141 ms | 74 ms | 133 ms | 76 ms | 144 ms |
+| SHA-256 of 8 MB | 192 ms | 108 ms | 44 ms | 124 ms | 50 ms | 151 ms |
+
+The generated code runs at roughly the speed of unoptimized gcc and clang, and of tcc.
+
+The compilers themselves, with `cbelle.c` (7,943 lines) as the input program:
+
+|  | cBelle | gcc -O0 | gcc -O2 | clang -O0 | clang -O2 | tcc |
+|---|---|---|---|---|---|---|
+| compile time | 102 ms | 590 ms | 3838 ms | 372 ms | 4112 ms | 30 ms |
+| size of the program it makes | 161 KB | 176 KB | 213 KB | 176 KB | 296 KB | 177 KB |
+| size of the compiler, with assembler and linker | 161 KB | 34.0 MB | 34.0 MB | 189.5 MB | 189.5 MB | 282 KB |
+
+Measurements use gcc 13.3, clang 18.1, and tcc 0.9.27. See [performance](docs/performance.md) for all seven benchmarks
+and instructions on how to run them.
+
+## Language
+
+cBelle supports a subset of C99 with 32-bit `int`: `int`, `unsigned`, `char`, pointers, `struct`, `typedef`, `enum`,
+arrays, `long long` on 64-bit targets, `#define`, `#ifdef`, and standard C statements and operators. It omits floating
+point, `goto`, local arrays, and function-like macros. Every cBelle program matches standard C semantics with unsigned
+`char` (equivalent to `-funsigned-char`). Some rules are stricter than C: mixing `int` and `unsigned`, for instance,
+requires an explicit cast. See [language](docs/language.md) for the full specification.
+
+## Examples
+
+[`examples/`](examples) contains Towers of Hanoi, quicksort, n queens, Game of Life, fixed-point Mandelbrot, exact
+digits of 100!, lists, trees, a hash table, base64, an RPN calculator, a Brainfuck interpreter, and a sudoku solver,
+plus programs for Linux and Windows. `tests/examples_check.py` runs each example on every back end, using emulators for
+ARM64 and the boards, and checks its output against gcc.
+
+## Tests
+
+`tests/check.sh` on Linux, `tests/check.cmd` on Windows, and `tests/check_macos.sh` on an Intel Mac build cBelle and
+verify that it compiles itself into the shipped binaries. They run the test suite and 195 negative tests (each with its
+expected error message), and rebuild cBelle with installed C compilers. GitHub Actions runs these checks on every
+commit.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

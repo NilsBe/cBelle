@@ -1,0 +1,118 @@
+# cBelle
+
+**Ein C-Compiler in einer Datei, der sich selbst übersetzt: für Windows, Linux, macOS und Mikrocontroller-Boards, ohne
+Assembler und ohne Linker.**
+
+cBelle übersetzt eine Teilmenge von C direkt in ein fertiges Programm: eine EXE für Windows, eine ELF-Datei für Linux,
+eine Mach-O-Datei für macOS oder ein RAM-Abbild für ein Mikrocontroller-Board. Der Compiler besteht aus einer einzigen
+C-Datei mit rund 8.200 Zeilen, geschrieben in genau der Teilmenge, die er selbst übersetzt. Er dient als C-Compiler für
+[Asmonite](https://github.com/NilsBe/asmonite) und lässt sich auch eigenständig nutzen.
+
+[English](README.md) · Die Seiten in `docs/` sind auf Englisch verfasst.
+
+## Fünfzehn Ziele
+
+|  | x86 | x64 | ARM (32 Bit) | ARM64 |
+|---|---|---|---|---|
+| **Windows** (PE) | `windows-x86` | `windows-x64` | `windows-arm` | `windows-arm64` |
+| **Linux** (ELF, mit libc) | `linux-x86` | `linux-x64` | `linux-arm` | `linux-arm64` |
+| **macOS** (Mach-O, mit libSystem) |  | `macos-x64` (Intel) |  |  |
+
+| Boards | Architektur | Ziele |
+|---|---|---|
+| ESP32, ESP32-S3 | Xtensa | `esp32`, `esp32s3` |
+| ESP32-C3, ESP32-S31 | RISC-V (RV32IM) | `esp32c3`, `esp32s31` |
+| Raspberry Pi Pico, Pico 2 | Arm Cortex-M (Thumb-1) | `pico`, `pico2` |
+
+Programme für Boards laufen auf der Asmonite-Konsole, die auf dem jeweiligen Board läuft. Mehr dazu steht unter
+[boards](docs/boards.md), und Aufrufkonventionen sowie Speicheraufteilung aller Ziele beschreibt
+[targets](docs/targets.md).
+
+## Schnellstart
+
+```sh
+bin\cbelle examples/common/hanoi.c hanoi.exe -I lib/windows -I lib                # Windows
+bin/cbelle examples/common/hanoi.c hanoi --target linux-x64 -I lib/linux -I lib   # Linux
+bin/cbelle examples/common/hanoi.c hanoi --target macos-x64 -I lib/macos -I lib   # macOS (Intel)
+bin/cbelle examples/common/hanoi.c hanoi --target pico -I lib/pico -I lib        # ein Board
+```
+
+`cbelle --help` zeigt die Optionen an. Mit `--map` erzeugt cBelle zusätzlich eine Map für den Debugger mit Zeilen,
+Funktionen und Variablen.
+
+## Eine lesbare Datei
+
+`cbelle.c` gliedert sich in vier Gruppen. Jeder Abschnitt darin beginnt mit einer Überschrift, die seinen Inhalt nennt:
+
+| Gruppe | Aufgabe |
+|---|---|
+| **Front End** | Lexer mit `#include`, `#define`, `#ifdef` und `#pragma`; erster Durchlauf sammelt Deklarationen |
+| **Codeerzeugung** | ein Back-End je Architektur: Thumb, Xtensa, RISC-V, A64, x64; x86 steckt in den Parser-Operationen |
+| **Parser** | zweiter Durchlauf: liest jede Funktion und erzeugt sofort Maschinencode, ohne Syntaxbaum |
+| **Ausgabe** | schreibt PE, ELF und Board-Abbilder sowie die Map für den Debugger |
+
+Einen Optimierer und Zwischencode gibt es nicht. Ein Ausdruck legt sein Ergebnis in einem Register ab, und wartende
+Operanden wandern auf den Stack. Weitere Details stehen in [internals](docs/internals.md).
+
+## Selbstübersetzung
+
+`cbelle.c` übersetzt sich auf jedem Ziel in identische Bytes. Im Ordner `bin/` liegen fertige Ausgangsdateien im
+Repository: `cbelle.exe` für Windows und `cbelle` für Linux x64. Jeder C-Compiler kann cBelle stattdessen aus dem
+Quelltext bauen und muss dabei exakt dieselben Dateien erzeugen:
+
+```sh
+sh bootstrap/bootstrap.sh gcc      # oder clang, tcc, g++ ... (Windows: bootstrap\bootstrap gcc)
+```
+
+Tests mit gcc, clang, tcc und g++ (als C++) liefern jeweils dieselben Bytes. Wie der Ablauf funktioniert und was ein
+C-Compiler mitbringen muss, beschreibt [bootstrap](docs/bootstrap.md).
+
+## Geschwindigkeit
+
+Linux x64, bester von fünf Läufen, kleinere Werte sind schneller:
+
+|  | cBelle | gcc -O0 | gcc -O2 | clang -O0 | clang -O2 | tcc |
+|---|---|---|---|---|---|---|
+| fib(35), Laufzeit | 59 ms | 64 ms | 21 ms | 55 ms | 31 ms | 77 ms |
+| Quicksort von 1.000.000 Zahlen | 143 ms | 141 ms | 74 ms | 133 ms | 76 ms | 144 ms |
+| SHA-256 von 8 MB | 192 ms | 108 ms | 44 ms | 124 ms | 50 ms | 151 ms |
+
+Der erzeugte Code läuft etwa so schnell wie der von gcc und clang ohne Optimierung und wie der von tcc.
+
+Der Compiler selbst, wenn `cbelle.c` (7.943 Zeilen) übersetzt wird:
+
+|  | cBelle | gcc -O0 | gcc -O2 | clang -O0 | clang -O2 | tcc |
+|---|---|---|---|---|---|---|
+| Übersetzungszeit | 102 ms | 590 ms | 3838 ms | 372 ms | 4112 ms | 30 ms |
+| Größe des erzeugten Programms | 161 KB | 176 KB | 213 KB | 176 KB | 296 KB | 177 KB |
+| Größe des Compilers, mit Assembler und Linker | 161 KB | 34,0 MB | 34,0 MB | 189,5 MB | 189,5 MB | 282 KB |
+
+Gemessen wurde mit gcc 13.3, clang 18.1 und tcc 0.9.27. Alle sieben Programme und die Messanleitung finden sich unter
+[performance](docs/performance.md).
+
+## Sprache
+
+Unterstützt wird eine Teilmenge von C99 mit 32-Bit-`int`: `int`, `unsigned`, `char`, Zeiger, `struct`, `typedef`,
+`enum`, Arrays, `long long` auf 64-Bit-Zielen, `#define`, `#ifdef` sowie die Anweisungen und Operatoren von C. Es fehlen
+Gleitkommazahlen, `goto`, lokale Arrays und Makros mit Parametern. Jedes cBelle-Programm entspricht in seiner Bedeutung
+Standard-C mit `char` ohne Vorzeichen (wie `-funsigned-char`). Manche Regeln sind strenger als in C, etwa dass `int` und
+`unsigned` nur über einen Cast gemischt werden dürfen. Die vollständige Beschreibung steht unter
+[language](docs/language.md).
+
+## Beispiele
+
+[`examples/`](examples) enthält die Türme von Hanoi, Quicksort, n Damen, Game of Life, Mandelbrot in Festkomma, 100! mit
+allen Stellen, Listen, Bäume, eine Hashtabelle, Base64, einen UPN-Rechner, einen Brainfuck-Interpreter und einen
+Sudoku-Löser, dazu Programme für Linux und Windows. `tests/examples_check.py` führt jedes Beispiel auf allen Back-Ends
+aus, für ARM64 und die Boards in Emulatoren, und vergleicht die Ausgabe mit gcc.
+
+## Prüfungen
+
+`tests/check.sh` unter Linux, `tests/check.cmd` unter Windows und `tests/check_macos.sh` auf einem Intel-Mac bauen
+cBelle und prüfen, ob die Selbstübersetzung exakt die ausgelieferten Dateien ergibt. Sie starten die Testprogramme sowie
+195 Fehlerfälle mit jeweils erwarteter Fehlermeldung und bauen cBelle mit installierten C-Compilern neu. Dieselben
+Prüfungen laufen bei jeder Änderung in GitHub Actions.
+
+## Lizenz
+
+MIT, siehe [LICENSE](LICENSE).

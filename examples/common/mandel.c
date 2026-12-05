@@ -1,0 +1,53 @@
+// The Mandelbrot set as text, with whole numbers only: a fixed-point number is the value times 4096 (so 1.5 is 6144),
+// a product of two is divided by 4096 again. For each character the point c = cr + ci*i is iterated, z = z*z + c,
+// until |z| > 2 or 30 steps; the number of steps picks the character. No floating point, the same picture on every
+// target (a board has no floating point unit either).
+// expect-output:                 ....................
+// expect-output:            ..................:-::.......
+// expect-output:         ....................:=-@@::........
+// expect-output:       ..................::::-*@@@=:::::......
+// expect-output:     .................:::@@@@@@@@@@@@@@@+.......
+// expect-output:    .........:-::::::::-@@@@@@@@@@@@@@@@-+.......
+// expect-output:   .........::-#@@@@#==@@@@@@@@@@@@@@@@@@:.......
+// expect-output:   ....:::::-**@@@@@@@@@@@@@@@@@@@@@@@@@::.......
+// expect-output:   ....:::::-**@@@@@@@@@@@@@@@@@@@@@@@@@::.......
+// expect-output:   .........::-#@@@@#==@@@@@@@@@@@@@@@@@@:.......
+// expect-output:    .........:-::::::::-@@@@@@@@@@@@@@@@-+.......
+// expect-output:     .................:::@@@@@@@@@@@@@@@+.......
+// expect-output:       ..................::::-*@@@=:::::......
+// expect-output:         ....................:=-@@::........
+// expect-output:            ..................:-::.......
+// expect-output:                 ....................
+#include "console.c"
+
+enum { SCALE = 4096, WIDTH = 48, HEIGHT = 16, STEPS = 30 };
+
+// the steps until z leaves the circle of radius 2, STEPS when it stays
+int steps(int cr, int ci) {
+    int zr = 0, zi = 0;
+    for (int n = 0; n < STEPS; n++) {
+        int zr2 = zr * zr / SCALE, zi2 = zi * zi / SCALE;
+        if (zr2 + zi2 > 4 * SCALE)
+            return n;
+        zi = 2 * zr * zi / SCALE + ci;
+        zr = zr2 - zi2 + cr;
+    }
+    return STEPS;
+}
+
+int main() {
+    const char *shades = " .:-=+*%#@";
+    for (int y = 0; y < HEIGHT; y++) {
+        int ci = -SCALE * 6 / 5 + y * (SCALE * 12 / 5) / (HEIGHT - 1);
+        for (int x = 0; x < WIDTH; x++) {
+            int cr = -SCALE * 21 / 10 + x * (SCALE * 3) / (WIDTH - 1);
+            int n = steps(cr, ci);
+            if (n == STEPS)
+                put_char('@');
+            else
+                put_char(shades[n / 3]);
+        }
+        println("");
+    }
+    return 0;
+}

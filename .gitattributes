@@ -1,0 +1,11 @@
+# Sources with the line ends of the system; the scripts of cmd.exe and PowerShell always with CRLF (cmd.exe misses its
+# labels otherwise), the shell scripts always with LF. The compiler, its maps and the expected outputs are compared
+# byte for byte: they stay as they are.
+* text=auto
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.sh text eol=lf
+cbelle binary
+cbelle.exe binary
+cbelle.map -text
+cbelle_linux.map -text

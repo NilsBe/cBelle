@@ -1,0 +1,327 @@
+#!/bin/sh
+# The whole check of cbelle on a system with gcc (Linux, macOS, WSL): bootstrap, fixed point, test program.
+# It ends with "OK" and exit code 0, or stops at the first step that fails.
+set -e
+cd "$(dirname "$0")/.."
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+# the examples hello, args, runs: those of Asmonite (../examples) inside its repository, else those of this one
+EX=../examples
+[ -d "$EX/common" ] || EX=examples
+
+echo "1. cbelle.c is C: gcc translates it without a warning"
+gcc -std=c99 -pedantic -Wall -Wextra -Werror -funsigned-char -fwrapv -Dmain=cbelle_main -c cbelle.c -o "$T/cbelle.o"
+# the part of the system over the libc too (the one of cbelle for Linux: there a pointer has 32 bits, so -m32, where
+# this gcc knows it)
+if gcc -m32 -fsyntax-only -x c /dev/null 2> /dev/null; then
+    gcc -m32 -std=c99 -pedantic -Wall -Wextra -Werror -funsigned-char -fwrapv -D__CBELLE__ -fsyntax-only cbelle.c
+    # and the one of macOS (cbelle --target macos-x64 takes the branches of __APPLE__)
+    gcc -m32 -std=c99 -pedantic -Wall -Wextra -Werror -funsigned-char -fwrapv -D__CBELLE__ -D__APPLE__ -U__linux__ \
+        -fsyntax-only cbelle.c
+fi
+gcc -c bootstrap/boot.c -o "$T/boot.o"
+gcc -o "$T/cbelle_a" "$T/cbelle.o" "$T/boot.o"
+gcc -O2 -o "$T/x86emu" tools/x86emu.c
+
+echo "2. stage B: the gcc build translates cbelle.c"
+"$T/cbelle_a" cbelle.c "$T/b.exe" --map "$T/b.map"
+
+echo "3. stage C and D: the program translates itself, twice (in the emulator)"
+"$T/x86emu" "$T/b.exe" cbelle.c "$T/c.exe" --map "$T/c.map"
+"$T/x86emu" "$T/c.exe" cbelle.c "$T/d.exe"
+cmp "$T/b.exe" "$T/c.exe"
+cmp "$T/b.exe" "$T/d.exe"
+cmp "$T/b.map" "$T/c.map"
+
+echo "4. test.c: the same output and exit code with gcc and with cbelle"
+gcc -funsigned-char -fwrapv -Dmain=cbelle_main -w -c tests/test.c -o "$T/test.o"
+gcc -o "$T/test_gcc" "$T/test.o" "$T/boot.o"
+set +e
+"$T/test_gcc" > "$T/gcc.out"; G=$?
+"$T/x86emu" "$T/c.exe" tests/test.c "$T/test.exe" || exit 1
+"$T/x86emu" "$T/test.exe" > "$T/cbelle.out"; C=$?
+set -e
+cmp "$T/gcc.out" "$T/cbelle.out"
+[ "$G" = "$C" ] || { echo "exit codes differ: gcc $G, cbelle $C"; exit 1; }
+TEST_RC=$G
+
+echo "5. the delivered cbelle.exe is the one of this source, and so is the delivered cbelle for Linux x64 (an ELF)"
+if [ -f bin/cbelle.exe ]; then cmp bin/cbelle.exe "$T/b.exe"; else cp "$T/b.exe" bin/cbelle.exe; cp "$T/b.map" bin/cbelle.map; fi
+"$T/cbelle_a" cbelle.c "$T/l6" --target linux-x64 --map "$T/l6.map"
+if [ -f bin/cbelle ]; then
+    cmp bin/cbelle "$T/l6"
+    cmp bin/cbelle_linux.map "$T/l6.map"
+else
+    cp "$T/l6" bin/cbelle
+    cp "$T/l6.map" bin/cbelle_linux.map
+fi
+# on Linux x64 the delivered one runs: it translates itself into itself and cbelle.c for Windows into cbelle.exe
+if [ "$(uname -s)/$(uname -m)" = "Linux/x86_64" ]; then
+    cp bin/cbelle "$T/cbelle_delivered"
+    chmod +x "$T/cbelle_delivered"
+    "$T/cbelle_delivered" cbelle.c "$T/l6b" --target linux-x64
+    cmp bin/cbelle "$T/l6b"
+    "$T/cbelle_delivered" cbelle.c "$T/w.exe"
+    cmp bin/cbelle.exe "$T/w.exe"
+fi
+
+if command -v python3 > /dev/null; then
+    echo "6. test.c for windows-arm64 in the A64 emulator (a64_emu.py): the output and exit code of gcc"
+    "$T/cbelle_a" tests/test.c "$T/test_arm64.exe" --target windows-arm64
+    set +e
+    python3 tools/a64_emu.py "$T/test_arm64.exe" > "$T/arm64.out"; A=$?
+    set -e
+    cmp "$T/gcc.out" "$T/arm64.out"
+    [ "$G" = "$A" ] || { echo "exit codes differ: gcc $G, ARM64 $A"; exit 1; }
+fi
+
+echo "7. test.c and cbelle.c for windows-x64: the gcc build and cbelle in the emulator write the same bytes (an x64"
+echo "   Windows runs them: check.cmd)"
+"$T/cbelle_a" tests/test.c "$T/test_x64a.exe" --target windows-x64
+"$T/x86emu" "$T/c.exe" tests/test.c "$T/test_x64c.exe" --target windows-x64
+cmp "$T/test_x64a.exe" "$T/test_x64c.exe"
+"$T/cbelle_a" cbelle.c "$T/cbelle_x64a.exe" --target windows-x64
+"$T/x86emu" "$T/c.exe" cbelle.c "$T/cbelle_x64c.exe" --target windows-x64
+cmp "$T/cbelle_x64a.exe" "$T/cbelle_x64c.exe"
+
+echo "7b. macos-x64: the gcc build and cbelle in the emulator write the same Mach-O programs (cbelle.c, console_test.c;"
+echo "    tests/check_macos.sh runs them on a Mac)"
+"$T/cbelle_a" cbelle.c "$T/cbelle_m6a" --target macos-x64
+"$T/x86emu" "$T/c.exe" cbelle.c "$T/cbelle_m6c" --target macos-x64
+cmp "$T/cbelle_m6a" "$T/cbelle_m6c"
+"$T/cbelle_a" tests/console_test.c "$T/console_test_m6a" --target macos-x64 -I lib/macos/ -I lib/
+"$T/x86emu" "$T/c.exe" tests/console_test.c "$T/console_test_m6c" --target macos-x64 -I lib/macos/ -I lib/
+cmp "$T/console_test_m6a" "$T/console_test_m6c"
+
+# The programs of Linux for target $1 into $T/<name>_$2 (from the gcc build); with $3 they run, through $4 (an
+# emulator, or nothing): board_test, struct_test, console_test give their .out, the tests of the libraries the text
+# of their line "// output:", the examples hello, args, runs their "// expect-output:" lines.
+linux_check() {
+    L="-I lib/linux/ -I lib/"  # with the / at the end: else cbelle puts a \ between a folder and a name
+    for p in board_test struct_test console_test; do "$T/cbelle_a" tests/$p.c "$T/${p}_$2" --target $1 $L; done
+    for p in tests/lib/*_test.c; do b=$(basename $p .c); "$T/cbelle_a" $p "$T/${b}_$2" --target $1 $L; done
+    for p in hello args runs; do "$T/cbelle_a" $EX/common/$p.c "$T/ex_${p}_$2" --target $1 $L; done
+    [ "$3" = "run" ] || return 0
+    chmod +x "$T"/*_$2
+    for p in board_test struct_test; do
+        $4 "$T/${p}_$2" | tr -d '\r' > "$T/$p.$2"
+        tr -d '\r' < tests/$p.out | cmp - "$T/$p.$2"
+    done
+    mkdir "$T/ct_$2"
+    set +e
+    (cd "$T/ct_$2" && $4 ../console_test_$2 one two > ../console_test.$2); R=$?
+    set -e
+    [ "$R" = "3" ] || { echo "console_test for $1: exit code $R, 3 wanted"; exit 1; }
+    tr -d '\r' < tests/console_test.out | cmp - "$T/console_test.$2"
+    for p in tests/lib/*_test.c; do
+        b=$(basename $p .c)
+        want=$(grep '^// output: ' $p | cut -c12- | tr -d '\r')
+        got=$($4 "$T/${b}_$2" < /dev/null | tail -1 | tr -d '\r')
+        [ "$got" = "$want" ] || { echo "$b for $1: '$got', wanted '$want'"; exit 1; }
+    done
+    for p in hello args runs; do
+        want=$(grep '^// expect-output: ' $EX/common/$p.c | cut -c19- | tr -d '\r')
+        rm -f "$T/runs.txt"  # runs counts its starts in it
+        got=$(cd "$T" && $4 ./ex_${p}_$2 < /dev/null | tr -d '\r')
+        [ "$got" = "$want" ] || { echo "example $p for $1: not its expect-output lines"; exit 1; }
+    done
+}
+
+echo "8. linux-x86 and linux-x64: board_test.c, struct_test.c, console_test.c, the tests of the libraries and the"
+echo "   examples hello, args, runs of $EX/common as ELF programs, linked against the 32-bit libc"
+echo "   (/lib/ld-linux.so.2)"
+if [ -e /lib/ld-linux.so.2 ] && [ "$(uname -m)" = "x86_64" -o "$(uname -m)" = "i686" ]; then
+    linux_check linux-x86 lx run
+else
+    linux_check linux-x86 lx
+    echo "   (no 32-bit libc for x86 here: translated only)"
+fi
+echo "   linux-x64: the same programs as ELF of 64 bits (/lib64/ld-linux-x86-64.so.2)"
+if [ -e /lib64/ld-linux-x86-64.so.2 ] && [ "$(uname -m)" = "x86_64" ]; then
+    linux_check linux-x64 l6 run
+else
+    linux_check linux-x64 l6
+    echo "   (no Linux on x64 here: translated only)"
+fi
+
+echo "8b. longlong_test.c (long long) for linux-x64: the output and exit code of gcc"
+gcc -funsigned-char -fwrapv -w -o "$T/longlong_gcc" tests/longlong_test.c
+set +e
+"$T/longlong_gcc" > "$T/longlong.gcc"; G=$?
+set -e
+tr -d '\r' < tests/longlong_test.out | cmp - "$T/longlong.gcc"
+[ "$G" = "42" ] || { echo "longlong_test with gcc: exit code $G, 42 wanted"; exit 1; }
+"$T/cbelle_a" tests/longlong_test.c "$T/longlong_l6" --target linux-x64
+chmod +x "$T/longlong_l6"
+if [ -e /lib64/ld-linux-x86-64.so.2 ] && [ "$(uname -m)" = "x86_64" ]; then
+    set +e
+    "$T/longlong_l6" > "$T/longlong.l6"; C=$?
+    set -e
+    cmp "$T/longlong.gcc" "$T/longlong.l6"
+    [ "$C" = "42" ] || { echo "longlong_test for linux-x64: exit code $C, 42 wanted"; exit 1; }
+else
+    echo "   (no Linux on x64 here: translated only)"
+fi
+
+echo "9. linux-arm: the same programs for ARM (armhf), on an ARM Linux or in qemu-arm with the libc of"
+echo "   gcc-arm-linux-gnueabihf (/usr/arm-linux-gnueabihf)"
+if [ -e /lib/ld-linux-armhf.so.3 ] && [ "$(uname -m)" = "armv7l" -o "$(uname -m)" = "armv6l" ]; then
+    linux_check linux-arm la run
+elif command -v qemu-arm > /dev/null && [ -e /usr/arm-linux-gnueabihf/lib/ld-linux-armhf.so.3 ]; then
+    export QEMU_LD_PREFIX=/usr/arm-linux-gnueabihf
+    linux_check linux-arm la run qemu-arm
+else
+    linux_check linux-arm la
+    echo "   (no ARM Linux and no qemu-arm with the armhf libc here: translated only)"
+fi
+echo "   linux-arm64: the same programs as ELF of 64 bits for ARM64, on an ARM64 Linux or in qemu-aarch64 with the"
+echo "   libc of gcc-aarch64-linux-gnu (/usr/aarch64-linux-gnu)"
+A64_RUN=""
+if [ -e /lib/ld-linux-aarch64.so.1 ] && [ "$(uname -m)" = "aarch64" ]; then
+    A64_RUN="run"
+    linux_check linux-arm64 l8 run
+elif command -v qemu-aarch64 > /dev/null && [ -e /usr/aarch64-linux-gnu/lib/ld-linux-aarch64.so.1 ]; then
+    A64_RUN="env QEMU_LD_PREFIX=/usr/aarch64-linux-gnu qemu-aarch64"
+    linux_check linux-arm64 l8 run "$A64_RUN"
+else
+    linux_check linux-arm64 l8
+    echo "   (no ARM64 Linux and no qemu-aarch64 with its libc here: translated only)"
+fi
+echo "   linux-arm64: longlong_test.c (long long), the output of gcc"
+"$T/cbelle_a" tests/longlong_test.c "$T/longlong_l8" --target linux-arm64
+chmod +x "$T/longlong_l8"
+if [ -n "$A64_RUN" ]; then
+    R=""
+    [ "$A64_RUN" = "run" ] || R="$A64_RUN"
+    set +e
+    $R "$T/longlong_l8" > "$T/longlong.l8"; C=$?
+    set -e
+    cmp "$T/longlong.gcc" "$T/longlong.l8"
+    [ "$C" = "42" ] || { echo "longlong_test for linux-arm64: exit code $C, 42 wanted"; exit 1; }
+else
+    echo "   (translated only)"
+fi
+
+# cbelle for Linux on target $1 (into $T/cbelle_$2, through $3: an emulator, or nothing) translates itself into
+# itself, cbelle.c for Windows into the cbelle.exe and cbelle.map of stage B, and console_test.c with -I folders
+# without a / at the end (a / between them and the name) as the gcc build does
+self_check() {
+    "$T/cbelle_a" cbelle.c "$T/cbelle_$2" --target $1
+    chmod +x "$T/cbelle_$2"
+    $3 "$T/cbelle_$2" cbelle.c "$T/cbelle_${2}_2" --target $1
+    cmp "$T/cbelle_$2" "$T/cbelle_${2}_2"
+    $3 "$T/cbelle_$2" cbelle.c "$T/cbelle_$2.exe" --map "$T/cbelle_$2.map"
+    cmp "$T/b.exe" "$T/cbelle_$2.exe"
+    cmp "$T/b.map" "$T/cbelle_$2.map"
+    $3 "$T/cbelle_$2" tests/console_test.c "$T/console_test_${2}_2" --target $1 -I lib/linux -I lib
+    cmp "$T/console_test_$2" "$T/console_test_${2}_2"
+}
+
+echo "10. cbelle for Linux (cbelle.c for linux-x86, linux-x64, linux-arm and linux-arm64, with the libc part of the"
+echo "    system) translates itself into itself and cbelle.c for Windows into the cbelle.exe of stage B"
+if [ -e /lib/ld-linux.so.2 ] && [ "$(uname -m)" = "x86_64" -o "$(uname -m)" = "i686" ]; then
+    self_check linux-x86 lx
+else
+    echo "   (no 32-bit libc for x86 here: linux-x86 not run)"
+fi
+if [ -e /lib64/ld-linux-x86-64.so.2 ] && [ "$(uname -m)" = "x86_64" ]; then
+    self_check linux-x64 l6
+else
+    echo "   (no Linux on x64 here: linux-x64 not run)"
+fi
+if [ -e /lib/ld-linux-armhf.so.3 ] && [ "$(uname -m)" = "armv7l" -o "$(uname -m)" = "armv6l" ]; then
+    self_check linux-arm la
+elif command -v qemu-arm > /dev/null && [ -e /usr/arm-linux-gnueabihf/lib/ld-linux-armhf.so.3 ]; then
+    self_check linux-arm la qemu-arm
+else
+    echo "   (no ARM Linux and no qemu-arm with the armhf libc here: linux-arm not run)"
+fi
+if [ "$A64_RUN" = "run" ]; then
+    self_check linux-arm64 l8
+elif [ -n "$A64_RUN" ]; then
+    self_check linux-arm64 l8 "$A64_RUN"
+else
+    echo "   (no ARM64 Linux and no qemu-aarch64 with its libc here: linux-arm64 not run)"
+fi
+
+echo "11. the bootstrap with the other C compilers here (bootstrap.sh): tcc, clang, and as C++ g++, clang++"
+for cc in tcc clang g++ clang++; do
+    if command -v $cc > /dev/null; then
+        sh bootstrap/bootstrap.sh $cc > "$T/bootstrap_$cc.txt" || { cat "$T/bootstrap_$cc.txt"; exit 1; }
+        rm -f bootstrap/cbelle_new
+        echo "   $cc: the same bytes"
+    else
+        echo "   ($cc is not here)"
+    fi
+done
+
+# Every program of cbelle is C++ with the same meaning too (C++17, without -fpermissive: a string goes into a
+# const char *, main is int main, the functions of a DLL and of the libc keep their names of C with extern "C").
+echo "12. C++ (g++): cbelle.c and boot.c without a warning, and that cbelle writes the bytes of stage B; test.c and"
+echo "    longlong_test.c the output of gcc; the examples the output of gcc (with the console of examples/gcc); the"
+echo "    tests, the library and the examples translate for each target"
+if command -v g++ > /dev/null; then
+    X="-x c++ -std=c++17 -funsigned-char -fwrapv"
+    g++ $X -pedantic -Wall -Wextra -Werror -Dmain=cbelle_main -c cbelle.c -o "$T/cbelle_x.o"
+    g++ $X -pedantic -Wall -Wextra -Werror -c bootstrap/boot.c -o "$T/boot_x.o"
+    g++ -o "$T/cbelle_x" "$T/cbelle_x.o" "$T/boot_x.o"
+    "$T/cbelle_x" cbelle.c "$T/x.exe" --map "$T/x.map"
+    cmp "$T/b.exe" "$T/x.exe"
+    cmp "$T/b.map" "$T/x.map"
+    # the warnings these tests provoke on purpose (an overflow, %lld with a long of 64 bits) are no errors of C++
+    E="-pedantic-errors -Werror=write-strings -Wno-overflow -Wno-format"
+    g++ $X $E -Dmain=cbelle_main -c tests/test.c -o "$T/test_x.o"
+    g++ -o "$T/test_x" "$T/test_x.o" "$T/boot_x.o"
+    set +e
+    "$T/test_x" > "$T/gxx.out"; GX=$?
+    set -e
+    cmp "$T/gcc.out" "$T/gxx.out"
+    [ "$GX" = "$TEST_RC" ] || { echo "test.c: exit code $GX with g++, $TEST_RC with gcc"; exit 1; }
+    g++ $X $E -o "$T/longlong_x" tests/longlong_test.c
+    set +e
+    "$T/longlong_x" > "$T/longlong.gxx"; GX=$?
+    set -e
+    cmp "$T/longlong.gcc" "$T/longlong.gxx"
+    [ "$GX" = "42" ] || { echo "longlong_test with g++: exit code $GX, 42 wanted"; exit 1; }
+    # each example is built; the ones without a clock (millis: bench measures, blink runs on) run and are compared
+    for p in examples/common/*.c; do
+        b=$(basename $p .c)
+        gcc -funsigned-char -fwrapv -w -I examples/gcc -o "$T/ex_gcc_$b" $p
+        g++ $X $E -I examples/gcc -o "$T/ex_gxx_$b" $p
+        grep -q "millis()" $p && continue
+        rm -f "$T/runs.txt"
+        (cd "$T" && ./ex_gcc_$b < /dev/null > ex_gcc_$b.out)
+        rm -f "$T/runs.txt"
+        (cd "$T" && ./ex_gxx_$b < /dev/null > ex_gxx_$b.out)
+        cmp "$T/ex_gcc_$b.out" "$T/ex_gxx_$b.out"
+    done
+    # the defines of cbelle for a target (gcc's own of this system off)
+    B="-D__CBELLE__ -U__x86_64__ -U__linux__ -U__unix__ -Ulinux -Uunix"
+    for t in windows:"-D_WIN32 -D__i386__ $B" linux:"-D__CBELLE__" macos:"-D__CBELLE__ -D__APPLE__ -U__linux__" \
+             pico:"-D__arm__ $B" pico2:"-D__arm__ $B" \
+             esp32:"-D__xtensa__ $B" esp32s3:"-D__xtensa__ $B" esp32c3:"-D__riscv $B" esp32s31:"-D__riscv $B"; do
+        n=${t%%:*}
+        D="${t#*:} -I lib/$n -I lib"
+        for p in tests/board_test.c tests/struct_test.c examples/common/*.c; do g++ $X $E -fsyntax-only $D $p; done
+    done
+    W="-D_WIN32 -D__i386__ $B -I lib/windows -I lib"
+    for p in tests/unsigned.c tests/imports.c tests/console_test.c tests/lib/*_test.c examples/windows/msgbox.c; do
+        g++ $X $E -fsyntax-only $W $p
+    done
+    # window.c: (unsigned)WndProc, the address of a function as an unsigned, is C++ with 32 bits (as on Windows x86);
+    # __stdcall is the attribute of gcc there
+    # (in the repository of Asmonite it is ../examples/windows_intel/window.c)
+    WC=examples/windows/window.c
+    [ -f $WC ] || WC=../examples/windows_intel/window.c
+    if g++ -m32 -x c++ -fsyntax-only /dev/null 2> /dev/null; then
+        g++ -m32 $X $E -fsyntax-only $W "-D__stdcall=__attribute__((stdcall))" $WC
+    fi
+    g++ $X $E -fsyntax-only $W -I tests/inc/lib tests/includes.c
+    for p in tests/console_test.c tests/lib/*_test.c examples/linux/*.c; do
+        g++ $X $E -fsyntax-only -D__CBELLE__ -I lib/linux -I lib $p
+    done
+else
+    echo "   (no g++ here)"
+fi
+
+echo "OK ($(wc -l < cbelle.c) lines, $(wc -c < "$T/b.exe") bytes)"

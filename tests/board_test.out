@@ -1,0 +1,43 @@
+board test
+add sub: 1233607
+mul: 3654701
+div: -175135
+mod: 561
+div by var: 397237
+mod by var: 6
+pow2 div: 77159
+pow2 mod: -3
+unsigned div: 1700091215
+unsigned mod: 0
+shifts: 10185192
+bits: 2448102
+negative: -1234562
+big numbers: 305329896
+small negatives: -512
+conditions: 1023
+as values: 45
+and or: 11
+compare 300: 3
+conditional: 810101
+for: 867
+while: 1001
+int array: 386
+unsigned array: 500
+chars: cbe
+length: 13
+board!
+pointer difference: 7
+byte of a text: 101
+*p: 204
+declarators: 35
+do: 6113
+p + n: 2974036
+for comma: 5975
+sizeof: 412365650
+global: 23
+fib 20: 6765
+six parameters: 123456
+40 locals: 821
+switch: 46408
+hex A5 C
+done

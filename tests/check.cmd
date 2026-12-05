@@ -1,0 +1,293 @@
+@echo off
+rem The check of cbelle on Windows, the counterpart of check.sh: fixed point and test program with the delivered
+rem cbelle.exe; no other compiler is needed. It ends with "OK" and exit code 0, or stops at the first step that fails.
+rem
+rem   check            the checks with cbelle.exe
+rem   set CC=...       also stage A: that C compiler (gcc or clang for Windows, as x86_64-w64-mingw32-clang.exe)
+rem                    builds cbelle.c with boot.c, and its result must be the delivered cbelle.exe
+setlocal
+cd /d "%~dp0.."
+set T=%TEMP%\cbelle_check
+if exist "%T%" rmdir /s /q "%T%"
+mkdir "%T%" || exit /b 1
+rem the examples hello, args, runs and window.c: those of Asmonite (..\examples) inside its repository, else those
+rem of this one
+set EXC=..\examples\common
+set EXW=..\examples\windows_intel
+if not exist ..\examples\common\hello.c set EXC=examples\common
+if not exist ..\examples\windows_intel\window.c set EXW=examples\windows
+
+echo 1. the delivered cbelle.exe translates cbelle.c (stage C), the result translates it again (stage D); the delivered cbelle for Linux x64 is the one of this source too
+bin\cbelle.exe cbelle.c "%T%\c.exe" --map "%T%\c.map" || goto failed
+"%T%\c.exe" cbelle.c "%T%\d.exe" || goto failed
+fc /b bin\cbelle.exe "%T%\c.exe" > nul || goto failed
+fc /b bin\cbelle.exe "%T%\d.exe" > nul || goto failed
+fc /b bin\cbelle.map "%T%\c.map" > nul || goto failed
+rem the delivered cbelle for Linux x64 (an ELF, the starting point on Linux) and its map: the ones of this source too
+"%T%\c.exe" cbelle.c "%T%\cbelle_l6" --target linux-x64 --map "%T%\cbelle_l6.map" || goto failed
+fc /b bin\cbelle "%T%\cbelle_l6" > nul || (echo the delivered cbelle for Linux is not the one of cbelle.c & goto failed)
+fc /b bin\cbelle_linux.map "%T%\cbelle_l6.map" > nul || (echo cbelle_linux.map is not the one of cbelle.c & goto failed)
+
+echo 2. test.c: 161 lines, the last one "done", exit code 42
+"%T%\c.exe" tests\test.c "%T%\test.exe" || goto failed
+"%T%\test.exe" > "%T%\test.out"
+if not "%ERRORLEVEL%"=="42" (echo exit code %ERRORLEVEL%, 42 wanted & goto failed)
+rem (the lines counted by PowerShell: from a Unix shell, find on the PATH may be another program)
+powershell -NoProfile -Command "$l = @(Get-Content '%T%\test.out'); if ($l.Count -ne 161 -or $l[-1] -ne 'done') { Write-Host $l.Count 'lines, the last one' $l[-1]; exit 1 }" || goto failed
+
+echo 3. usage errors (no argument, an unknown --target), --help and a compile error
+bin\cbelle.exe --help > nul
+if not "%ERRORLEVEL%"=="0" (echo --help: exit code %ERRORLEVEL%, 0 wanted & goto failed)
+bin\cbelle.exe > nul
+if not "%ERRORLEVEL%"=="2" (echo no argument: exit code %ERRORLEVEL%, 2 wanted & goto failed)
+bin\cbelle.exe tests\test.c --target esp99 > nul
+if not "%ERRORLEVEL%"=="2" (echo --target esp99: exit code %ERRORLEVEL%, 2 wanted & goto failed)
+> "%T%\err.c" echo int main() { return y; }
+bin\cbelle.exe "%T%\err.c" "%T%\err.exe" > nul
+if not "%ERRORLEVEL%"=="1" (echo an error: exit code %ERRORLEVEL%, 1 wanted & goto failed)
+if exist "%T%\err.exe" (echo an error, and still an exe & goto failed)
+
+echo 4. the error cases in errors\: each wrong program gets its message
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\errors\run.ps1 bin\cbelle.exe || goto failed
+
+echo 5. imports.c: functions of msvcrt.dll (cdecl, ...), user32.dll and kernel32.dll; its output is imports.out
+bin\cbelle.exe tests\imports.c "%T%\imports.exe" || goto failed
+"%T%\imports.exe" > "%T%\imports.txt"
+if not "%ERRORLEVEL%"=="4" (echo imports.exe: exit code %ERRORLEVEL%, 4 wanted & goto failed)
+powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\imports.txt') @(Get-Content 'tests\imports.out')) { exit 1 }" || (echo the output is not imports.out & goto failed)
+
+echo 5b. callback.c: __stdcall functions that Windows calls, output callback.out; window.c: subsystem windows
+bin\cbelle.exe tests\callback.c "%T%\callback.exe" || goto failed
+"%T%\callback.exe" > "%T%\callback.txt"
+if not "%ERRORLEVEL%"=="42" (echo callback.exe: exit code %ERRORLEVEL%, 42 wanted & goto failed)
+powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\callback.txt') @(Get-Content 'tests\callback.out')) { exit 1 }" || (echo the output is not callback.out & goto failed)
+bin\cbelle.exe %EXW%\window.c "%T%\window.exe" || goto failed
+powershell -NoProfile -Command "if ([IO.File]::ReadAllBytes('%T%\window.exe')[0xDC] -ne 2) { exit 1 }" || (echo window.exe: not subsystem 2 & goto failed)
+
+echo 6. includes.c: #include next to the file, nested and through -I; the map names the files
+bin\cbelle.exe tests\includes.c "%T%\includes.exe" --map "%T%\includes.map" -I tests\inc\lib || goto failed
+"%T%\includes.exe" > "%T%\includes.txt"
+powershell -NoProfile -Command "if ((Get-Content '%T%\includes.txt') -ne '42 15 7') { exit 1 }" || (echo includes.exe: not 42 15 7 & goto failed)
+"%SystemRoot%\System32\findstr.exe" /b /c:"file 3 " "%T%\includes.map" > nul || (echo the map names no file 3 & goto failed)
+"%SystemRoot%\System32\findstr.exe" /b /c:"in 3" "%T%\includes.map" > nul || (echo the map has no in 3 & goto failed)
+
+echo 7. console_test.c: the functions of lib\console.c (in %T%: it writes a file); its output is console_test.out
+bin\cbelle.exe tests\console_test.c "%T%\console_test.exe" -I lib || goto failed
+pushd "%T%"
+> console_test.txt .\console_test.exe one two
+set RC=%ERRORLEVEL%
+popd
+if not "%RC%"=="3" (echo console_test.exe: exit code %RC%, 3 wanted & goto failed)
+powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\console_test.txt') @(Get-Content 'tests\console_test.out')) { exit 1 }" || (echo the output is not console_test.out & goto failed)
+
+echo 8. unsigned.c: unsigned * and unsigned arrays, a pointer with an address; its output is unsigned.out
+bin\cbelle.exe tests\unsigned.c "%T%\unsigned.exe" || goto failed
+"%T%\unsigned.exe" > "%T%\unsigned.txt" || (echo unsigned.exe: exit code not 0 & goto failed)
+powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\unsigned.txt') @(Get-Content 'tests\unsigned.out')) { exit 1 }" || (echo the output is not unsigned.out & goto failed)
+
+echo 9. board_test.c: on Windows its output is board_test.out; for the Picos, the ESP32, the ESP32-C3 and the ESP32-S31 in their emulators the same
+bin\cbelle.exe tests\board_test.c "%T%\board_test.exe" -I lib || goto failed
+"%T%\board_test.exe" > "%T%\board_test.txt" || (echo board_test.exe: exit code not 0 & goto failed)
+powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\board_test.txt') @(Get-Content 'tests\board_test.out')) { exit 1 }" || (echo the output is not board_test.out & goto failed)
+bin\cbelle.exe tests\board_test.c "%T%\board_test" --map "%T%\board_test.map" --target pico -I lib\pico -I lib || goto failed
+"%SystemRoot%\System32\findstr.exe" /b /c:"load 0x20000000 0 " "%T%\board_test.map" > nul || (echo the map of the Pico has no load & goto failed)
+bin\cbelle.exe tests\board_test.c "%T%\board_test2" --target pico2 -I lib\pico2 -I lib || goto failed
+rem with Python: the program for the Pico in the Thumb emulator (pico_emu.py) says board_test.out too
+where python > nul 2>&1 || goto no_python
+python tools\pico_emu.py "%T%\board_test" > "%T%\board_test_emu.txt" || (echo the Pico program in the emulator: exit code not 0 & goto failed)
+powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\board_test_emu.txt') @(Get-Content 'tests\board_test.out')) { exit 1 }" || (echo the output in the emulator is not board_test.out & goto failed)
+rem the Pico 2: its console has other addresses (lib\pico2)
+python tools\pico_emu.py "%T%\board_test2" --pico2 > "%T%\board_test2_emu.txt" || (echo the Pico 2 program in the emulator: exit code not 0 & goto failed)
+powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\board_test2_emu.txt') @(Get-Content 'tests\board_test.out')) { exit 1 }" || (echo the output of the Pico 2 in the emulator is not board_test.out & goto failed)
+rem the same for the ESP32 in the Xtensa emulator (esp32_emu.py)
+bin\cbelle.exe tests\board_test.c "%T%\board_test_esp" --map "%T%\board_test_esp.map" --target esp32 -I lib\esp32 -I lib || goto failed
+python tools\esp32_emu.py "%T%\board_test_esp" > "%T%\board_test_esp.txt" || (echo the ESP32 program in the emulator: exit code not 0 & goto failed)
+powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\board_test_esp.txt') @(Get-Content 'tests\board_test.out')) { exit 1 }" || (echo the output of the ESP32 in the emulator is not board_test.out & goto failed)
+rem the same for the ESP32-C3 and the ESP32-S31 in the RISC-V emulator (riscv_emu.py)
+bin\cbelle.exe tests\board_test.c "%T%\board_test_c3" --target esp32c3 -I lib\esp32c3 -I lib || goto failed
+python tools\riscv_emu.py "%T%\board_test_c3" > "%T%\board_test_c3.txt" || (echo the ESP32-C3 program in the emulator: exit code not 0 & goto failed)
+powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\board_test_c3.txt') @(Get-Content 'tests\board_test.out')) { exit 1 }" || (echo the output of the ESP32-C3 in the emulator is not board_test.out & goto failed)
+bin\cbelle.exe tests\board_test.c "%T%\board_test_s31" --target esp32s31 -I lib\esp32s31 -I lib || goto failed
+python tools\riscv_emu.py "%T%\board_test_s31" --s31 > "%T%\board_test_s31.txt" || (echo the ESP32-S31 program in the emulator: exit code not 0 & goto failed)
+powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\board_test_s31.txt') @(Get-Content 'tests\board_test.out')) { exit 1 }" || (echo the output of the ESP32-S31 in the emulator is not board_test.out & goto failed)
+:no_python
+
+echo 10. struct_test.c: struct, -^> and ^&; on Windows its output is struct_test.out, in the emulators of the Pico, the ESP32 and the ESP32-C3 the same
+bin\cbelle.exe tests\struct_test.c "%T%\struct_test.exe" -I lib || goto failed
+"%T%\struct_test.exe" > "%T%\struct_test.txt" || (echo struct_test.exe: exit code not 0 & goto failed)
+powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\struct_test.txt') @(Get-Content 'tests\struct_test.out')) { exit 1 }" || (echo the output is not struct_test.out & goto failed)
+where python > nul 2>&1 || goto no_python_struct
+bin\cbelle.exe tests\struct_test.c "%T%\struct_test_pico" --target pico -I lib\pico -I lib || goto failed
+python tools\pico_emu.py "%T%\struct_test_pico" > "%T%\struct_test_pico.txt" || (echo struct_test for the Pico in the emulator: exit code not 0 & goto failed)
+powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\struct_test_pico.txt') @(Get-Content 'tests\struct_test.out')) { exit 1 }" || (echo struct_test for the Pico in the emulator: not struct_test.out & goto failed)
+bin\cbelle.exe tests\struct_test.c "%T%\struct_test_esp" --map "%T%\struct_test_esp.map" --target esp32 -I lib\esp32 -I lib || goto failed
+python tools\esp32_emu.py "%T%\struct_test_esp" > "%T%\struct_test_esp.txt" || (echo struct_test for the ESP32 in the emulator: exit code not 0 & goto failed)
+powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\struct_test_esp.txt') @(Get-Content 'tests\struct_test.out')) { exit 1 }" || (echo struct_test for the ESP32 in the emulator: not struct_test.out & goto failed)
+bin\cbelle.exe tests\struct_test.c "%T%\struct_test_c3" --target esp32c3 -I lib\esp32c3 -I lib || goto failed
+python tools\riscv_emu.py "%T%\struct_test_c3" > "%T%\struct_test_c3.txt" || (echo struct_test for the ESP32-C3 in the emulator: exit code not 0 & goto failed)
+powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\struct_test_c3.txt') @(Get-Content 'tests\struct_test.out')) { exit 1 }" || (echo struct_test for the ESP32-C3 in the emulator: not struct_test.out & goto failed)
+:no_python_struct
+
+echo 11. the C examples of ..\examples: for Windows (windows_intel\ and common\, each one says its // expect-output: lines) and for ARM64 (those in a64_emu.py) and x64, common\ for every board, the folder of a board for it; tests\ on Windows (x86, x64)
+rem (the repository of cBelle has no ..\examples: there examples_check.py checks its own examples)
+if not exist ..\examples\common\hello.c (echo   not in the repository of Asmonite: left out & goto no_asmonite_examples)
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\run_examples.ps1 "%CD%\bin\cbelle.exe" "%CD%\lib" "%T%" || goto failed
+:no_asmonite_examples
+
+echo 12. windows-arm64: test.c, imports.c, unsigned.c, struct_test.c, board_test.c, console_test.c, longlong_test.c in the A64 emulator (a64_emu.py), each as on Windows; callback.c and window.c translated (Windows calls back: on an ARM computer)
+bin\cbelle.exe tests\callback.c "%T%\callback_arm64.exe" --target windows-arm64 || goto failed
+bin\cbelle.exe %EXW%\window.c "%T%\window_arm64.exe" --target windows-arm64 || goto failed
+powershell -NoProfile -Command "if ([IO.File]::ReadAllBytes('%T%\window_arm64.exe')[0xDC] -ne 2) { exit 1 }" || (echo window.c for ARM64: not subsystem 2 & goto failed)
+where python > nul 2>&1 || goto no_python_arm64
+for %%p in (test imports unsigned struct_test board_test console_test) do (
+    bin\cbelle.exe tests\%%p.c "%T%\%%p_arm64.exe" --target windows-arm64 -I lib || goto failed
+)
+python tools\a64_emu.py "%T%\test_arm64.exe" > "%T%\test_arm64.txt"
+if not "%ERRORLEVEL%"=="42" (echo tests\test.c for ARM64: exit code %ERRORLEVEL%, 42 wanted & goto failed)
+powershell -NoProfile -Command "$l = @(Get-Content '%T%\test_arm64.txt'); if ($l.Count -ne 161 -or $l[-1] -ne 'done') { Write-Host $l.Count 'lines, the last one' $l[-1]; exit 1 }" || goto failed
+python tools\a64_emu.py "%T%\imports_arm64.exe" > "%T%\imports_arm64.txt"
+if not "%ERRORLEVEL%"=="4" (echo tests\imports.c for ARM64: exit code %ERRORLEVEL%, 4 wanted & goto failed)
+pushd "%T%"
+python "%~dp0..\tools\a64_emu.py" console_test_arm64.exe one two > console_test_arm64.txt
+set RC=%ERRORLEVEL%
+popd
+if not "%RC%"=="3" (echo tests\console_test.c for ARM64: exit code %RC%, 3 wanted & goto failed)
+bin\cbelle.exe tests\longlong_test.c "%T%\longlong_test_arm64.exe" --target windows-arm64 || goto failed
+python tools\a64_emu.py "%T%\longlong_test_arm64.exe" > "%T%\longlong_test_arm64.txt"
+if not "%ERRORLEVEL%"=="42" (echo tests\longlong_test.c for ARM64: exit code %ERRORLEVEL%, 42 wanted & goto failed)
+powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\longlong_test_arm64.txt') @(Get-Content 'tests\longlong_test.out')) { exit 1 }" || (echo tests\longlong_test.c for ARM64: the output is not longlong_test.out & goto failed)
+for %%p in (unsigned struct_test board_test) do (
+    python tools\a64_emu.py "%T%\%%p_arm64.exe" > "%T%\%%p_arm64.txt" || (echo tests\%%p.c for ARM64: exit code not 0 & goto failed)
+)
+for %%p in (imports unsigned struct_test board_test console_test) do (
+    powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\%%p_arm64.txt') @(Get-Content 'tests\%%p.out')) { exit 1 }" || (echo tests\%%p.c for ARM64: the output is not %%p.out & goto failed)
+)
+:no_python_arm64
+
+echo 12b. windows-arm (Windows on ARM, 32 bits): test.c, imports.c, callback.c, unsigned.c, struct_test.c, board_test.c, console_test.c, the tests of the libraries, window.c and cbelle.c translate (they run on a Windows on ARM computer)
+for %%p in (test imports callback unsigned struct_test board_test console_test) do (
+    bin\cbelle.exe tests\%%p.c "%T%\%%p_arm.exe" --target windows-arm -I lib || goto failed
+)
+for %%p in (tests\lib\*_test.c) do (
+    bin\cbelle.exe %%p "%T%\%%~np_arm.exe" --target windows-arm -I lib\windows -I lib || goto failed
+)
+bin\cbelle.exe %EXW%\window.c "%T%\window_arm.exe" --target windows-arm || goto failed
+powershell -NoProfile -Command "if ([IO.File]::ReadAllBytes('%T%\window_arm.exe')[0xDC] -ne 2) { exit 1 }" || (echo window.c for ARM: not subsystem 2 & goto failed)
+bin\cbelle.exe cbelle.c "%T%\cbelle_arm.exe" --target windows-arm || goto failed
+
+echo 13. windows-x64: test.c, imports.c, callback.c, unsigned.c, struct_test.c, board_test.c, console_test.c run as on Windows (x86), longlong_test.c (long long) gives longlong_test.out; cbelle.c for x64 translates cbelle.c into the delivered cbelle.exe and itself into itself
+for %%p in (test imports callback unsigned struct_test board_test console_test) do (
+    bin\cbelle.exe tests\%%p.c "%T%\%%p_x64.exe" --target windows-x64 -I lib || goto failed
+)
+bin\cbelle.exe %EXW%\window.c "%T%\window_x64.exe" --target windows-x64 || goto failed
+powershell -NoProfile -Command "if ([IO.File]::ReadAllBytes('%T%\window_x64.exe')[0xDC] -ne 2) { exit 1 }" || (echo window.c for x64: not subsystem 2 & goto failed)
+bin\cbelle.exe cbelle.c "%T%\cbelle_x64.exe" --target windows-x64 || goto failed
+bin\cbelle.exe tests\longlong_test.c "%T%\longlong_test_x64.exe" --target windows-x64 || goto failed
+rem only Windows on x64 runs them (also a 32-bit cmd.exe there: PROCESSOR_ARCHITEW6432)
+set X64=
+if /i "%PROCESSOR_ARCHITECTURE%"=="AMD64" set X64=1
+if /i "%PROCESSOR_ARCHITEW6432%"=="AMD64" set X64=1
+if not defined X64 (echo   not an x64 Windows: translated only & goto no_x64)
+"%T%\test_x64.exe" > "%T%\test_x64.txt"
+if not "%ERRORLEVEL%"=="42" (echo tests\test.c for x64: exit code %ERRORLEVEL%, 42 wanted & goto failed)
+fc /b "%T%\test.out" "%T%\test_x64.txt" > nul || (echo tests\test.c for x64: the output is not that of x86 & goto failed)
+"%T%\imports_x64.exe" > "%T%\imports_x64.txt"
+if not "%ERRORLEVEL%"=="4" (echo tests\imports.c for x64: exit code %ERRORLEVEL%, 4 wanted & goto failed)
+"%T%\callback_x64.exe" > "%T%\callback_x64.txt"
+if not "%ERRORLEVEL%"=="42" (echo tests\callback.c for x64: exit code %ERRORLEVEL%, 42 wanted & goto failed)
+fc /b "%T%\callback.txt" "%T%\callback_x64.txt" > nul || (echo tests\callback.c for x64: the output is not that of x86 & goto failed)
+pushd "%T%"
+> console_test_x64.txt .\console_test_x64.exe one two
+set RC=%ERRORLEVEL%
+popd
+if not "%RC%"=="3" (echo tests\console_test.c for x64: exit code %RC%, 3 wanted & goto failed)
+for %%p in (unsigned struct_test board_test) do (
+    "%T%\%%p_x64.exe" > "%T%\%%p_x64.txt" || (echo tests\%%p.c for x64: exit code not 0 & goto failed)
+)
+for %%p in (imports unsigned struct_test board_test console_test) do (
+    powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\%%p_x64.txt') @(Get-Content 'tests\%%p.out')) { exit 1 }" || (echo tests\%%p.c for x64: the output is not %%p.out & goto failed)
+)
+"%T%\longlong_test_x64.exe" > "%T%\longlong_test_x64.txt"
+if not "%ERRORLEVEL%"=="42" (echo tests\longlong_test.c for x64: exit code %ERRORLEVEL%, 42 wanted & goto failed)
+powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\longlong_test_x64.txt') @(Get-Content 'tests\longlong_test.out')) { exit 1 }" || (echo tests\longlong_test.c for x64: the output is not longlong_test.out & goto failed)
+"%T%\cbelle_x64.exe" cbelle.c "%T%\c64.exe" --map "%T%\c64.map" || goto failed
+fc /b bin\cbelle.exe "%T%\c64.exe" > nul || (echo cbelle.c for x64: its cbelle.exe is not the delivered one & goto failed)
+fc /b bin\cbelle.map "%T%\c64.map" > nul || (echo cbelle.c for x64: its map is not the delivered one & goto failed)
+"%T%\cbelle_x64.exe" cbelle.c "%T%\cbelle_x64b.exe" --target windows-x64 || goto failed
+fc /b "%T%\cbelle_x64.exe" "%T%\cbelle_x64b.exe" > nul || (echo cbelle.c for x64 does not translate itself into itself & goto failed)
+:no_x64
+
+echo 14. linux-x86 and linux-x64: board_test.c, struct_test.c, console_test.c, the tests of the libraries, the examples of common\ without the network and cbelle.c translate into ELF programs (check.sh runs them on Linux)
+for %%p in (board_test struct_test console_test) do (
+    bin\cbelle.exe tests\%%p.c "%T%\%%p_lx" --target linux-x86 -I lib\linux -I lib || goto failed
+)
+for %%p in (tests\lib\*_test.c) do (
+    bin\cbelle.exe %%p "%T%\%%~np_lx" --target linux-x86 -I lib\linux -I lib || goto failed
+)
+for %%p in (args bench blink hello runs) do (
+    bin\cbelle.exe %EXC%\%%p.c "%T%\ex_%%p_lx" --target linux-x86 -I lib\linux -I lib || goto failed
+)
+bin\cbelle.exe cbelle.c "%T%\cbelle_lx" --target linux-x86 || goto failed
+for %%p in (board_test struct_test console_test) do (
+    bin\cbelle.exe tests\%%p.c "%T%\%%p_l6" --target linux-x64 -I lib\linux -I lib || goto failed
+)
+for %%p in (tests\lib\*_test.c) do (
+    bin\cbelle.exe %%p "%T%\%%~np_l6" --target linux-x64 -I lib\linux -I lib || goto failed
+)
+for %%p in (args bench blink hello runs) do (
+    bin\cbelle.exe %EXC%\%%p.c "%T%\ex_%%p_l6" --target linux-x64 -I lib\linux -I lib || goto failed
+)
+bin\cbelle.exe cbelle.c "%T%\cbelle_l6" --target linux-x64 || goto failed
+bin\cbelle.exe tests\longlong_test.c "%T%\longlong_test_l6" --target linux-x64 || goto failed
+echo 15. linux-arm and linux-arm64: the same programs translate into ELF programs for ARM (armhf) and ARM64 (check.sh runs them in qemu-arm and qemu-aarch64 or on an ARM Linux)
+for %%p in (board_test struct_test console_test) do (
+    bin\cbelle.exe tests\%%p.c "%T%\%%p_la" --target linux-arm -I lib\linux -I lib || goto failed
+)
+for %%p in (tests\lib\*_test.c) do (
+    bin\cbelle.exe %%p "%T%\%%~np_la" --target linux-arm -I lib\linux -I lib || goto failed
+)
+for %%p in (args bench blink hello runs) do (
+    bin\cbelle.exe %EXC%\%%p.c "%T%\ex_%%p_la" --target linux-arm -I lib\linux -I lib || goto failed
+)
+bin\cbelle.exe cbelle.c "%T%\cbelle_la" --target linux-arm || goto failed
+for %%p in (board_test struct_test console_test) do (
+    bin\cbelle.exe tests\%%p.c "%T%\%%p_l8" --target linux-arm64 -I lib\linux -I lib || goto failed
+)
+for %%p in (tests\lib\*_test.c) do (
+    bin\cbelle.exe %%p "%T%\%%~np_l8" --target linux-arm64 -I lib\linux -I lib || goto failed
+)
+for %%p in (args bench blink hello runs) do (
+    bin\cbelle.exe %EXC%\%%p.c "%T%\ex_%%p_l8" --target linux-arm64 -I lib\linux -I lib || goto failed
+)
+bin\cbelle.exe cbelle.c "%T%\cbelle_l8" --target linux-arm64 || goto failed
+bin\cbelle.exe tests\longlong_test.c "%T%\longlong_test_l8" --target linux-arm64 || goto failed
+echo 15b. macos-x64: the same programs translate into Mach-O programs for macOS on Intel (tests\check_macos.sh runs them on a Mac)
+for %%p in (board_test struct_test console_test) do (
+    bin\cbelle.exe tests\%%p.c "%T%\%%p_m6" --target macos-x64 -I lib\macos -I lib || goto failed
+)
+for %%p in (tests\lib\*_test.c) do (
+    bin\cbelle.exe %%p "%T%\%%~np_m6" --target macos-x64 -I lib\macos -I lib || goto failed
+)
+for %%p in (args bench blink hello runs) do (
+    bin\cbelle.exe %EXC%\%%p.c "%T%\ex_%%p_m6" --target macos-x64 -I lib\macos -I lib || goto failed
+)
+bin\cbelle.exe cbelle.c "%T%\cbelle_m6" --target macos-x64 || goto failed
+bin\cbelle.exe tests\longlong_test.c "%T%\longlong_test_m6" --target macos-x64 || goto failed
+
+if "%CC%"=="" goto done
+echo 16. stage A with %CC%: its translation of cbelle.c is the delivered cbelle.exe
+"%CC%" -std=c99 -pedantic -Wall -Wextra -Wno-strict-prototypes -funsigned-char -fwrapv -Dmain=cbelle_main -c cbelle.c -o "%T%\cbelle.o" || goto failed
+"%CC%" -c bootstrap\boot.c -o "%T%\boot.o" || goto failed
+"%CC%" -o "%T%\cbelle_a.exe" "%T%\cbelle.o" "%T%\boot.o" || goto failed
+"%T%\cbelle_a.exe" cbelle.c "%T%\b.exe" --map "%T%\b.map" || goto failed
+fc /b bin\cbelle.exe "%T%\b.exe" > nul || goto failed
+fc /b bin\cbelle.map "%T%\b.map" > nul || goto failed
+
+:done
+rmdir /s /q "%T%"
+echo OK
+exit /b 0
+
+:failed
+echo FAILED (the files are in %T%)
+exit /b 1

@@ -1,0 +1,7165 @@
+asmonite-map 1
+source cbelle.c
+func sys_put_console 0x0040101e 0x00401057 257
+param sys_put_console buf 24 pchar
+param sys_put_console n 16 i32
+line 0x00401022 258
+line 0x00401052 259
+func sys_open 0x00401057 0x0040118d 263
+param sys_open name 24 pchar
+param sys_open writing 16 i32
+local sys_open fd -4 i32
+local sys_open dot -8 i32
+local sys_open i -12 i32
+line 0x0040105f 264
+line 0x00401069 265
+line 0x00401074 266
+line 0x00401079 267
+line 0x004010a0 268
+line 0x004010c7 269
+line 0x004010eb 271
+line 0x0040113a 272
+line 0x00401169 273
+line 0x00401180 274
+line 0x00401188 275
+func sys_read 0x0040118d 0x004011c9 277
+param sys_read h 32 u32
+param sys_read buf 24 pchar
+param sys_read n 16 i32
+line 0x00401191 278
+line 0x004011c4 279
+func sys_write 0x004011c9 0x0040120e 281
+param sys_write h 32 u32
+param sys_write buf 24 pchar
+param sys_write n 16 i32
+line 0x004011cd 282
+line 0x00401209 283
+func sys_close 0x0040120e 0x00401235 285
+param sys_close h 16 u32
+line 0x00401212 286
+line 0x00401230 287
+func sys_memory 0x00401235 0x004013da 305
+param sys_memory p 24 pchar
+param sys_memory n 16 i32
+local sys_memory q -4 pchar
+local sys_memory head -8 u32
+local sys_memory old_head -12 u32
+local sys_memory old -16 i32
+local sys_memory i -20 i32
+line 0x0040123d 306
+line 0x00401293 307
+line 0x004012b0 308
+line 0x004012ef 309
+line 0x004012f5 310
+line 0x00401307 311
+line 0x0040130b 312
+line 0x00401317 313
+line 0x00401320 314
+line 0x00401332 315
+line 0x004013a1 316
+line 0x004013cd 318
+line 0x004013d5 319
+func sys_command_line 0x004013da 0x004015f7 336
+local sys_command_line n -4 i32
+local sys_command_line fd -8 i32
+local sys_command_line got -12 i32
+local sys_command_line k -16 i32
+local sys_command_line first -20 i32
+local sys_command_line i -24 i32
+line 0x004013e2 337
+line 0x004013e7 355
+line 0x00401419 356
+line 0x00401425 357
+line 0x0040142d 358
+line 0x0040146b 359
+line 0x004014a7 360
+line 0x004014c1 362
+line 0x004014df 365
+line 0x004014ec 366
+line 0x00401505 367
+line 0x00401510 368
+line 0x0040151c 369
+line 0x00401534 370
+line 0x00401537 372
+line 0x0040154f 373
+line 0x00401552 374
+line 0x00401557 376
+line 0x0040157c 377
+line 0x004015ca 378
+line 0x004015d2 380
+line 0x004015e7 381
+line 0x004015f2 382
+func sys_exit 0x004015f7 0x0040161e 384
+param sys_exit code 16 i32
+line 0x004015fb 385
+line 0x00401619 386
+func read_u32 0x0040161e 0x00401690 393
+param read_u32 p 16 pchar
+line 0x00401622 394
+line 0x0040168b 395
+func str_eq 0x00401690 0x00401749 397
+param str_eq a 24 pchar
+param str_eq b 16 pchar
+local str_eq i -4 i32
+line 0x00401698 398
+line 0x0040169d 399
+line 0x00401711 400
+line 0x00401744 401
+func str_len 0x00401749 0x00401785 403
+param str_len s 16 pchar
+local str_len n -4 i32
+line 0x00401751 404
+line 0x00401756 405
+line 0x00401778 406
+line 0x00401780 407
+func str_copy 0x00401785 0x004017ec 409
+param str_copy dst 24 pchar
+param str_copy s 16 pchar
+local str_copy i -4 i32
+line 0x0040178d 410
+line 0x00401792 411
+line 0x004017ac 412
+line 0x004017cd 413
+line 0x004017d5 415
+line 0x004017e7 416
+func same_chars 0x004017ec 0x00401856 419
+param same_chars a 32 pchar
+param same_chars b 24 pchar
+param same_chars n 16 i32
+local same_chars i -4 i32
+line 0x004017f4 420
+line 0x0040180d 421
+line 0x00401847 423
+line 0x00401851 424
+func char_in 0x00401856 0x004018b5 427
+param char_in c 24 i32
+param char_in s 16 pchar
+local char_in i -4 i32
+line 0x0040185e 428
+line 0x00401863 429
+line 0x0040187d 430
+line 0x004018a1 431
+line 0x004018a9 433
+line 0x004018b0 434
+func is_alpha 0x004018b5 0x0040195b 436
+param is_alpha c 16 i32
+line 0x004018b9 437
+line 0x00401956 438
+func is_digit 0x0040195b 0x0040199d 440
+param is_digit c 16 i32
+line 0x0040195f 441
+line 0x00401998 442
+func is_name_char 0x0040199d 0x004019e1 444
+param is_name_char c 16 i32
+line 0x004019a1 445
+line 0x004019dc 446
+func is_hex 0x004019e1 0x00401a88 448
+param is_hex c 16 i32
+line 0x004019e5 449
+line 0x00401a83 450
+func hex_value 0x00401a88 0x00401b09 452
+param hex_value c 16 i32
+line 0x00401a8c 453
+line 0x00401aac 454
+line 0x00401af6 455
+line 0x00401b04 456
+func hex_pair 0x00401b09 0x00401b57 459
+param hex_pair s 16 pchar
+line 0x00401b0d 460
+line 0x00401b52 461
+func decimal_text 0x00401b57 0x00401be6 464
+param decimal_text v 16 u32
+local decimal_text p -4 pchar
+line 0x00401b5f 465
+line 0x00401b6b 466
+line 0x00401b7c 467
+line 0x00401b89 468
+line 0x00401b8c 469
+line 0x00401bb4 470
+line 0x00401bc3 471
+line 0x00401bd9 473
+line 0x00401be1 474
+func flush 0x00401be6 0x00401c0e 484
+line 0x00401bea 485
+line 0x00401c01 486
+line 0x00401c09 487
+func out_char 0x00401c0e 0x00401c4c 489
+param out_char c 16 i32
+line 0x00401c12 490
+line 0x00401c28 491
+line 0x00401c41 492
+line 0x00401c47 493
+func out 0x00401c4c 0x00401c9b 495
+param out s 16 pchar
+local out i -4 i32
+line 0x00401c54 496
+line 0x00401c59 497
+line 0x00401c73 498
+line 0x00401c8e 499
+line 0x00401c96 501
+func fail 0x00401c9b 0x00401d64 518
+param fail line 24 i32
+param fail msg 16 pchar
+line 0x00401c9f 519
+line 0x00401ce2 520
+line 0x00401cf2 521
+line 0x00401d02 522
+line 0x00401d1e 523
+line 0x00401d2e 524
+line 0x00401d3b 525
+line 0x00401d4b 526
+line 0x00401d50 527
+line 0x00401d5f 528
+func file_error 0x00401d64 0x00401dbb 531
+param file_error name 24 pchar
+param file_error what 16 pchar
+line 0x00401d68 532
+line 0x00401d75 533
+line 0x00401d85 534
+line 0x00401d92 535
+line 0x00401da2 536
+line 0x00401da7 537
+line 0x00401db6 538
+func grow_bytes 0x00401dbb 0x00401e10 542
+param grow_bytes p 24 pchar
+param grow_bytes n 16 i32
+line 0x00401dbf 543
+line 0x00401dd3 544
+line 0x00401ddf 545
+line 0x00401def 546
+line 0x00401df4 547
+line 0x00401e03 549
+line 0x00401e0b 550
+func ensure_room_byte 0x00401e10 0x00401e58 554
+param ensure_room_byte p 24 pchar
+param ensure_room_byte n 16 i32
+line 0x00401e14 555
+line 0x00401e34 556
+line 0x00401e53 557
+func ensure_room_int 0x00401e58 0x00401eac 560
+param ensure_room_int p 24 u32
+param ensure_room_int n 16 i32
+line 0x00401e5c 561
+line 0x00401e7c 562
+line 0x00401ea7 563
+func ensure_room 0x00401eac 0x00401efe 567
+param ensure_room p 32 pchar
+param ensure_room n 24 i32
+param ensure_room size 16 i32
+line 0x00401eb0 568
+line 0x00401ed0 569
+line 0x00401ef9 570
+func tok_text 0x00401efe 0x00401f31 604
+param tok_text k 16 i32
+line 0x00401f02 605
+line 0x00401f2c 606
+func tok_is 0x00401f31 0x00401fc0 609
+param tok_is k 24 i32
+param tok_is s 16 pchar
+line 0x00401f35 610
+line 0x00401fbb 611
+func toks_same 0x00401fc0 0x00402067 614
+param toks_same a 24 i32
+param toks_same b 16 i32
+line 0x00401fc4 615
+line 0x00402062 616
+func msg_start 0x00402067 0x0040208c 618
+line 0x0040206b 619
+line 0x00402073 620
+line 0x00402087 621
+func msg_char 0x0040208c 0x004020eb 623
+param msg_char c 16 i32
+line 0x00402090 624
+line 0x004020af 625
+line 0x004020c8 626
+line 0x004020ce 627
+line 0x004020e6 628
+func msg_str 0x004020eb 0x0040213a 630
+param msg_str s 16 pchar
+local msg_str i -4 i32
+line 0x004020f3 631
+line 0x004020f8 632
+line 0x00402112 633
+line 0x0040212d 634
+line 0x00402135 636
+func msg_number 0x0040213a 0x0040215a 638
+param msg_number v 16 i32
+line 0x0040213e 639
+line 0x00402155 640
+func msg_token 0x0040215a 0x004021d8 642
+param msg_token k 16 i32
+local msg_token i -4 i32
+line 0x00402162 643
+line 0x004021d3 644
+func find_struct 0x004021d8 0x00402281 665
+param find_struct k 16 i32
+local find_struct i -4 i32
+line 0x004021e0 666
+line 0x004021fc 667
+line 0x00402270 669
+line 0x0040227c 670
+func find_typedef 0x00402281 0x00402382 679
+param find_typedef k 16 i32
+local find_typedef i -4 i32
+line 0x00402289 680
+line 0x004022e7 681
+line 0x00402303 682
+line 0x00402371 684
+line 0x0040237d 685
+func is_pointer 0x00402382 0x00402440 687
+param is_pointer t 16 i32
+line 0x00402386 688
+line 0x0040243b 690
+func wide_type 0x00402440 0x00402496 693
+param wide_type t 16 i32
+line 0x00402444 694
+line 0x00402491 695
+func type_name 0x00402496 0x004025d9 697
+param type_name t 16 i32
+line 0x0040249a 698
+line 0x004024e1 699
+line 0x004024f8 700
+line 0x0040250f 701
+line 0x00402526 702
+line 0x0040253d 703
+line 0x00402584 704
+line 0x0040259b 705
+line 0x004025b2 706
+line 0x004025c9 707
+line 0x004025d4 708
+func msg_type 0x004025d9 0x00402689 710
+param msg_type t 16 i32
+line 0x004025dd 711
+line 0x004025eb 712
+line 0x004025fb 713
+line 0x00402633 714
+line 0x00402633 715
+line 0x00402658 716
+line 0x00402668 718
+line 0x0040266d 720
+line 0x00402684 721
+func msg_token_start 0x00402689 0x004026a4 724
+param msg_token_start k 16 i32
+line 0x0040268d 725
+line 0x00402692 726
+line 0x0040269f 727
+func msg_operator 0x004026a4 0x004027f6 730
+param msg_operator k 16 i32
+local msg_operator n -4 i32
+local msg_operator i -8 i32
+line 0x004026ac 731
+line 0x004026c8 732
+line 0x0040279c 733
+line 0x004027f1 734
+func err_here 0x004027f6 0x00402829 736
+param err_here msg 16 pchar
+line 0x004027fa 737
+line 0x00402824 738
+func err_msg 0x00402829 0x0040285f 741
+line 0x0040282d 742
+line 0x0040285a 743
+func fail_name 0x0040285f 0x00402896 746
+param fail_name line 32 i32
+param fail_name k 24 i32
+param fail_name msg 16 pchar
+line 0x00402863 747
+line 0x00402870 748
+line 0x0040287d 749
+line 0x00402891 750
+func err_name 0x00402896 0x004028cd 753
+param err_name k 24 i32
+param err_name msg 16 pchar
+line 0x0040289a 754
+line 0x004028c8 755
+func err_type 0x004028cd 0x0040290f 758
+param err_type k 40 i32
+param err_type a 32 pchar
+param err_type t 24 i32
+param err_type b 16 pchar
+line 0x004028d1 759
+line 0x004028de 760
+line 0x004028eb 761
+line 0x004028f8 762
+line 0x00402905 763
+line 0x0040290a 764
+func err_optype 0x0040290f 0x00402956 767
+param err_optype k 40 i32
+param err_optype a 32 pchar
+param err_optype t 24 i32
+param err_optype b 16 pchar
+line 0x00402913 768
+line 0x00402918 769
+line 0x00402925 770
+line 0x00402932 771
+line 0x0040293f 772
+line 0x0040294c 773
+line 0x00402951 774
+func err_twice 0x00402956 0x00402998 777
+param err_twice k 32 i32
+param err_twice a 24 pchar
+param err_twice b 16 pchar
+line 0x0040295a 778
+line 0x00402967 779
+line 0x00402974 780
+line 0x00402981 781
+line 0x0040298e 782
+line 0x00402993 783
+func ends_argument 0x00402998 0x00402a0c 801
+param ends_argument c 24 i32
+param ends_argument quoted 16 i32
+line 0x0040299c 802
+line 0x004029b2 803
+line 0x004029ce 804
+line 0x00402a07 805
+func next_arg 0x00402a0c 0x00402c44 808
+local next_arg quoted -4 i32
+line 0x00402a14 809
+line 0x00402a83 810
+line 0x00402aaa 811
+line 0x00402acd 812
+line 0x00402ade 813
+line 0x00402b04 814
+line 0x00402b20 815
+line 0x00402b26 816
+line 0x00402b5b 817
+line 0x00402b8c 818
+line 0x00402bb9 819
+line 0x00402bbf 820
+line 0x00402bca 822
+line 0x00402c17 823
+line 0x00402c2f 824
+line 0x00402c35 825
+line 0x00402c3f 826
+func copy_name 0x00402c44 0x00402c8a 829
+param copy_name dst 24 pchar
+param copy_name s 16 pchar
+line 0x00402c48 830
+line 0x00402c74 831
+line 0x00402c85 832
+func exe_name 0x00402c8a 0x00402e3e 835
+param exe_name exe 16 i32
+local exe_name i -4 i32
+local exe_name dot -8 i32
+local exe_name j -12 i32
+line 0x00402c92 836
+line 0x00402ca1 837
+line 0x00402cbe 838
+line 0x00402ce6 839
+line 0x00402d73 840
+line 0x00402d7b 842
+line 0x00402d8d 843
+line 0x00402db5 844
+line 0x00402dfa 845
+line 0x00402e24 846
+line 0x00402e39 847
+func target_number 0x00402e3e 0x0040333c 869
+param target_number s 24 pchar
+param target_number n 16 i32
+line 0x00402e42 870
+line 0x00402e93 871
+line 0x00402ee7 872
+line 0x00402f3b 873
+line 0x00402f8f 874
+line 0x00402fe3 875
+line 0x00403037 876
+line 0x0040308b 877
+line 0x004030df 878
+line 0x00403133 879
+line 0x00403187 880
+line 0x004031db 881
+line 0x0040322f 882
+line 0x00403283 883
+line 0x004032d7 884
+line 0x0040332b 885
+line 0x00403337 886
+func arm64 0x0040333c 0x00403384 889
+line 0x00403340 890
+line 0x0040337f 891
+func x64 0x00403384 0x004033e3 894
+line 0x00403388 895
+line 0x004033de 896
+func elf 0x004033e3 0x00403459 900
+line 0x004033e7 901
+line 0x00403454 903
+func elf64 0x00403459 0x004034a1 906
+line 0x0040345d 907
+line 0x0040349c 908
+func macos 0x004034a1 0x004034be 911
+line 0x004034a5 912
+line 0x004034b9 913
+func libc_os 0x004034be 0x004034f2 916
+line 0x004034c2 917
+line 0x004034ed 918
+func windows 0x004034f2 0x00403568 921
+line 0x004034f6 922
+line 0x00403563 923
+func windows_arm 0x00403568 0x00403585 926
+line 0x0040356c 927
+line 0x00403580 928
+func elf_arm 0x00403585 0x004035a2 931
+line 0x00403589 932
+line 0x0040359d 933
+func arm32_os 0x004035a2 0x004035e0 937
+line 0x004035a6 938
+line 0x004035db 939
+func board 0x004035e0 0x00403624 942
+line 0x004035e4 943
+line 0x0040361f 944
+func pico 0x00403624 0x0040366c 947
+line 0x00403628 948
+line 0x00403667 949
+func thumb_code 0x0040366c 0x004036a0 952
+line 0x00403670 953
+line 0x0040369b 954
+func xtensa 0x004036a0 0x004036e8 957
+line 0x004036a4 958
+line 0x004036e3 959
+func riscv 0x004036e8 0x00403730 962
+line 0x004036ec 963
+line 0x0040372b 964
+func intel 0x00403730 0x0040379e 967
+line 0x00403734 968
+line 0x00403799 969
+func wide_target 0x0040379e 0x004037d2 972
+line 0x004037a2 973
+line 0x004037cd 974
+func target_name 0x004037d2 0x00403937 977
+param target_name t 16 i32
+line 0x004037da 978
+line 0x0040388d 979
+line 0x00403898 980
+line 0x004038a3 981
+line 0x004038ae 982
+line 0x004038b9 983
+line 0x004038c4 984
+line 0x004038cf 985
+line 0x004038da 986
+line 0x004038e5 987
+line 0x004038f0 988
+line 0x004038fb 989
+line 0x00403906 990
+line 0x00403911 991
+line 0x0040391c 992
+line 0x00403927 994
+line 0x00403932 995
+func help 0x00403937 0x00403961 998
+line 0x0040393b 999
+line 0x0040394b 1040
+line 0x00403950 1041
+line 0x0040395c 1042
+func get_args 0x00403961 0x00403d90 1044
+local get_args n -4 i32
+local get_args i -8 i32
+local get_args a -12 pchar
+local get_args value -16 pchar
+local get_args j -20 i32
+line 0x00403969 1045
+line 0x00403974 1046
+line 0x00403979 1047
+line 0x00403981 1048
+line 0x00403989 1049
+line 0x0040399b 1050
+line 0x004039a4 1051
+line 0x004039bd 1052
+line 0x004039df 1053
+line 0x00403a6d 1057
+line 0x00403a72 1058
+line 0x00403a7e 1059
+line 0x00403aa0 1060
+line 0x00403b33 1061
+line 0x00403b58 1062
+line 0x00403b8d 1063
+line 0x00403ba9 1064
+line 0x00403bca 1065
+line 0x00403bd9 1066
+line 0x00403be9 1069
+line 0x00403bee 1070
+line 0x00403bfd 1072
+line 0x00403c0d 1073
+line 0x00403c0d 1074
+line 0x00403c2a 1075
+line 0x00403c56 1076
+line 0x00403c5c 1078
+line 0x00403cad 1079
+line 0x00403cb6 1080
+line 0x00403cbe 1082
+line 0x00403cfa 1083
+line 0x00403d0a 1085
+line 0x00403d0f 1086
+line 0x00403d1e 1088
+line 0x00403d4d 1090
+line 0x00403d8b 1091
+func read_into_source 0x00403d90 0x00403fd4 1095
+param read_into_source name 16 pchar
+local read_into_source h -4 u32
+local read_into_source start -8 i32
+local read_into_source n -12 i32
+local read_into_source i -16 i32
+local read_into_source f -20 i32
+line 0x00403d98 1096
+line 0x00403dab 1097
+line 0x00403dc6 1098
+line 0x00403dcf 1099
+line 0x00403ddc 1100
+line 0x00403e01 1101
+line 0x00403e24 1102
+line 0x00403e44 1103
+line 0x00403e55 1104
+line 0x00403e69 1106
+line 0x00403e76 1107
+line 0x00403eaf 1109
+line 0x00403eb8 1110
+line 0x00403ed8 1111
+line 0x00403ef4 1112
+line 0x00403f10 1113
+line 0x00403f2f 1114
+line 0x00403f35 1115
+line 0x00403f3a 1116
+line 0x00403f47 1117
+line 0x00403f64 1118
+line 0x00403f8b 1119
+line 0x00403f91 1120
+line 0x00403fb0 1121
+line 0x00403fb8 1123
+line 0x00403fc7 1124
+line 0x00403fcf 1125
+func read_source 0x00403fd4 0x0040400d 1128
+line 0x00403fd8 1129
+line 0x00404008 1130
+func pool_add 0x0040400d 0x00404052 1136
+param pool_add c 16 i32
+line 0x00404011 1137
+line 0x0040402e 1138
+line 0x00404047 1139
+line 0x0040404d 1140
+func add_tok 0x00404052 0x00404158 1142
+param add_tok kind 48 i32
+param add_tok line 40 i32
+param add_tok val 32 u32
+param add_tok pos 24 i32
+param add_tok n 16 i32
+line 0x00404056 1143
+line 0x00404079 1144
+line 0x00404095 1145
+line 0x004040b4 1146
+line 0x004040d3 1147
+line 0x004040f2 1148
+line 0x00404111 1149
+line 0x0040412f 1150
+line 0x0040414d 1151
+line 0x00404153 1152
+func add_text_tok 0x00404158 0x004041ca 1155
+param add_text_tok kind 40 i32
+param add_text_tok line 32 i32
+param add_text_tok start 24 i32
+param add_text_tok stop 16 i32
+local add_text_tok p -4 i32
+local add_text_tok i -8 i32
+line 0x00404160 1156
+line 0x00404169 1157
+line 0x004041a6 1158
+line 0x004041c5 1159
+func op_length 0x004041ca 0x0040440b 1162
+param op_length s 16 pchar
+local op_length a -4 i32
+local op_length b -8 i32
+line 0x004041d2 1163
+line 0x004041fb 1164
+line 0x0040428d 1165
+line 0x004042f7 1166
+line 0x00404345 1167
+line 0x00404393 1168
+line 0x004043d9 1169
+line 0x004043ff 1170
+line 0x00404406 1171
+func lex_char 0x0040440b 0x00404798 1175
+param lex_char i 24 i32
+param lex_char line 16 i32
+local lex_char c -4 i32
+local lex_char v -8 i32
+line 0x00404413 1176
+line 0x0040442a 1177
+line 0x0040448e 1178
+line 0x0040449a 1179
+line 0x004044a7 1180
+line 0x004044b2 1182
+line 0x004044b5 1183
+line 0x004044cc 1185
+line 0x0040451c 1186
+line 0x00404530 1187
+line 0x00404535 1188
+line 0x004045a0 1189
+line 0x004045ad 1190
+line 0x004045ba 1191
+line 0x004045c7 1194
+line 0x0040463f 1195
+line 0x00404644 1196
+line 0x00404649 1197
+line 0x00404656 1198
+line 0x00404663 1199
+line 0x00404670 1202
+line 0x0040470f 1203
+line 0x00404723 1204
+line 0x0040473c 1205
+line 0x00404740 1206
+line 0x00404745 1208
+line 0x0040474a 1209
+line 0x0040475a 1210
+line 0x00404767 1211
+line 0x0040477b 1213
+line 0x00404788 1214
+line 0x00404793 1215
+func lex_number 0x00404798 0x004050f6 1222
+param lex_number i 24 i32
+param lex_number line 16 i32
+local lex_number v -4 u32
+local lex_number high -8 u32
+local lex_number j -12 i32
+local lex_number hex -16 i32
+local lex_number u -20 i32
+local lex_number n -24 i32
+local lex_number d -28 i32
+local lex_number a -32 u32
+local lex_number b -36 u32
+local lex_number w -40 i32
+line 0x004047a0 1223
+line 0x004047aa 1224
+line 0x004047ba 1226
+line 0x004047e8 1227
+line 0x00404854 1228
+line 0x0040485a 1229
+line 0x004048f7 1230
+line 0x004048ff 1231
+line 0x00404908 1232
+line 0x0040492e 1233
+line 0x00404943 1234
+line 0x00404970 1235
+line 0x00404978 1237
+line 0x00404984 1238
+line 0x004049fd 1239
+line 0x00404a52 1240
+line 0x00404a52 1241
+line 0x00404ac8 1242
+line 0x00404aee 1243
+line 0x00404b08 1244
+line 0x00404b1d 1247
+line 0x00404b28 1248
+line 0x00404b90 1249
+line 0x00404ba9 1250
+line 0x00404c25 1251
+line 0x00404c36 1252
+line 0x00404c36 1254
+line 0x00404c5f 1255
+line 0x00404cc8 1256
+line 0x00404cdd 1257
+line 0x00404cf4 1259
+line 0x00404cfc 1263
+line 0x00404d01 1264
+line 0x00404dd7 1265
+line 0x00404ddf 1266
+line 0x00404de2 1268
+line 0x00404e40 1269
+line 0x00404e8b 1270
+line 0x00404ea0 1271
+line 0x00404eb4 1272
+line 0x00404ec8 1273
+line 0x00404ecc 1275
+line 0x00404ed7 1276
+line 0x00404eda 1277
+line 0x00404eee 1279
+line 0x00404f28 1280
+line 0x00404f5b 1281
+line 0x00404f7b 1282
+line 0x00404f83 1284
+line 0x00405018 1285
+line 0x00405059 1286
+line 0x00405080 1287
+line 0x00405088 1289
+line 0x004050a5 1290
+line 0x004050c7 1291
+line 0x004050e9 1292
+line 0x004050f1 1293
+func skip_blanks 0x004050f6 0x0040516d 1296
+param skip_blanks i 16 i32
+line 0x004050fa 1297
+line 0x00405160 1298
+line 0x00405168 1299
+func source_word 0x0040516d 0x004051ef 1302
+param source_word i 24 i32
+param source_word s 16 pchar
+local source_word n -4 i32
+line 0x00405175 1303
+line 0x00405185 1304
+line 0x004051ea 1305
+func same_name 0x004051ef 0x00405316 1308
+param same_name s 24 pchar
+param same_name t 16 pchar
+local same_name i -4 i32
+local same_name a -8 i32
+local same_name b -12 i32
+line 0x004051f7 1309
+line 0x004051fc 1310
+line 0x00405209 1311
+line 0x00405231 1312
+line 0x00405271 1313
+line 0x004052b1 1314
+line 0x004052c5 1315
+line 0x004052d9 1316
+line 0x004052ec 1317
+line 0x00405302 1318
+line 0x0040530a 1320
+line 0x00405311 1321
+func include_path 0x00405316 0x004056c4 1327
+param include_path t 40 i32
+param include_path parent 32 i32
+param include_path start 24 i32
+param include_path stop 16 i32
+local include_path n -4 i32
+local include_path absolute -8 i32
+local include_path folder -12 pchar
+local include_path end -16 i32
+local include_path k -20 i32
+line 0x0040531e 1328
+line 0x00405323 1329
+line 0x004053cf 1330
+line 0x004053e2 1331
+line 0x00405407 1332
+line 0x0040540c 1333
+line 0x00405418 1335
+line 0x0040543f 1336
+line 0x004054cc 1338
+line 0x004054cc 1339
+line 0x004054ee 1340
+line 0x004054fe 1342
+line 0x00405552 1343
+line 0x00405576 1344
+line 0x0040557e 1346
+line 0x0040560a 1347
+line 0x00405623 1348
+line 0x00405626 1351
+line 0x0040567b 1352
+line 0x004056a2 1353
+line 0x004056aa 1355
+line 0x004056bf 1356
+func lex_include 0x004056c4 0x00405ab0 1363
+param lex_include i 24 i32
+param lex_include line 16 i32
+local lex_include start -4 i32
+local lex_include stop -8 i32
+local lex_include f -12 i32
+local lex_include t -16 i32
+local lex_include k -20 i32
+local lex_include m -24 i32
+line 0x004056cc 1365
+line 0x004056ef 1366
+line 0x00405720 1367
+line 0x00405729 1368
+line 0x0040572f 1369
+line 0x0040574c 1370
+line 0x004057cf 1371
+line 0x004057e3 1372
+line 0x004057eb 1374
+line 0x004057f1 1375
+line 0x00405804 1376
+line 0x00405887 1377
+line 0x0040589b 1378
+line 0x004058c3 1379
+line 0x004058cd 1380
+line 0x0040591e 1381
+line 0x0040593a 1382
+line 0x00405956 1383
+line 0x00405991 1384
+line 0x00405996 1385
+line 0x004059d3 1386
+line 0x004059e3 1387
+line 0x004059fc 1390
+line 0x00405a14 1392
+line 0x00405a20 1393
+line 0x00405a25 1394
+line 0x00405a35 1395
+line 0x00405a72 1396
+line 0x00405a82 1397
+line 0x00405a96 1399
+line 0x00405aa3 1400
+line 0x00405aab 1401
+func directive_end 0x00405ab0 0x00405bce 1405
+param directive_end i 32 i32
+param directive_end line 24 i32
+param directive_end msg 16 pchar
+line 0x00405ab4 1406
+line 0x00405ac4 1407
+line 0x00405b2d 1408
+line 0x00405bc1 1409
+line 0x00405bc9 1410
+func lex_target 0x00405bce 0x00405dc7 1414
+param lex_target i 24 i32
+param lex_target line 16 i32
+local lex_target start -4 i32
+local lex_target t -8 i32
+line 0x00405bd6 1415
+line 0x00405bdc 1416
+line 0x00405c43 1417
+line 0x00405c60 1418
+line 0x00405c6c 1419
+line 0x00405c80 1422
+line 0x00405ca2 1423
+line 0x00405cda 1424
+line 0x00405cee 1425
+line 0x00405d27 1426
+line 0x00405d2c 1427
+line 0x00405d3c 1428
+line 0x00405d53 1429
+line 0x00405d63 1430
+line 0x00405d7d 1431
+line 0x00405d91 1433
+line 0x00405d9a 1434
+line 0x00405da5 1435
+line 0x00405dc2 1436
+func lex_subsystem 0x00405dc7 0x00405e8d 1442
+param lex_subsystem i 24 i32
+param lex_subsystem line 16 i32
+line 0x00405dcb 1443
+line 0x00405df7 1444
+line 0x00405e20 1445
+line 0x00405e34 1446
+line 0x00405e3d 1447
+line 0x00405e6b 1448
+line 0x00405e88 1449
+func lex_at 0x00405e8d 0x00405f4d 1453
+param lex_at i 24 i32
+param lex_at line 16 i32
+line 0x00405e91 1454
+line 0x00405eb4 1455
+line 0x00405ef6 1456
+line 0x00405f0a 1457
+line 0x00405f2b 1458
+line 0x00405f48 1459
+func name_is 0x00405f4d 0x00405fa8 1479
+param name_is s 32 pchar
+param name_is n 24 i32
+param name_is w 16 pchar
+line 0x00405f51 1480
+line 0x00405fa3 1481
+func predefined 0x00405fa8 0x004063c0 1486
+param predefined s 24 pchar
+param predefined n 16 i32
+local predefined t -4 pchar
+local predefined k -8 i32
+local predefined c -12 i32
+line 0x00405fb0 1487
+line 0x00405fda 1488
+line 0x00406004 1489
+line 0x00406070 1490
+line 0x0040609a 1491
+line 0x004060f8 1492
+line 0x00406157 1493
+line 0x00406181 1494
+line 0x004061ab 1495
+line 0x00406217 1496
+line 0x00406241 1497
+line 0x0040626b 1498
+line 0x0040627e 1499
+line 0x004062f2 1500
+line 0x00406319 1501
+line 0x0040632d 1502
+line 0x00406372 1503
+line 0x00406386 1504
+line 0x004063b1 1506
+line 0x004063bb 1507
+func find_define 0x004063c0 0x00406479 1510
+param find_define start 24 i32
+param find_define n 16 i32
+local find_define k -4 i32
+line 0x004063c8 1511
+line 0x004063e4 1512
+line 0x00406468 1514
+line 0x00406474 1515
+func is_defined 0x00406479 0x004064d4 1518
+param is_defined start 24 i32
+param is_defined n 16 i32
+line 0x0040647d 1519
+line 0x004064cf 1520
+func directive_name 0x004064d4 0x00406552 1523
+param directive_name i 32 i32
+param directive_name line 24 i32
+param directive_name msg 16 pchar
+line 0x004064d8 1524
+line 0x00406517 1525
+line 0x00406545 1526
+line 0x0040654d 1527
+func lex_define 0x00406552 0x00406cef 1533
+param lex_define i 24 i32
+param lex_define line 16 i32
+local lex_define stop -4 i32
+local lex_define value -8 i32
+local lex_define end -12 i32
+local lex_define last -16 i32
+local lex_define c -20 i32
+local lex_define k -24 i32
+local lex_define d -28 i32
+local lex_define n -32 i32
+line 0x0040655a 1534
+line 0x00406575 1535
+line 0x004065a6 1536
+line 0x004065c2 1537
+line 0x00406645 1538
+line 0x0040665c 1539
+line 0x004066b1 1540
+line 0x00406701 1541
+line 0x0040670a 1542
+line 0x004067f6 1544
+line 0x004067fe 1545
+line 0x00406820 1546
+line 0x0040682e 1547
+line 0x00406872 1548
+line 0x00406872 1549
+line 0x00406875 1550
+line 0x004068b1 1551
+line 0x004068ce 1552
+line 0x00406951 1553
+line 0x00406965 1554
+line 0x004069f1 1555
+line 0x004069f9 1557
+line 0x004069fc 1559
+line 0x00406a07 1562
+line 0x00406a57 1563
+line 0x00406a79 1564
+line 0x00406a99 1565
+line 0x00406aa1 1567
+line 0x00406ab8 1568
+line 0x00406ac4 1569
+line 0x00406b16 1570
+line 0x00406bb6 1571
+line 0x00406bca 1572
+line 0x00406bd2 1574
+line 0x00406bef 1575
+line 0x00406c0c 1576
+line 0x00406c29 1577
+line 0x00406c46 1578
+line 0x00406c5f 1579
+line 0x00406c7b 1580
+line 0x00406c98 1581
+line 0x00406ca4 1582
+line 0x00406cbd 1583
+line 0x00406cd6 1584
+line 0x00406cdc 1586
+line 0x00406ce2 1587
+line 0x00406cea 1588
+func lex_ifdef 0x00406cef 0x00406e3d 1593
+param lex_ifdef i 32 i32
+param lex_ifdef line 24 i32
+param lex_ifdef negated 16 i32
+local lex_ifdef stop -4 i32
+local lex_ifdef end -8 i32
+line 0x00406cf7 1594
+line 0x00406d3a 1596
+line 0x00406d6b 1597
+line 0x00406d8e 1598
+line 0x00406daa 1599
+line 0x00406dc9 1600
+line 0x00406de7 1601
+line 0x00406ded 1602
+line 0x00406dfc 1603
+line 0x00406e07 1604
+line 0x00406e30 1606
+line 0x00406e38 1607
+func lex_else_endif 0x00406e3d 0x00406f87 1611
+param lex_else_endif i 32 i32
+param lex_else_endif line 24 i32
+param lex_else_endif is_endif 16 i32
+line 0x00406e41 1612
+line 0x00406e72 1613
+line 0x00406eae 1614
+line 0x00406eb9 1615
+line 0x00406ed3 1616
+line 0x00406ed9 1617
+line 0x00406ee1 1619
+line 0x00406f1c 1620
+line 0x00406f40 1621
+line 0x00406f5f 1622
+line 0x00406f7a 1623
+line 0x00406f82 1624
+func lex_directive 0x00406f87 0x0040763d 1632
+param lex_directive i 24 i32
+param lex_directive line 16 i32
+local lex_directive form -4 pchar
+local lex_directive b -8 i32
+local lex_directive start -12 i32
+line 0x00406f8f 1633
+line 0x00406f98 1635
+line 0x0040703a 1636
+line 0x00407098 1637
+line 0x004070b2 1638
+line 0x004070cb 1641
+line 0x004070de 1642
+line 0x00407120 1643
+line 0x00407165 1644
+line 0x0040719d 1645
+line 0x004071d8 1646
+line 0x004071ef 1647
+line 0x0040722e 1648
+line 0x0040726d 1649
+line 0x004072a2 1650
+line 0x004072b5 1651
+line 0x004072f4 1652
+line 0x00407333 1653
+line 0x00407372 1654
+line 0x004073a7 1655
+line 0x004073ba 1656
+line 0x004073c0 1657
+line 0x00407495 1658
+line 0x004074b5 1659
+line 0x004074d0 1660
+line 0x004074e0 1661
+line 0x004074fc 1662
+line 0x00407520 1663
+line 0x00407533 1665
+line 0x0040759c 1666
+line 0x00407630 1667
+line 0x00407638 1668
+func lex_token 0x0040763d 0x00407b32 1676
+param lex_token i 24 i32
+param lex_token line 16 i32
+local lex_token c -4 i32
+local lex_token j -8 i32
+local lex_token n -12 i32
+local lex_token d -16 i32
+local lex_token p -20 i32
+local lex_token k -24 i32
+line 0x00407645 1677
+line 0x0040765c 1678
+line 0x00407671 1679
+line 0x00407677 1680
+line 0x004076a5 1681
+line 0x004076ae 1682
+line 0x00407706 1683
+line 0x00407775 1684
+line 0x00407784 1685
+line 0x00407798 1686
+line 0x004077e4 1687
+line 0x004077f5 1688
+line 0x004077fd 1691
+line 0x00407815 1692
+line 0x0040781d 1694
+line 0x00407848 1695
+line 0x00407854 1696
+line 0x0040785d 1697
+line 0x00407891 1698
+line 0x004078a8 1699
+line 0x004078b1 1700
+line 0x004078e2 1701
+line 0x00407910 1702
+line 0x0040791b 1704
+line 0x00407927 1705
+line 0x00407930 1706
+line 0x00407933 1707
+line 0x00407969 1710
+line 0x00407975 1711
+line 0x00407a0d 1712
+line 0x00407a45 1713
+line 0x00407a69 1714
+line 0x00407a74 1716
+line 0x00407a8a 1717
+line 0x00407a96 1718
+line 0x00407a9b 1719
+line 0x00407aab 1720
+line 0x00407ab8 1721
+line 0x00407ac7 1722
+line 0x00407adb 1724
+line 0x00407af9 1725
+line 0x00407b10 1726
+line 0x00407b22 1727
+line 0x00407b2d 1728
+func lex_value 0x00407b32 0x00407cfc 1732
+param lex_value d 24 i32
+param lex_value line 16 i32
+local lex_value i -4 i32
+local lex_value end -8 i32
+line 0x00407b3a 1733
+line 0x00407b5d 1734
+line 0x00407b63 1735
+line 0x00407b8f 1736
+line 0x00407b9b 1737
+line 0x00407c01 1738
+line 0x00407c62 1739
+line 0x00407c66 1740
+line 0x00407ccf 1741
+line 0x00407cd8 1742
+line 0x00407cf1 1744
+line 0x00407cf7 1745
+func lex_file 0x00407cfc 0x004083c0 1749
+param lex_file f 16 i32
+local lex_file i -4 i32
+local lex_file end -8 i32
+local lex_file line -12 i32
+local lex_file outer_base -16 i32
+local lex_file c -20 i32
+local lex_file first -24 i32
+local lex_file last -28 s:cond*
+line 0x00407d04 1750
+line 0x00407d48 1751
+line 0x00407d51 1752
+line 0x00407d5d 1753
+line 0x00407df0 1754
+line 0x00407dfc 1755
+line 0x00407e13 1756
+line 0x00407e8b 1757
+line 0x00407e8e 1758
+line 0x00407e96 1759
+line 0x00407eee 1760
+line 0x00407f3e 1761
+line 0x00407fbd 1762
+line 0x0040800d 1763
+line 0x00408013 1764
+line 0x00408017 1765
+line 0x00408024 1766
+line 0x00408044 1767
+line 0x004080aa 1768
+line 0x00408147 1769
+line 0x0040814f 1771
+line 0x00408158 1772
+line 0x0040817d 1773
+line 0x0040818c 1775
+line 0x0040818f 1776
+line 0x004081cb 1777
+line 0x00408262 1778
+line 0x004082ee 1779
+line 0x004082f6 1781
+line 0x0040831b 1783
+line 0x00408334 1785
+line 0x00408346 1786
+line 0x00408364 1787
+line 0x004083a9 1789
+line 0x004083b2 1790
+line 0x004083bb 1791
+func lex 0x004083c0 0x00408413 1794
+line 0x004083c4 1795
+line 0x004083d0 1797
+line 0x004083ef 1798
+line 0x0040840e 1799
+func is_op 0x00408413 0x00408473 1836
+param is_op s 16 pchar
+line 0x00408417 1837
+line 0x0040846e 1838
+func is_word 0x00408473 0x004084d3 1840
+param is_word s 16 pchar
+line 0x00408477 1841
+line 0x004084ce 1842
+func expect 0x004084d3 0x004085ad 1844
+param expect s 16 pchar
+local expect t -4 i32
+line 0x004084db 1845
+line 0x004084f7 1846
+line 0x0040856b 1847
+line 0x00408570 1848
+line 0x00408580 1849
+line 0x0040858d 1850
+line 0x0040859d 1851
+line 0x004085a2 1853
+line 0x004085a8 1854
+func token_in 0x004085ad 0x00408694 1857
+param token_in k 24 i32
+param token_in list 16 pchar
+local token_in i -4 i32
+local token_in j -8 i32
+line 0x004085b5 1858
+line 0x004085ba 1859
+line 0x004085d4 1860
+line 0x004085da 1861
+line 0x004085fc 1862
+line 0x0040867a 1863
+line 0x00408688 1865
+line 0x0040868f 1866
+func is_keyword 0x00408694 0x004086b6 1869
+param is_keyword k 16 i32
+line 0x00408698 1870
+line 0x004086b1 1872
+func type_start 0x004086b6 0x00408745 1875
+param type_start k 16 i32
+line 0x004086ba 1876
+line 0x00408740 1877
+func expect_name 0x00408745 0x004087c8 1880
+line 0x00408749 1881
+line 0x004087af 1882
+line 0x004087b5 1883
+line 0x004087c3 1884
+func is_type_word 0x004087c8 0x0040887b 1887
+line 0x004087cc 1888
+line 0x00408876 1890
+func struct_named 0x0040887b 0x004088eb 1893
+local struct_named k -4 i32
+local struct_named n -8 i32
+line 0x00408883 1894
+line 0x0040889b 1895
+line 0x004088a7 1896
+line 0x004088ac 1897
+line 0x004088bc 1898
+line 0x004088c9 1899
+line 0x004088d9 1900
+line 0x004088de 1902
+line 0x004088e6 1903
+func parse_long 0x004088eb 0x0040899f 1907
+param parse_long sign 16 i32
+line 0x004088ef 1908
+line 0x00408919 1909
+line 0x00408929 1910
+line 0x0040893e 1911
+line 0x0040894e 1912
+line 0x0040895d 1913
+line 0x0040897b 1914
+line 0x00408990 1915
+line 0x0040899a 1916
+func parse_base 0x0040899f 0x00408b8b 1922
+param parse_base allow_void 16 i32
+local parse_base d -4 i32
+line 0x004089a7 1923
+line 0x004089ba 1924
+line 0x004089c6 1925
+line 0x004089cc 1926
+line 0x004089e4 1928
+line 0x004089fc 1929
+line 0x00408a02 1930
+line 0x00408a17 1932
+line 0x00408a2f 1933
+line 0x00408a35 1934
+line 0x00408a3f 1936
+line 0x00408a6b 1937
+line 0x00408a83 1938
+line 0x00408a89 1939
+line 0x00408ab2 1940
+line 0x00408aca 1941
+line 0x00408ad0 1942
+line 0x00408ada 1944
+line 0x00408af8 1945
+line 0x00408b02 1947
+line 0x00408b1a 1948
+line 0x00408b20 1949
+line 0x00408b2a 1951
+line 0x00408b79 1952
+line 0x00408b7f 1953
+line 0x00408b86 1954
+func declarator_type 0x00408b8b 0x00408d5b 1958
+param declarator_type base 16 i32
+line 0x00408b8f 1959
+line 0x00408bf4 1960
+line 0x00408c1c 1961
+line 0x00408c32 1962
+line 0x00408c3a 1964
+line 0x00408c48 1965
+line 0x00408c68 1966
+line 0x00408c78 1967
+line 0x00408c7e 1968
+line 0x00408c90 1970
+line 0x00408c9c 1971
+line 0x00408ccc 1972
+line 0x00408cd2 1973
+line 0x00408cdc 1975
+line 0x00408d04 1976
+line 0x00408d0a 1977
+line 0x00408d20 1978
+line 0x00408d36 1979
+line 0x00408d4c 1980
+line 0x00408d56 1981
+func array_type 0x00408d5b 0x00408dc3 1984
+param array_type base 16 i32
+line 0x00408d5f 1985
+line 0x00408d75 1986
+line 0x00408d8b 1987
+line 0x00408da1 1988
+line 0x00408db7 1989
+line 0x00408dbe 1990
+func element_type 0x00408dc3 0x00408e18 1993
+param element_type t 16 i32
+line 0x00408dc7 1994
+line 0x00408ddd 1995
+line 0x00408df3 1996
+line 0x00408e09 1997
+line 0x00408e13 1998
+func parse_type 0x00408e18 0x00408e5a 2001
+param parse_type allow_void 16 i32
+local parse_type base -4 i32
+line 0x00408e20 2002
+line 0x00408e30 2003
+line 0x00408e43 2004
+line 0x00408e55 2005
+func is_function 0x00408e5a 0x00408ee9 2008
+param is_function s 16 i32
+line 0x00408e5e 2009
+line 0x00408ee4 2010
+func find_sym 0x00408ee9 0x00408f5a 2013
+param find_sym k 16 i32
+local find_sym i -4 i32
+line 0x00408ef1 2014
+line 0x00408f0d 2015
+line 0x00408f49 2017
+line 0x00408f55 2018
+func operators_at 0x00408f5a 0x0040900f 2023
+param operators_at level 16 i32
+line 0x00408f5e 2024
+line 0x00408f75 2025
+line 0x00408f8c 2026
+line 0x00408fa3 2027
+line 0x00408fba 2028
+line 0x00408fd1 2029
+line 0x00408fe8 2030
+line 0x00408fff 2031
+line 0x0040900a 2032
+func parse_sizeof 0x0040900f 0x00409335 2041
+local parse_sizeof k -4 i32
+local parse_sizeof n -8 i32
+local parse_sizeof d -12 i32
+local parse_sizeof t -16 i32
+line 0x00409017 2042
+line 0x0040901d 2043
+line 0x00409029 2044
+line 0x00409084 2045
+line 0x00409094 2046
+line 0x004090af 2047
+line 0x00409125 2048
+line 0x0040916f 2050
+line 0x00409185 2051
+line 0x0040918b 2052
+line 0x004091cb 2053
+line 0x004091e4 2054
+line 0x00409206 2055
+line 0x00409254 2056
+line 0x0040925a 2057
+line 0x00409267 2058
+line 0x004092bd 2059
+line 0x004092c3 2060
+line 0x004092f2 2061
+line 0x00409318 2062
+line 0x00409328 2063
+line 0x00409330 2064
+func const_primary 0x00409335 0x0040954c 2066
+local const_primary v -4 i32
+local const_primary s -8 i32
+line 0x0040933d 2067
+line 0x0040935f 2068
+line 0x00409381 2069
+line 0x004093b5 2070
+line 0x004093bb 2071
+line 0x004093df 2073
+line 0x004093f7 2074
+line 0x004093fd 2075
+line 0x00409405 2076
+line 0x00409415 2077
+line 0x0040941d 2079
+line 0x00409435 2080
+line 0x0040943b 2081
+line 0x00409447 2083
+line 0x0040945f 2084
+line 0x00409465 2085
+line 0x00409471 2087
+line 0x00409493 2088
+line 0x004094a6 2089
+line 0x0040950c 2090
+line 0x00409512 2091
+line 0x00409530 2093
+line 0x00409540 2094
+line 0x00409547 2095
+func const_apply 0x0040954c 0x00409814 2098
+param const_apply op 32 i32
+param const_apply a 24 i32
+param const_apply b 16 i32
+line 0x00409550 2099
+line 0x00409577 2100
+line 0x0040959e 2101
+line 0x004095c5 2102
+line 0x004095f2 2103
+line 0x0040961f 2104
+line 0x0040964c 2105
+line 0x00409679 2106
+line 0x004096a6 2107
+line 0x004096d3 2108
+line 0x00409703 2109
+line 0x00409733 2110
+line 0x0040975a 2111
+line 0x00409781 2112
+line 0x004097a9 2113
+line 0x004097c5 2114
+line 0x004097f7 2115
+line 0x0040980f 2116
+func const_level 0x00409814 0x004098f5 2119
+param const_level level 16 i32
+local const_level r -4 i32
+local const_level op -8 i32
+local const_level b -12 i32
+line 0x0040981c 2120
+line 0x00409832 2121
+line 0x00409845 2122
+line 0x004098a9 2123
+line 0x004098b2 2124
+line 0x004098b8 2125
+line 0x004098cb 2126
+line 0x004098e8 2128
+line 0x004098f0 2129
+func const_expr 0x004098f5 0x0040990f 2132
+line 0x004098f9 2133
+line 0x0040990a 2134
+func new_sym 0x0040990f 0x00409b3c 2137
+param new_sym k 32 i32
+param new_sym kind 24 i32
+param new_sym line 16 i32
+local new_sym s -4 i32
+line 0x00409917 2138
+line 0x00409945 2139
+line 0x00409973 2140
+line 0x0040997c 2141
+line 0x0040999c 2142
+line 0x004099bc 2143
+line 0x004099d7 2144
+line 0x004099f2 2145
+line 0x00409a0b 2146
+line 0x00409a27 2147
+line 0x00409a42 2148
+line 0x00409a5d 2149
+line 0x00409a78 2150
+line 0x00409a93 2151
+line 0x00409ab2 2152
+line 0x00409acd 2153
+line 0x00409ae9 2154
+line 0x00409b09 2155
+line 0x00409b29 2156
+line 0x00409b2f 2157
+line 0x00409b37 2158
+func parse_params 0x00409b3c 0x00409cf8 2162
+local parse_params n -4 i32
+local parse_params t -8 i32
+line 0x00409b44 2163
+line 0x00409b54 2164
+line 0x00409b59 2165
+line 0x00409b61 2166
+line 0x00409bb5 2167
+line 0x00409bd5 2168
+line 0x00409bf1 2169
+line 0x00409c09 2170
+line 0x00409c25 2171
+line 0x00409c2b 2172
+line 0x00409c5b 2173
+line 0x00409c66 2174
+line 0x00409c6b 2176
+line 0x00409c7a 2177
+line 0x00409c97 2178
+line 0x00409cb0 2179
+line 0x00409cb6 2180
+line 0x00409cdd 2181
+line 0x00409ce5 2183
+line 0x00409ceb 2184
+line 0x00409cf3 2185
+func skip_braced_block 0x00409cf8 0x00409dd5 2188
+local skip_braced_block d -4 i32
+line 0x00409d00 2189
+line 0x00409d30 2190
+line 0x00409d35 2191
+line 0x00409d42 2192
+line 0x00409d62 2193
+line 0x00409d82 2194
+line 0x00409db4 2195
+line 0x00409dba 2196
+line 0x00409dd0 2198
+func default_dll 0x00409dd5 0x00409e19 2201
+line 0x00409dd9 2202
+line 0x00409df1 2203
+line 0x00409e09 2204
+line 0x00409e14 2205
+func exit_name 0x00409e19 0x00409e45 2209
+line 0x00409e1d 2210
+line 0x00409e35 2211
+line 0x00409e40 2212
+func hidden_name 0x00409e45 0x00409e79 2216
+param hidden_name h 16 i32
+line 0x00409e49 2217
+line 0x00409e6a 2218
+line 0x00409e74 2219
+func is_kernel32 0x00409e79 0x00409f7a 2222
+param is_kernel32 k 16 i32
+local is_kernel32 s -4 pchar
+local is_kernel32 t -8 pchar
+local is_kernel32 n -12 i32
+local is_kernel32 i -16 i32
+local is_kernel32 c -20 i32
+line 0x00409e81 2223
+line 0x00409e99 2224
+line 0x00409ea9 2225
+line 0x00409ed2 2226
+line 0x00409eeb 2227
+line 0x00409eff 2228
+line 0x00409f3f 2229
+line 0x00409f6b 2231
+line 0x00409f75 2232
+func same_dll 0x00409f7a 0x00409fe6 2235
+param same_dll a 24 i32
+param same_dll b 16 i32
+line 0x00409f7e 2236
+line 0x00409fcb 2237
+line 0x00409fe1 2238
+func skip_stdcall 0x00409fe6 0x0040a052 2243
+line 0x00409fea 2244
+line 0x0040a018 2245
+line 0x0040a03d 2246
+line 0x0040a043 2247
+line 0x0040a04d 2248
+func declare_function 0x0040a052 0x0040a43e 2250
+param declare_function start 40 i32
+param declare_function t 32 i32
+param declare_function k 24 i32
+param declare_function line 16 i32
+local declare_function s -4 i32
+local declare_function first -8 i32
+local declare_function n -12 i32
+local declare_function body -16 i32
+local declare_function same -20 i32
+local declare_function i -24 i32
+line 0x0040a05a 2251
+line 0x0040a07b 2252
+line 0x0040a087 2253
+line 0x0040a0a1 2254
+line 0x0040a0bd 2255
+line 0x0040a0d9 2256
+line 0x0040a0f5 2257
+line 0x0040a114 2258
+line 0x0040a133 2259
+line 0x0040a157 2260
+line 0x0040a157 2262
+line 0x0040a1a8 2263
+line 0x0040a2f1 2266
+line 0x0040a387 2267
+line 0x0040a3b2 2268
+line 0x0040a3bb 2270
+line 0x0040a3d3 2271
+line 0x0040a3d9 2272
+line 0x0040a3de 2274
+line 0x0040a418 2275
+line 0x0040a434 2276
+line 0x0040a439 2277
+func parse_enum 0x0040a43e 0x0040a572 2280
+local parse_enum v -4 i32
+local parse_enum line -8 i32
+local parse_enum k -12 i32
+local parse_enum s -16 i32
+line 0x0040a446 2281
+line 0x0040a44c 2282
+line 0x0040a45c 2283
+line 0x0040a461 2284
+line 0x0040a481 2285
+line 0x0040a4a8 2286
+line 0x0040a4c0 2287
+line 0x0040a4c6 2288
+line 0x0040a4ce 2290
+line 0x0040a4e5 2291
+line 0x0040a503 2292
+line 0x0040a51f 2293
+line 0x0040a522 2294
+line 0x0040a557 2296
+line 0x0040a55d 2297
+line 0x0040a56d 2298
+func array_size 0x0040a572 0x0040a5cb 2301
+local array_size n -4 i32
+line 0x0040a57a 2302
+line 0x0040a58a 2303
+line 0x0040a592 2304
+line 0x0040a5ae 2305
+line 0x0040a5be 2306
+line 0x0040a5c6 2307
+func eight_byte_field 0x0040a5cb 0x0040a694 2310
+param eight_byte_field f 16 i32
+local eight_byte_field t -4 i32
+line 0x0040a5d3 2311
+line 0x0040a5ef 2312
+line 0x0040a68f 2313
+func eight_byte_struct 0x0040a694 0x0040a737 2317
+param eight_byte_struct n 16 i32
+local eight_byte_struct f -4 i32
+line 0x0040a69c 2318
+line 0x0040a707 2319
+line 0x0040a72b 2321
+line 0x0040a732 2322
+func add_field 0x0040a737 0x0040a968 2325
+param add_field n 48 i32
+param add_field f 40 i32
+param add_field t 32 i32
+param add_field count 24 i32
+param add_field words 16 i32
+local add_field i -4 i32
+line 0x0040a73f 2326
+line 0x0040a772 2327
+line 0x0040a7d1 2329
+line 0x0040a7f4 2330
+line 0x0040a810 2331
+line 0x0040a82f 2332
+line 0x0040a84e 2333
+line 0x0040a8da 2334
+line 0x0040a90f 2335
+line 0x0040a915 2336
+line 0x0040a93c 2337
+line 0x0040a963 2338
+func parse_struct 0x0040a968 0x0040a9e4 2344
+local parse_struct k -4 i32
+line 0x0040a970 2345
+line 0x0040a976 2346
+line 0x0040a97e 2347
+line 0x0040a9c2 2348
+line 0x0040a9cf 2349
+line 0x0040a9df 2350
+func struct_body 0x0040a9e4 0x0040ae86 2355
+param struct_body k 16 i32
+local struct_body line -4 i32
+local struct_body n -8 i32
+local struct_body base -12 i32
+local struct_body t -16 i32
+local struct_body f -20 i32
+local struct_body count -24 i32
+local struct_body words -28 i32
+line 0x0040a9ec 2356
+line 0x0040aa0b 2357
+line 0x0040aa14 2358
+line 0x0040aa3d 2359
+line 0x0040aa5d 2360
+line 0x0040aa76 2361
+line 0x0040aa9e 2362
+line 0x0040aab9 2363
+line 0x0040aad8 2364
+line 0x0040aaf3 2365
+line 0x0040aaf9 2366
+line 0x0040ab09 2367
+line 0x0040ab29 2368
+line 0x0040ab5b 2369
+line 0x0040ab6a 2370
+line 0x0040ab77 2371
+line 0x0040ab8e 2372
+line 0x0040abd6 2374
+line 0x0040abde 2375
+line 0x0040ac12 2376
+line 0x0040ac1a 2377
+line 0x0040ac22 2378
+line 0x0040ac3d 2379
+line 0x0040ac3d 2380
+line 0x0040ac4d 2381
+line 0x0040ac55 2382
+line 0x0040ac72 2383
+line 0x0040ac8a 2384
+line 0x0040acb0 2385
+line 0x0040acc0 2386
+line 0x0040acc8 2387
+line 0x0040acd2 2390
+line 0x0040acef 2391
+line 0x0040ad14 2392
+line 0x0040ad1f 2394
+line 0x0040ad34 2396
+line 0x0040ad3a 2397
+line 0x0040ada0 2398
+line 0x0040adf0 2399
+line 0x0040ae79 2400
+line 0x0040ae81 2401
+func parse_typedef 0x0040ae86 0x0040b2ba 2407
+local parse_typedef base -4 i32
+local parse_typedef anonymous -8 i32
+local parse_typedef k -12 i32
+local parse_typedef t -16 i32
+local parse_typedef d -20 i32
+line 0x0040ae8e 2408
+line 0x0040ae94 2409
+line 0x0040aea3 2410
+line 0x0040aef1 2411
+line 0x0040aef7 2412
+line 0x0040af0b 2413
+line 0x0040af1b 2414
+line 0x0040af69 2415
+line 0x0040af6f 2416
+line 0x0040af77 2417
+line 0x0040afbb 2418
+line 0x0040afdb 2419
+line 0x0040afea 2420
+line 0x0040aff7 2421
+line 0x0040affd 2422
+line 0x0040b07a 2423
+line 0x0040b08a 2424
+line 0x0040b09e 2426
+line 0x0040b0a6 2427
+line 0x0040b0fa 2428
+line 0x0040b106 2429
+line 0x0040b11f 2430
+line 0x0040b129 2432
+line 0x0040b139 2433
+line 0x0040b1b3 2434
+line 0x0040b1f7 2435
+line 0x0040b203 2436
+line 0x0040b220 2437
+line 0x0040b23d 2438
+line 0x0040b256 2439
+line 0x0040b26f 2440
+line 0x0040b275 2442
+line 0x0040b29a 2443
+line 0x0040b2a5 2445
+line 0x0040b2b5 2446
+func parse_array_size 0x0040b2ba 0x0040b2fc 2449
+param parse_array_size s 16 i32
+line 0x0040b2be 2450
+line 0x0040b2d9 2451
+line 0x0040b2f7 2452
+func wide_global_value 0x0040b2fc 0x0040b505 2456
+param wide_global_value s 16 i32
+local wide_global_value neg -4 i32
+local wide_global_value v -8 u32
+local wide_global_value high -12 u32
+line 0x0040b304 2457
+line 0x0040b37f 2458
+line 0x0040b390 2459
+line 0x0040b3f2 2460
+line 0x0040b430 2461
+line 0x0040b436 2462
+line 0x0040b441 2464
+line 0x0040b449 2465
+line 0x0040b458 2466
+line 0x0040b463 2468
+line 0x0040b47f 2469
+line 0x0040b49b 2470
+line 0x0040b4a0 2472
+line 0x0040b4be 2473
+line 0x0040b500 2474
+func global_declarator 0x0040b505 0x0040b9a9 2478
+param global_declarator base 24 i32
+param global_declarator line 16 i32
+local global_declarator n -4 i32
+local global_declarator s -8 i32
+local global_declarator t -12 i32
+local global_declarator k -16 i32
+local global_declarator cast -20 i32
+local global_declarator form -24 pchar
+line 0x0040b50d 2479
+line 0x0040b557 2482
+line 0x0040b57e 2483
+line 0x0040b59f 2484
+line 0x0040b5b7 2485
+line 0x0040b5c4 2486
+line 0x0040b5ea 2487
+line 0x0040b608 2488
+line 0x0040b65a 2489
+line 0x0040b65f 2491
+line 0x0040b6a7 2493
+line 0x0040b6c3 2494
+line 0x0040b6e1 2495
+line 0x0040b6ee 2496
+line 0x0040b6f3 2498
+line 0x0040b70b 2499
+line 0x0040b733 2500
+line 0x0040b74d 2501
+line 0x0040b769 2502
+line 0x0040b781 2503
+line 0x0040b7a7 2504
+line 0x0040b7cd 2505
+line 0x0040b7df 2506
+line 0x0040b820 2507
+line 0x0040b826 2508
+line 0x0040b838 2509
+line 0x0040b850 2510
+line 0x0040b856 2513
+line 0x0040b85b 2514
+line 0x0040b8b7 2515
+line 0x0040b8bd 2516
+line 0x0040b8ea 2517
+line 0x0040b8fa 2518
+line 0x0040b902 2520
+line 0x0040b920 2521
+line 0x0040b929 2522
+line 0x0040b9a4 2524
+func first_pass 0x0040b9a9 0x0040c48e 2526
+local first_pass line -4 i32
+local first_pass n -8 i32
+local first_pass t -12 pchar
+local first_pass at -16 i32
+local first_pass start -20 i32
+local first_pass t -24 i32
+local first_pass k -28 i32
+local first_pass s -32 i32
+local first_pass most_at -36 i32
+local first_pass base -40 i32
+local first_pass cb -44 i32
+local first_pass before -48 i32
+local first_pass f -52 i32
+local first_pass i -56 i32
+line 0x0040b9b1 2527
+line 0x0040b9b9 2528
+line 0x0040b9db 2529
+line 0x0040b9fa 2530
+line 0x0040ba1c 2532
+line 0x0040ba28 2533
+line 0x0040ba4d 2534
+line 0x0040ba6f 2536
+line 0x0040ba7c 2537
+line 0x0040ba9b 2538
+line 0x0040baae 2539
+line 0x0040bb0b 2540
+line 0x0040bb1f 2542
+line 0x0040bb6f 2543
+line 0x0040bb83 2545
+line 0x0040bb8e 2547
+line 0x0040bb99 2548
+line 0x0040bbbb 2550
+line 0x0040bbc4 2551
+line 0x0040bbca 2552
+line 0x0040bbed 2553
+line 0x0040bc21 2554
+line 0x0040bc65 2555
+line 0x0040bc94 2556
+line 0x0040bca4 2557
+line 0x0040bcf4 2558
+line 0x0040bd43 2559
+line 0x0040bd4b 2560
+line 0x0040bd60 2561
+line 0x0040bd75 2562
+line 0x0040bd97 2563
+line 0x0040bdc5 2564
+line 0x0040bde0 2565
+line 0x0040be17 2566
+line 0x0040be39 2567
+line 0x0040be5b 2568
+line 0x0040beb3 2569
+line 0x0040beb3 2570
+line 0x0040bece 2572
+line 0x0040bed7 2573
+line 0x0040bef2 2574
+line 0x0040bf11 2575
+line 0x0040bf30 2576
+line 0x0040bf39 2577
+line 0x0040bf53 2578
+line 0x0040bf5b 2579
+line 0x0040bf6b 2580
+line 0x0040bf84 2581
+line 0x0040bf94 2582
+line 0x0040bffe 2583
+line 0x0040c01f 2584
+line 0x0040c01f 2585
+line 0x0040c02b 2586
+line 0x0040c037 2587
+line 0x0040c047 2589
+line 0x0040c054 2590
+line 0x0040c065 2591
+line 0x0040c08a 2592
+line 0x0040c095 2594
+line 0x0040c0aa 2599
+line 0x0040c0c6 2600
+line 0x0040c146 2601
+line 0x0040c1a2 2602
+line 0x0040c1e6 2604
+line 0x0040c242 2605
+line 0x0040c286 2606
+line 0x0040c320 2607
+line 0x0040c364 2609
+line 0x0040c3b4 2610
+line 0x0040c3f8 2611
+line 0x0040c440 2612
+line 0x0040c489 2614
+func esp_iram 0x0040c48e 0x0040c4ba 2632
+line 0x0040c492 2633
+line 0x0040c4ab 2634
+line 0x0040c4b5 2635
+func esp_dram 0x0040c4ba 0x0040c4e6 2636
+line 0x0040c4be 2637
+line 0x0040c4d7 2638
+line 0x0040c4e1 2639
+func rv_base 0x0040c4e6 0x0040c512 2643
+line 0x0040c4ea 2644
+line 0x0040c503 2645
+line 0x0040c50d 2646
+func rv_room 0x0040c512 0x0040c53e 2647
+line 0x0040c516 2648
+line 0x0040c52f 2649
+line 0x0040c539 2650
+func emit_byte 0x0040c53e 0x0040c583 2681
+param emit_byte c 16 i32
+line 0x0040c542 2682
+line 0x0040c55f 2683
+line 0x0040c578 2684
+line 0x0040c57e 2685
+func emit_hex_bytes 0x0040c583 0x0040c5f4 2688
+param emit_hex_bytes s 16 pchar
+local emit_hex_bytes i -4 i32
+line 0x0040c58b 2689
+line 0x0040c590 2690
+line 0x0040c5aa 2691
+line 0x0040c5cc 2692
+line 0x0040c5cc 2693
+line 0x0040c5e6 2694
+line 0x0040c5ef 2697
+func emit_u32 0x0040c5f4 0x0040c63a 2700
+param emit_u32 v 16 u32
+local emit_u32 i -4 i32
+line 0x0040c5fc 2701
+line 0x0040c615 2702
+line 0x0040c627 2703
+line 0x0040c635 2705
+func add_fixup 0x0040c63a 0x0040c6c9 2708
+param add_fixup kind 24 i32
+param add_fixup val 16 i32
+line 0x0040c63e 2709
+line 0x0040c661 2710
+line 0x0040c680 2711
+line 0x0040c69f 2712
+line 0x0040c6be 2713
+line 0x0040c6c4 2714
+func emit_fixup 0x0040c6c9 0x0040c6ef 2717
+param emit_fixup kind 24 i32
+param emit_fixup val 16 i32
+line 0x0040c6cd 2718
+line 0x0040c6de 2719
+line 0x0040c6ea 2720
+func new_label 0x0040c6ef 0x0040c746 2723
+line 0x0040c6f3 2724
+line 0x0040c710 2725
+line 0x0040c72d 2726
+line 0x0040c733 2727
+line 0x0040c741 2728
+func emit_label 0x0040c746 0x0040c774 2732
+param emit_label lab 16 i32
+line 0x0040c74a 2733
+line 0x0040c763 2734
+line 0x0040c76f 2735
+func thumb 0x0040c774 0x0040c7a4 2780
+param thumb v 16 i32
+line 0x0040c778 2781
+line 0x0040c78a 2782
+line 0x0040c79f 2783
+func thumb_literal 0x0040c7a4 0x0040c85c 2787
+param thumb_literal reg 40 i32
+param thumb_literal kind 32 i32
+param thumb_literal val 24 i32
+param thumb_literal v 16 u32
+line 0x0040c7a8 2788
+line 0x0040c7ba 2789
+line 0x0040c7d8 2790
+line 0x0040c7ec 2791
+line 0x0040c7ec 2792
+line 0x0040c80a 2793
+line 0x0040c819 2794
+line 0x0040c828 2796
+line 0x0040c84a 2797
+line 0x0040c857 2798
+func thumb_number_to 0x0040c85c 0x0040c976 2801
+param thumb_number_to reg 24 i32
+param thumb_number_to v 16 u32
+local thumb_number_to n -4 i32
+line 0x0040c864 2802
+line 0x0040c86a 2803
+line 0x0040c8ce 2804
+line 0x0040c914 2805
+line 0x0040c935 2806
+line 0x0040c955 2807
+line 0x0040c971 2808
+func thumb_place 0x0040c976 0x0040c9b2 2812
+param thumb_place off 16 i32
+line 0x0040c97a 2813
+line 0x0040c993 2814
+line 0x0040c9ad 2815
+func thumb_frame_access 0x0040c9b2 0x0040ca56 2818
+param thumb_frame_access store 24 i32
+param thumb_frame_access off 16 i32
+local thumb_frame_access o -4 i32
+line 0x0040c9ba 2819
+line 0x0040c9ca 2820
+line 0x0040ca20 2821
+line 0x0040ca20 2822
+line 0x0040ca33 2823
+line 0x0040ca51 2825
+func thumb_bl 0x0040ca56 0x0040ca90 2828
+param thumb_bl lab 16 i32
+line 0x0040ca5a 2829
+line 0x0040ca6d 2830
+line 0x0040ca7c 2831
+line 0x0040ca8b 2832
+func thumb_b 0x0040ca90 0x0040cb1d 2838
+param thumb_b lab 16 i32
+line 0x0040ca94 2839
+line 0x0040caa1 2840
+line 0x0040cab4 2841
+line 0x0040cac3 2842
+line 0x0040cad7 2843
+line 0x0040caf6 2844
+line 0x0040caf6 2845
+line 0x0040cb09 2846
+line 0x0040cb18 2848
+func b_over 0x0040cb1d 0x0040cb44 2850
+line 0x0040cb21 2851
+line 0x0040cb3f 2852
+func thumb_jump 0x0040cb44 0x0040cbba 2855
+param thumb_jump k 24 i32
+param thumb_jump lab 16 i32
+line 0x0040cb48 2856
+line 0x0040cb54 2857
+line 0x0040cb63 2858
+line 0x0040cb8e 2859
+line 0x0040cba8 2861
+line 0x0040cbb5 2862
+func thumb_branch 0x0040cbba 0x0040cca5 2865
+param thumb_branch cc 16 i32
+line 0x0040cbbe 2866
+line 0x0040cbd6 2867
+line 0x0040cbee 2868
+line 0x0040cc06 2869
+line 0x0040cc1e 2870
+line 0x0040cc36 2871
+line 0x0040cc4e 2872
+line 0x0040cc66 2873
+line 0x0040cc7e 2874
+line 0x0040cc96 2875
+line 0x0040cca0 2876
+func thumb_compare 0x0040cca5 0x0040cd29 2880
+param thumb_compare cc 24 i32
+param thumb_compare cmp 16 i32
+line 0x0040cca9 2881
+line 0x0040ccb5 2882
+line 0x0040ccc4 2883
+line 0x0040ccd1 2884
+line 0x0040cce8 2885
+line 0x0040ccf7 2886
+line 0x0040cd06 2887
+line 0x0040cd12 2888
+line 0x0040cd1b 2889
+line 0x0040cd24 2890
+func thumb_jump_unless 0x0040cd29 0x0040cded 2894
+param thumb_jump_unless lab 16 i32
+line 0x0040cd2d 2895
+line 0x0040cd75 2896
+line 0x0040cd81 2897
+line 0x0040cd91 2898
+line 0x0040cdb6 2899
+line 0x0040cdc8 2900
+line 0x0040cddb 2901
+line 0x0040cde8 2902
+func thumb_divide 0x0040cded 0x0040ce26 2905
+param thumb_divide sign 16 i32
+line 0x0040cdf1 2906
+line 0x0040ce11 2907
+line 0x0040ce21 2908
+func thumb_operator 0x0040ce26 0x0040cfb5 2911
+param thumb_operator c 24 i32
+param thumb_operator sign 16 i32
+line 0x0040ce2e 2912
+line 0x0040ce99 2913
+line 0x0040cead 2914
+line 0x0040cec1 2915
+line 0x0040ced5 2916
+line 0x0040cee7 2918
+line 0x0040cef4 2919
+line 0x0040cf03 2920
+line 0x0040cf08 2921
+line 0x0040cf1c 2922
+line 0x0040cf30 2923
+line 0x0040cf44 2925
+line 0x0040cf53 2926
+line 0x0040cf62 2927
+line 0x0040cf82 2928
+line 0x0040cfa1 2929
+line 0x0040cfb0 2931
+func thumb_operator_number 0x0040cfb5 0x0040d180 2934
+param thumb_operator_number c 32 i32
+param thumb_operator_number sign 24 i32
+param thumb_operator_number v 16 u32
+local thumb_operator_number n -4 i32
+line 0x0040cfbd 2935
+line 0x0040cfc3 2936
+line 0x0040cfff 2937
+line 0x0040d008 2938
+line 0x0040d019 2939
+line 0x0040d03a 2940
+line 0x0040d065 2941
+line 0x0040d085 2942
+line 0x0040d0ee 2943
+line 0x0040d157 2944
+line 0x0040d157 2945
+line 0x0040d16a 2946
+line 0x0040d17b 2948
+func thumb_divide_number 0x0040d180 0x0040d31e 2952
+param thumb_divide_number c 48 i32
+param thumb_divide_number sign 40 i32
+param thumb_divide_number v 32 u32
+param thumb_divide_number k 24 i32
+param thumb_divide_number power 16 i32
+line 0x0040d184 2953
+line 0x0040d1b7 2954
+line 0x0040d1d7 2955
+line 0x0040d209 2956
+line 0x0040d235 2957
+line 0x0040d253 2958
+line 0x0040d25e 2959
+line 0x0040d26d 2960
+line 0x0040d28d 2961
+line 0x0040d29c 2962
+line 0x0040d2c8 2963
+line 0x0040d2c8 2964
+line 0x0040d2e1 2965
+line 0x0040d2f5 2967
+line 0x0040d2f5 2968
+line 0x0040d308 2969
+line 0x0040d319 2971
+func thumb_move_sp 0x0040d31e 0x0040d395 2974
+param thumb_move_sp sub 24 i32
+param thumb_move_sp n 16 i32
+local thumb_move_sp b -4 i32
+line 0x0040d326 2975
+line 0x0040d332 2976
+line 0x0040d338 2977
+line 0x0040d34e 2978
+line 0x0040d382 2979
+line 0x0040d390 2981
+func thumb_element_load 0x0040d395 0x0040d3eb 2984
+param thumb_element_load size 16 i32
+line 0x0040d399 2985
+line 0x0040d3a8 2986
+line 0x0040d3c8 2987
+line 0x0040d3c8 2988
+line 0x0040d3d7 2989
+line 0x0040d3e6 2991
+func thumb_element_peek 0x0040d3eb 0x0040d450 2994
+param thumb_element_peek size 16 i32
+line 0x0040d3ef 2995
+line 0x0040d3fe 2996
+line 0x0040d40d 2997
+line 0x0040d42d 2998
+line 0x0040d42d 2999
+line 0x0040d43c 3000
+line 0x0040d44b 3002
+func thumb_element_store 0x0040d450 0x0040d4a6 3005
+param thumb_element_store size 16 i32
+line 0x0040d454 3006
+line 0x0040d463 3007
+line 0x0040d483 3008
+line 0x0040d483 3009
+line 0x0040d492 3010
+line 0x0040d4a1 3012
+func thumb_libc_call 0x0040d4a6 0x0040d697 3020
+param thumb_libc_call s 24 i32
+param thumb_libc_call n 16 i32
+local thumb_libc_call i -4 i32
+line 0x0040d4ae 3021
+line 0x0040d501 3022
+line 0x0040d510 3023
+line 0x0040d53e 3024
+line 0x0040d54d 3025
+line 0x0040d55c 3026
+line 0x0040d56b 3027
+line 0x0040d57a 3028
+line 0x0040d596 3029
+line 0x0040d5b7 3030
+line 0x0040d5d7 3032
+line 0x0040d649 3033
+line 0x0040d665 3034
+line 0x0040d674 3035
+line 0x0040d683 3036
+line 0x0040d692 3037
+func thumb_call 0x0040d697 0x0040d7d5 3042
+param thumb_call s 24 i32
+param thumb_call n 16 i32
+local thumb_call i -4 i32
+line 0x0040d69f 3043
+line 0x0040d6d4 3044
+line 0x0040d6f3 3045
+line 0x0040d73e 3046
+line 0x0040d775 3047
+line 0x0040d789 3048
+line 0x0040d789 3049
+line 0x0040d79c 3050
+line 0x0040d7ab 3051
+line 0x0040d7ba 3053
+line 0x0040d7d0 3054
+func thumb_frame 0x0040d7d5 0x0040d81e 3057
+param thumb_frame most 16 i32
+line 0x0040d7d9 3058
+line 0x0040d7e2 3059
+line 0x0040d7f1 3060
+line 0x0040d80a 3061
+line 0x0040d819 3062
+func thumb_epilogue 0x0040d81e 0x0040d8e4 3069
+line 0x0040d822 3070
+line 0x0040d830 3071
+line 0x0040d83f 3072
+line 0x0040d84e 3073
+line 0x0040d867 3074
+line 0x0040d876 3075
+line 0x0040d885 3076
+line 0x0040d894 3077
+line 0x0040d8a3 3078
+line 0x0040d8a8 3080
+line 0x0040d8b7 3081
+line 0x0040d8d0 3082
+line 0x0040d8df 3083
+func thumb_program_start 0x0040d8e4 0x0040dcf0 3092
+param thumb_program_start m 24 i32
+param thumb_program_start no_value 16 i32
+line 0x0040d8e8 3093
+line 0x0040d8f5 3097
+line 0x0040d905 3098
+line 0x0040d918 3099
+line 0x0040d927 3100
+line 0x0040d936 3101
+line 0x0040d950 3102
+line 0x0040d96b 3103
+line 0x0040d97a 3104
+line 0x0040d98e 3105
+line 0x0040d99b 3108
+line 0x0040d9ae 3109
+line 0x0040d9bd 3110
+line 0x0040d9cc 3111
+line 0x0040d9e6 3112
+line 0x0040da01 3113
+line 0x0040da10 3114
+line 0x0040da24 3115
+line 0x0040da24 3116
+line 0x0040da33 3118
+line 0x0040da43 3119
+line 0x0040da53 3120
+line 0x0040da65 3121
+line 0x0040da7a 3122
+line 0x0040da8d 3123
+line 0x0040da9c 3124
+line 0x0040daab 3125
+line 0x0040dac5 3126
+line 0x0040dad4 3128
+line 0x0040dadf 3129
+line 0x0040daea 3130
+line 0x0040dafa 3131
+line 0x0040db09 3132
+line 0x0040db18 3133
+line 0x0040db27 3134
+line 0x0040db36 3135
+line 0x0040db45 3136
+line 0x0040db54 3137
+line 0x0040db63 3138
+line 0x0040db72 3139
+line 0x0040db81 3140
+line 0x0040db90 3141
+line 0x0040db9f 3142
+line 0x0040dbae 3143
+line 0x0040dbbd 3144
+line 0x0040dbcd 3145
+line 0x0040dbdc 3146
+line 0x0040dbeb 3147
+line 0x0040dbfa 3148
+line 0x0040dc09 3149
+line 0x0040dc18 3150
+line 0x0040dc27 3151
+line 0x0040dc36 3152
+line 0x0040dc45 3153
+line 0x0040dc54 3154
+line 0x0040dc63 3155
+line 0x0040dc72 3156
+line 0x0040dc82 3157
+line 0x0040dc91 3158
+line 0x0040dca0 3159
+line 0x0040dcaf 3160
+line 0x0040dcbe 3161
+line 0x0040dccd 3162
+line 0x0040dcdc 3163
+line 0x0040dceb 3164
+func xtensa_literal 0x0040dcf0 0x0040deb6 3190
+param xtensa_literal reg 40 i32
+param xtensa_literal kind 32 i32
+param xtensa_literal val 24 i32
+param xtensa_literal v 16 u32
+local xtensa_literal w -4 i32
+local xtensa_literal k -8 i32
+local xtensa_literal i -12 i32
+line 0x0040dcf8 3191
+line 0x0040dcfe 3192
+line 0x0040dd10 3193
+line 0x0040dd1a 3194
+line 0x0040dd36 3195
+line 0x0040dda6 3197
+line 0x0040ddb2 3198
+line 0x0040ddd5 3199
+line 0x0040ddf1 3200
+line 0x0040de10 3201
+line 0x0040de19 3202
+line 0x0040de1f 3204
+line 0x0040de42 3205
+line 0x0040de61 3206
+line 0x0040de80 3207
+line 0x0040de86 3208
+line 0x0040de99 3209
+line 0x0040dea5 3210
+line 0x0040deb1 3211
+func take_back 0x0040deb6 0x0040df2b 3215
+param take_back to 16 i32
+line 0x0040deba 3216
+line 0x0040dec3 3217
+line 0x0040df26 3218
+func xtensa_number_to 0x0040df2b 0x0040e064 3221
+param xtensa_number_to reg 24 i32
+param xtensa_number_to v 16 u32
+local xtensa_number_to n -4 i32
+line 0x0040df33 3222
+line 0x0040df39 3223
+line 0x0040df7f 3224
+line 0x0040df98 3225
+line 0x0040dfb3 3226
+line 0x0040dffb 3227
+line 0x0040e00e 3228
+line 0x0040e02c 3229
+line 0x0040e043 3230
+line 0x0040e05f 3231
+func xtensa_frame_access 0x0040e064 0x0040e162 3234
+param xtensa_frame_access store 24 i32
+param xtensa_frame_access off 16 i32
+local xtensa_frame_access o -4 i32
+line 0x0040e06c 3235
+line 0x0040e07c 3236
+line 0x0040e088 3237
+line 0x0040e09a 3238
+line 0x0040e0bf 3239
+line 0x0040e0cd 3240
+line 0x0040e0dc 3241
+line 0x0040e0fa 3242
+line 0x0040e119 3243
+line 0x0040e119 3244
+line 0x0040e12c 3245
+line 0x0040e13c 3246
+line 0x0040e14e 3247
+line 0x0040e15d 3249
+func xtensa_j 0x0040e162 0x0040e18e 3252
+param xtensa_j lab 16 i32
+line 0x0040e166 3253
+line 0x0040e179 3254
+line 0x0040e189 3255
+func xtensa_jump 0x0040e18e 0x0040e1e1 3258
+param xtensa_jump k 24 i32
+param xtensa_jump lab 16 i32
+line 0x0040e192 3259
+line 0x0040e1b3 3260
+line 0x0040e1cf 3261
+line 0x0040e1dc 3262
+func xtensa_branch 0x0040e1e1 0x0040e2cc 3266
+param xtensa_branch cc 16 i32
+line 0x0040e1e5 3267
+line 0x0040e1fd 3268
+line 0x0040e215 3269
+line 0x0040e22d 3270
+line 0x0040e245 3271
+line 0x0040e25d 3272
+line 0x0040e275 3273
+line 0x0040e28d 3274
+line 0x0040e2a5 3275
+line 0x0040e2bd 3276
+line 0x0040e2c7 3277
+func xtensa_emit24 0x0040e2cc 0x0040e311 3279
+param xtensa_emit24 v 16 i32
+line 0x0040e2d0 3280
+line 0x0040e2e2 3281
+line 0x0040e2f7 3282
+line 0x0040e30c 3283
+func xtensa_compare 0x0040e311 0x0040e372 3286
+param xtensa_compare cc 16 i32
+line 0x0040e315 3287
+line 0x0040e321 3288
+line 0x0040e331 3289
+line 0x0040e348 3290
+line 0x0040e358 3291
+line 0x0040e364 3292
+line 0x0040e36d 3293
+func xtensa_jump_unless 0x0040e372 0x0040e425 3297
+param xtensa_jump_unless lab 16 i32
+line 0x0040e376 3298
+line 0x0040e3be 3299
+line 0x0040e3ca 3300
+line 0x0040e3ee 3301
+line 0x0040e400 3302
+line 0x0040e413 3303
+line 0x0040e420 3304
+func xtensa_operator 0x0040e425 0x0040e5d6 3307
+param xtensa_operator c 24 i32
+param xtensa_operator sign 16 i32
+line 0x0040e42d 3308
+line 0x0040e4a4 3309
+line 0x0040e4b9 3310
+line 0x0040e4ce 3311
+line 0x0040e4e3 3313
+line 0x0040e503 3314
+line 0x0040e513 3315
+line 0x0040e518 3317
+line 0x0040e538 3318
+line 0x0040e548 3319
+line 0x0040e54d 3320
+line 0x0040e562 3321
+line 0x0040e577 3322
+line 0x0040e58c 3323
+line 0x0040e5a1 3325
+line 0x0040e5c1 3326
+line 0x0040e5d1 3328
+func xtensa_operator_number 0x0040e5d6 0x0040e6ca 3331
+param xtensa_operator_number c 32 i32
+param xtensa_operator_number sign 24 i32
+param xtensa_operator_number v 16 u32
+local xtensa_operator_number n -4 i32
+line 0x0040e5de 3332
+line 0x0040e5e4 3333
+line 0x0040e5f8 3334
+line 0x0040e67a 3335
+line 0x0040e68a 3336
+line 0x0040e69c 3337
+line 0x0040e6a1 3339
+line 0x0040e6b4 3340
+line 0x0040e6c5 3341
+func xtensa_move_sp 0x0040e6ca 0x0040e7a3 3344
+param xtensa_move_sp sub 24 i32
+param xtensa_move_sp n 16 i32
+local xtensa_move_sp b -4 i32
+line 0x0040e6d2 3345
+line 0x0040e6de 3346
+line 0x0040e6e4 3347
+line 0x0040e6ef 3348
+line 0x0040e705 3349
+line 0x0040e715 3350
+line 0x0040e72c 3351
+line 0x0040e738 3352
+line 0x0040e74b 3353
+line 0x0040e75f 3354
+line 0x0040e75f 3355
+line 0x0040e773 3356
+line 0x0040e783 3357
+line 0x0040e790 3359
+line 0x0040e79e 3361
+func xtensa_element_load 0x0040e7a3 0x0040e7ed 3364
+param xtensa_element_load size 16 i32
+line 0x0040e7a7 3365
+line 0x0040e7b7 3366
+line 0x0040e7d8 3367
+line 0x0040e7e8 3368
+func xtensa_element_peek 0x0040e7ed 0x0040e837 3371
+param xtensa_element_peek size 16 i32
+line 0x0040e7f1 3372
+line 0x0040e801 3373
+line 0x0040e822 3374
+line 0x0040e832 3375
+func xtensa_element_store 0x0040e837 0x0040e881 3378
+param xtensa_element_store size 16 i32
+line 0x0040e83b 3379
+line 0x0040e84b 3380
+line 0x0040e86c 3381
+line 0x0040e87c 3382
+func xtensa_call 0x0040e881 0x0040e9ce 3390
+param xtensa_call s 24 i32
+param xtensa_call n 16 i32
+local xtensa_call i -4 i32
+line 0x0040e889 3391
+line 0x0040e8a8 3392
+line 0x0040e8b8 3393
+line 0x0040e8d1 3394
+line 0x0040e8e9 3395
+line 0x0040e907 3397
+line 0x0040e917 3398
+line 0x0040e927 3399
+line 0x0040e937 3400
+line 0x0040e96b 3401
+line 0x0040e97b 3402
+line 0x0040e990 3403
+line 0x0040e990 3404
+line 0x0040e9a3 3405
+line 0x0040e9b3 3407
+line 0x0040e9c9 3408
+func xtensa_frame 0x0040e9ce 0x0040ea29 3411
+param xtensa_frame most 16 i32
+line 0x0040e9d2 3412
+line 0x0040e9db 3413
+line 0x0040e9e3 3414
+line 0x0040e9eb 3415
+line 0x0040e9fb 3416
+line 0x0040ea14 3417
+line 0x0040ea24 3418
+func xtensa_epilogue 0x0040ea29 0x0040ea7b 3421
+line 0x0040ea2d 3422
+line 0x0040ea3d 3423
+line 0x0040ea56 3424
+line 0x0040ea66 3425
+line 0x0040ea76 3426
+func xtensa_program_start 0x0040ea7b 0x0040eb69 3435
+param xtensa_program_start m 24 i32
+param xtensa_program_start no_value 16 i32
+line 0x0040ea7f 3436
+line 0x0040ea8f 3439
+line 0x0040ea9f 3440
+line 0x0040eab1 3441
+line 0x0040eac6 3442
+line 0x0040ead6 3443
+line 0x0040eae6 3444
+line 0x0040eaf6 3445
+line 0x0040eb09 3446
+line 0x0040eb19 3447
+line 0x0040eb29 3448
+line 0x0040eb39 3449
+line 0x0040eb54 3450
+line 0x0040eb64 3451
+func rv_word 0x0040eb69 0x0040eb7f 3465
+param rv_word w 16 u32
+line 0x0040eb6d 3466
+line 0x0040eb7a 3467
+func rv_r 0x0040eb7f 0x0040ebcb 3470
+param rv_r f7 56 i32
+param rv_r rs2 48 i32
+param rv_r rs1 40 i32
+param rv_r f3 32 i32
+param rv_r rd 24 i32
+param rv_r op 16 i32
+line 0x0040eb83 3471
+line 0x0040ebc6 3472
+func rv_i 0x0040ebcb 0x0040ec10 3474
+param rv_i imm 48 i32
+param rv_i rs1 40 i32
+param rv_i f3 32 i32
+param rv_i rd 24 i32
+param rv_i op 16 i32
+line 0x0040ebcf 3475
+line 0x0040ec0b 3476
+func rv_s 0x0040ec10 0x0040ec65 3478
+param rv_s imm 40 i32
+param rv_s rs2 32 i32
+param rv_s rs1 24 i32
+param rv_s f3 16 i32
+line 0x0040ec14 3479
+line 0x0040ec60 3481
+func rv_branch 0x0040ec65 0x0040ece1 3484
+param rv_branch f3 40 i32
+param rv_branch rs1 32 i32
+param rv_branch rs2 24 i32
+param rv_branch d 16 i32
+line 0x0040ec69 3485
+line 0x0040ecdc 3487
+func rv_addi 0x0040ece1 0x0040ed08 3489
+param rv_addi rd 32 i32
+param rv_addi rs1 24 i32
+param rv_addi imm 16 i32
+line 0x0040ece5 3490
+line 0x0040ed03 3491
+func rv_lw 0x0040ed08 0x0040ed32 3493
+param rv_lw rd 32 i32
+param rv_lw rs1 24 i32
+param rv_lw imm 16 i32
+line 0x0040ed0c 3494
+line 0x0040ed2d 3495
+func rv_sw 0x0040ed32 0x0040ed56 3497
+param rv_sw rs2 32 i32
+param rv_sw rs1 24 i32
+param rv_sw imm 16 i32
+line 0x0040ed36 3498
+line 0x0040ed51 3499
+func rv_op 0x0040ed56 0x0040ed82 3503
+param rv_op f7 48 i32
+param rv_op f3 40 i32
+param rv_op rd 32 i32
+param rv_op rs1 24 i32
+param rv_op rs2 16 i32
+line 0x0040ed5a 3504
+line 0x0040ed7d 3505
+func rv_lui 0x0040ed82 0x0040edaf 3507
+param rv_lui rd 24 i32
+param rv_lui hi 16 u32
+line 0x0040ed86 3508
+line 0x0040edaa 3509
+func rv_number_to 0x0040edaf 0x0040ee7b 3512
+param rv_number_to reg 24 i32
+param rv_number_to v 16 u32
+local rv_number_to n -4 i32
+local rv_number_to lo -8 i32
+line 0x0040edb7 3513
+line 0x0040edbd 3514
+line 0x0040ee05 3515
+line 0x0040ee19 3516
+line 0x0040ee1e 3518
+line 0x0040ee29 3519
+line 0x0040ee3e 3520
+line 0x0040ee55 3521
+line 0x0040ee76 3522
+func rv_data 0x0040ee7b 0x0040eeb9 3525
+param rv_data reg 32 i32
+param rv_data kind 24 i32
+param rv_data val 16 i32
+line 0x0040ee7f 3526
+line 0x0040ee90 3527
+line 0x0040eea0 3528
+line 0x0040eeb4 3529
+func rv_frame_access 0x0040eeb9 0x0040ef6b 3532
+param rv_frame_access store 24 i32
+param rv_frame_access off 16 i32
+local rv_frame_access o -4 i32
+local rv_frame_access base -8 i32
+line 0x0040eec1 3533
+line 0x0040eed9 3534
+line 0x0040eee7 3535
+line 0x0040eefa 3536
+line 0x0040ef1b 3537
+line 0x0040ef23 3538
+line 0x0040ef28 3540
+line 0x0040ef4f 3541
+line 0x0040ef66 3542
+func rv_j 0x0040ef6b 0x0040ef96 3545
+param rv_j lab 16 i32
+line 0x0040ef6f 3546
+line 0x0040ef82 3547
+line 0x0040ef91 3548
+func rv_jump 0x0040ef96 0x0040f002 3551
+param rv_jump k 24 i32
+param rv_jump lab 16 i32
+line 0x0040ef9a 3552
+line 0x0040efc9 3553
+line 0x0040eff0 3554
+line 0x0040effd 3555
+func rv_branch_cc 0x0040f002 0x0040f1f8 3558
+param rv_branch_cc cc 24 i32
+param rv_branch_cc d 16 i32
+line 0x0040f00a 3559
+line 0x0040f093 3560
+line 0x0040f0b4 3561
+line 0x0040f0d8 3562
+line 0x0040f0fc 3563
+line 0x0040f120 3564
+line 0x0040f144 3565
+line 0x0040f168 3566
+line 0x0040f18c 3567
+line 0x0040f1b0 3568
+line 0x0040f1d4 3569
+line 0x0040f1f3 3571
+func rv_compare 0x0040f1f8 0x0040f27a 3574
+param rv_compare cc 16 i32
+line 0x0040f1fc 3575
+line 0x0040f208 3576
+line 0x0040f220 3577
+line 0x0040f233 3578
+line 0x0040f248 3579
+line 0x0040f260 3580
+line 0x0040f26c 3581
+line 0x0040f275 3582
+func rv_jump_unless 0x0040f27a 0x0040f31f 3586
+param rv_jump_unless lab 16 i32
+line 0x0040f27e 3587
+line 0x0040f2c6 3588
+line 0x0040f2d2 3589
+line 0x0040f2e8 3590
+line 0x0040f2fa 3591
+line 0x0040f30d 3592
+line 0x0040f31a 3593
+func rv_operator 0x0040f31f 0x0040f5e0 3597
+param rv_operator c 24 i32
+param rv_operator sign 16 i32
+line 0x0040f327 3598
+line 0x0040f39e 3599
+line 0x0040f3c4 3600
+line 0x0040f3ed 3601
+line 0x0040f416 3603
+line 0x0040f44d 3604
+line 0x0040f474 3605
+line 0x0040f479 3607
+line 0x0040f4b0 3608
+line 0x0040f4d7 3609
+line 0x0040f4dc 3610
+line 0x0040f505 3611
+line 0x0040f52e 3612
+line 0x0040f557 3613
+line 0x0040f580 3615
+line 0x0040f5b7 3616
+line 0x0040f5db 3618
+func rv_operator_number 0x0040f5e0 0x0040f8dd 3621
+param rv_operator_number c 32 i32
+param rv_operator_number sign 24 i32
+param rv_operator_number v 16 u32
+local rv_operator_number n -4 i32
+local rv_operator_number small -8 i32
+line 0x0040f5e8 3622
+line 0x0040f5ee 3623
+line 0x0040f602 3624
+line 0x0040f645 3625
+line 0x0040f681 3626
+line 0x0040f68a 3627
+line 0x0040f6c0 3628
+line 0x0040f6fa 3629
+line 0x0040f724 3630
+line 0x0040f79d 3631
+line 0x0040f7fa 3632
+line 0x0040f857 3633
+line 0x0040f8b4 3634
+line 0x0040f8b4 3635
+line 0x0040f8c7 3636
+line 0x0040f8d8 3638
+func rv_move_sp 0x0040f8dd 0x0040f964 3641
+param rv_move_sp sub 24 i32
+param rv_move_sp n 16 i32
+local rv_move_sp b -4 i32
+line 0x0040f8e5 3642
+line 0x0040f8f1 3643
+line 0x0040f8f7 3644
+line 0x0040f90d 3645
+line 0x0040f938 3646
+line 0x0040f951 3647
+line 0x0040f95f 3649
+func rv_element_load 0x0040f964 0x0040fa41 3652
+param rv_element_load size 16 i32
+line 0x0040f968 3653
+line 0x0040f980 3654
+line 0x0040f99b 3655
+line 0x0040f9ce 3656
+line 0x0040f9ef 3657
+line 0x0040fa24 3658
+line 0x0040fa3c 3659
+func rv_element_peek 0x0040fa41 0x0040fb1e 3662
+param rv_element_peek size 16 i32
+line 0x0040fa45 3663
+line 0x0040fa5d 3664
+line 0x0040fa78 3665
+line 0x0040faab 3666
+line 0x0040facc 3667
+line 0x0040fb01 3668
+line 0x0040fb19 3669
+func rv_element_store 0x0040fb1e 0x0040fc0d 3672
+param rv_element_store size 16 i32
+line 0x0040fb22 3673
+line 0x0040fb3a 3674
+line 0x0040fb55 3675
+line 0x0040fb70 3676
+line 0x0040fba3 3677
+line 0x0040fbc4 3678
+line 0x0040fbf0 3679
+line 0x0040fc08 3680
+func rv_call 0x0040fc0d 0x0040fd0c 3684
+param rv_call s 24 i32
+param rv_call n 16 i32
+local rv_call i -4 i32
+line 0x0040fc15 3685
+line 0x0040fc34 3686
+line 0x0040fc80 3687
+line 0x0040fca9 3688
+line 0x0040fccf 3689
+line 0x0040fccf 3690
+line 0x0040fce2 3691
+line 0x0040fcf1 3693
+line 0x0040fd07 3694
+func rv_frame 0x0040fd0c 0x0040fd9f 3697
+param rv_frame most 16 i32
+line 0x0040fd10 3698
+line 0x0040fd19 3699
+line 0x0040fd36 3700
+line 0x0040fd51 3701
+line 0x0040fd69 3702
+line 0x0040fd82 3703
+line 0x0040fd9a 3704
+func rv_epilogue 0x0040fd9f 0x0040fe45 3707
+line 0x0040fda3 3708
+line 0x0040fdbb 3709
+line 0x0040fdd4 3710
+line 0x0040fdef 3711
+line 0x0040fe07 3712
+line 0x0040fe22 3713
+line 0x0040fe40 3714
+func rv_program_start 0x0040fe45 0x0040ffe5 3720
+param rv_program_start m 24 i32
+param rv_program_start no_value 16 i32
+line 0x0040fe49 3721
+line 0x0040fe66 3722
+line 0x0040fe81 3723
+line 0x0040fe9c 3724
+line 0x0040feb4 3725
+line 0x0040fecf 3726
+line 0x0040fef0 3727
+line 0x0040ff05 3728
+line 0x0040ff20 3729
+line 0x0040ff2f 3730
+line 0x0040ff42 3731
+line 0x0040ff51 3732
+line 0x0040ff71 3733
+line 0x0040ff8c 3734
+line 0x0040ffa7 3735
+line 0x0040ffc2 3736
+line 0x0040ffe0 3737
+func a64 0x0040ffe5 0x0040fffb 3749
+param a64 w 16 u32
+line 0x0040ffe9 3750
+line 0x0040fff6 3751
+func a64w 0x0040fffb 0x0041002a 3754
+param a64w w 16 u32
+line 0x0040ffff 3755
+line 0x00410018 3756
+line 0x00410025 3757
+func a64_number_to 0x0041002a 0x00410121 3760
+param a64_number_to reg 24 i32
+param a64_number_to v 16 u32
+local a64_number_to r -4 u32
+local a64_number_to lo -8 u32
+local a64_number_to hi -12 u32
+line 0x00410032 3761
+line 0x0041004c 3762
+line 0x0041007b 3763
+line 0x004100b1 3764
+line 0x004100e0 3765
+line 0x004100e0 3766
+line 0x004100fe 3767
+line 0x0041011c 3769
+func a64_locals 0x00410121 0x0041014e 3772
+line 0x00410125 3773
+line 0x00410149 3774
+func a64_place 0x0041014e 0x00410195 3778
+param a64_place off 16 i32
+line 0x00410152 3779
+line 0x0041016b 3780
+line 0x00410190 3781
+func a64_move_sp 0x00410195 0x0041021e 3784
+param a64_move_sp sub 24 i32
+param a64_move_sp n 16 i32
+local a64_move_sp b -4 i32
+line 0x0041019d 3785
+line 0x004101a9 3786
+line 0x004101af 3787
+line 0x004101c5 3788
+line 0x004101f0 3789
+line 0x0041020b 3790
+line 0x00410219 3792
+func a64_jump 0x0041021e 0x00410286 3795
+param a64_jump k 24 i32
+param a64_jump lab 16 i32
+line 0x00410222 3796
+line 0x00410232 3797
+line 0x00410252 3798
+line 0x00410272 3799
+line 0x00410281 3800
+func a64_import_to_x16 0x00410286 0x004102be 3804
+param a64_import_to_x16 kind 24 i32
+param a64_import_to_x16 s 16 i32
+line 0x0041028a 3805
+line 0x0041029b 3806
+line 0x004102aa 3807
+line 0x004102b9 3808
+func a64_frame 0x004102be 0x00410303 3811
+param a64_frame most 16 i32
+line 0x004102c2 3812
+line 0x004102cb 3813
+line 0x004102da 3814
+line 0x004102ef 3815
+line 0x004102fe 3816
+func a64_epilogue 0x00410303 0x00410392 3824
+line 0x00410307 3825
+line 0x00410316 3826
+line 0x00410328 3827
+line 0x00410337 3828
+line 0x00410346 3829
+line 0x0041036b 3830
+line 0x0041037e 3832
+line 0x0041038d 3833
+func a64_callback_entry 0x00410392 0x0041051c 3839
+param a64_callback_entry s 16 i32
+local a64_callback_entry n -4 i32
+local a64_callback_entry i -8 i32
+local a64_callback_entry to -12 u32
+local a64_callback_entry store -16 u32
+local a64_callback_entry from -20 u32
+line 0x0041039a 3840
+line 0x004103b6 3841
+line 0x004103c5 3842
+line 0x004103ee 3843
+line 0x00410407 3844
+line 0x00410420 3845
+line 0x0041042c 3846
+line 0x00410440 3847
+line 0x00410495 3848
+line 0x004104b6 3849
+line 0x004104b6 3850
+line 0x004104e7 3851
+line 0x00410502 3852
+line 0x00410517 3855
+func a64_push 0x0041051c 0x00410556 3858
+line 0x00410520 3859
+line 0x00410542 3860
+line 0x00410551 3861
+func a64_pop 0x00410556 0x00410596 3863
+param a64_pop reg 16 i32
+line 0x0041055a 3864
+line 0x0041057f 3865
+line 0x00410591 3866
+func a64_data 0x00410596 0x004105ea 3869
+param a64_data reg 32 i32
+param a64_data kind 24 i32
+param a64_data val 16 i32
+local a64_data r -4 u32
+line 0x0041059e 3870
+line 0x004105a4 3871
+line 0x004105b5 3872
+line 0x004105c7 3873
+line 0x004105e5 3874
+func a64_global 0x004105ea 0x0041069d 3877
+param a64_global s 24 i32
+param a64_global store 16 i32
+line 0x004105ee 3878
+line 0x004105fc 3880
+line 0x00410615 3881
+line 0x00410634 3882
+line 0x00410643 3883
+line 0x00410648 3885
+line 0x0041065b 3886
+line 0x0041066a 3887
+line 0x00410689 3888
+line 0x00410698 3889
+func a64_frame_access 0x0041069d 0x00410845 3892
+param a64_frame_access store 24 i32
+param a64_frame_access off 16 i32
+local a64_frame_access o -4 i32
+line 0x004106a5 3893
+line 0x004106b5 3894
+line 0x004106c3 3897
+line 0x004106d3 3898
+line 0x004106e1 3899
+line 0x00410719 3900
+line 0x00410746 3901
+line 0x00410746 3902
+line 0x00410759 3903
+line 0x00410778 3904
+line 0x00410787 3906
+line 0x0041078c 3908
+line 0x0041079a 3909
+line 0x004107d2 3910
+line 0x004107ff 3911
+line 0x004107ff 3912
+line 0x00410812 3913
+line 0x00410831 3914
+line 0x00410840 3916
+func a64_cond 0x00410845 0x0041092d 3919
+param a64_cond cc 16 i32
+line 0x00410849 3920
+line 0x0041085e 3921
+line 0x00410876 3922
+line 0x0041088e 3923
+line 0x004108a6 3924
+line 0x004108be 3925
+line 0x004108d6 3926
+line 0x004108ee 3927
+line 0x00410906 3928
+line 0x0041091e 3929
+line 0x00410928 3930
+func a64_cset 0x0041092d 0x0041097f 3933
+param a64_cset cc 16 i32
+line 0x00410931 3934
+line 0x0041093d 3935
+line 0x00410965 3936
+line 0x00410971 3937
+line 0x0041097a 3938
+func a64_jump_unless 0x0041097f 0x00410a39 3942
+param a64_jump_unless lab 16 i32
+line 0x00410983 3943
+line 0x004109cb 3944
+line 0x004109d7 3945
+line 0x004109e7 3946
+line 0x00410a14 3947
+line 0x00410a27 3948
+line 0x00410a34 3949
+func a64_operator 0x00410a39 0x00410bec 3954
+param a64_operator c 24 i32
+param a64_operator sign 16 i32
+line 0x00410a41 3955
+line 0x00410ab8 3956
+line 0x00410acc 3957
+line 0x00410ae0 3958
+line 0x00410af4 3960
+line 0x00410b13 3961
+line 0x00410b22 3962
+line 0x00410b27 3964
+line 0x00410b46 3965
+line 0x00410b55 3966
+line 0x00410b64 3967
+line 0x00410b69 3968
+line 0x00410b7d 3969
+line 0x00410b91 3970
+line 0x00410ba5 3971
+line 0x00410bb9 3973
+line 0x00410bd8 3974
+line 0x00410be7 3976
+func a64_operator_number 0x00410bec 0x00410f28 3979
+param a64_operator_number c 32 i32
+param a64_operator_number sign 24 i32
+param a64_operator_number v 16 u32
+local a64_operator_number n -4 i32
+local a64_operator_number k -8 u32
+line 0x00410bf4 3980
+line 0x00410bfa 3981
+line 0x00410c06 3982
+line 0x00410c0e 3983
+line 0x00410c16 3985
+line 0x00410c74 3986
+line 0x00410c7d 3987
+line 0x00410cc2 3988
+line 0x00410ced 3989
+line 0x00410d0d 3990
+line 0x00410d49 3991
+line 0x00410d52 3992
+line 0x00410d97 3993
+line 0x00410dc2 3994
+line 0x00410de2 3995
+line 0x00410e54 3996
+line 0x00410ed0 3997
+line 0x00410ed0 3998
+line 0x00410ee2 3999
+line 0x00410ef5 4000
+line 0x00410f12 4001
+line 0x00410f23 4003
+func a64_compare_number 0x00410f28 0x0041104d 4006
+param a64_compare_number cc 24 i32
+param a64_compare_number v 16 u32
+local a64_compare_number n -4 i32
+line 0x00410f30 4007
+line 0x00410f36 4008
+line 0x00410f94 4009
+line 0x00410ffc 4010
+line 0x00410ffc 4011
+line 0x0041100f 4012
+line 0x0041102c 4013
+line 0x0041103b 4015
+line 0x00411048 4016
+func a64_element_place 0x0041104d 0x004110c3 4020
+param a64_element_place reg 32 i32
+param a64_element_place index 24 i32
+param a64_element_place size 16 i32
+local a64_element_place r -4 u32
+local a64_element_place shift -8 u32
+line 0x00411055 4021
+line 0x00411060 4022
+line 0x00411074 4023
+line 0x00411088 4024
+line 0x004110be 4025
+func a64_element_get 0x004110c3 0x0041113f 4028
+param a64_element_get reg 24 i32
+param a64_element_get size 16 i32
+line 0x004110c7 4029
+line 0x004110f3 4030
+line 0x0041111f 4031
+line 0x0041113a 4032
+func a64_element_load 0x0041113f 0x00411180 4035
+param a64_element_load size 16 i32
+line 0x00411143 4036
+line 0x00411152 4037
+line 0x00411168 4038
+line 0x0041117b 4039
+func a64_element_peek 0x00411180 0x004111d3 4042
+param a64_element_peek size 16 i32
+line 0x00411184 4043
+line 0x00411193 4044
+line 0x004111a2 4045
+line 0x004111bb 4046
+line 0x004111ce 4047
+func a64_element_store 0x004111d3 0x00411262 4050
+param a64_element_store size 16 i32
+line 0x004111d7 4051
+line 0x004111e6 4052
+line 0x004111f5 4053
+line 0x0041120e 4054
+line 0x0041122e 4055
+line 0x0041124e 4056
+line 0x0041125d 4057
+func a64_call 0x00411262 0x0041143f 4063
+param a64_call s 24 i32
+param a64_call n 16 i32
+local a64_call room -4 i32
+local a64_call i -8 i32
+local a64_call from -12 u32
+local a64_call load -16 u32
+line 0x0041126a 4064
+line 0x00411289 4065
+line 0x0041129c 4066
+line 0x004112ab 4067
+line 0x004112c1 4068
+line 0x004112c6 4070
+line 0x004112cb 4071
+line 0x004112ff 4072
+line 0x00411312 4073
+line 0x0041132b 4074
+line 0x00411359 4076
+line 0x0041136d 4077
+line 0x004113a5 4078
+line 0x004113c6 4079
+line 0x004113c6 4080
+line 0x004113d6 4081
+line 0x004113f9 4084
+line 0x0041140c 4085
+line 0x0041141b 4086
+line 0x0041143a 4087
+func a64_program_start 0x0041143f 0x004114fc 4091
+param a64_program_start m 24 i32
+param a64_program_start no_value 16 i32
+line 0x00411443 4092
+line 0x00411450 4093
+line 0x00411464 4094
+line 0x00411476 4095
+line 0x0041148b 4096
+line 0x0041149a 4098
+line 0x004114ad 4099
+line 0x004114bc 4100
+line 0x004114d6 4101
+line 0x004114e8 4102
+line 0x004114f7 4103
+func rex_w 0x004114fc 0x00411522 4112
+line 0x00411500 4113
+line 0x0041151d 4114
+func x64_place 0x00411522 0x00411561 4117
+param x64_place off 16 i32
+line 0x00411526 4118
+line 0x0041153a 4119
+line 0x0041155c 4120
+func x64_rip 0x00411561 0x00411588 4124
+param x64_rip op 32 pchar
+param x64_rip kind 24 i32
+param x64_rip val 16 i32
+line 0x00411565 4125
+line 0x00411572 4126
+line 0x00411583 4127
+func x64_program_start 0x00411588 0x00411663 4134
+param x64_program_start m 24 i32
+param x64_program_start no_value 16 i32
+line 0x0041158c 4135
+line 0x0041159c 4136
+line 0x004115a9 4137
+line 0x004115b9 4138
+line 0x004115d5 4140
+line 0x004115e5 4141
+line 0x004115f8 4142
+line 0x00411613 4143
+line 0x00411635 4144
+line 0x00411645 4145
+line 0x0041165e 4146
+func x64_move_rsp 0x00411663 0x00411703 4149
+param x64_move_rsp sub 24 i32
+param x64_move_rsp n 16 i32
+line 0x00411667 4150
+line 0x00411676 4151
+line 0x00411696 4152
+line 0x004116a5 4153
+line 0x004116c4 4154
+line 0x004116d3 4155
+line 0x004116f1 4156
+line 0x004116fe 4157
+func x64_mem 0x00411703 0x004117b2 4161
+param x64_mem op 40 pchar
+param x64_mem reg 32 i32
+param x64_mem base 24 i32
+param x64_mem d 16 i32
+line 0x00411707 4162
+line 0x00411714 4163
+line 0x00411746 4164
+line 0x00411767 4165
+line 0x00411782 4166
+line 0x004117a0 4167
+line 0x004117ad 4168
+func x64_call 0x004117b2 0x004119f1 4176
+param x64_call s 24 i32
+param x64_call n 16 i32
+local x64_call room -4 i32
+local x64_call i -8 i32
+local x64_call from -12 i32
+local x64_call op -16 pchar
+local x64_call op_r8 -20 pchar
+line 0x004117ba 4177
+line 0x004117c2 4178
+line 0x004117ec 4179
+line 0x004117fc 4180
+line 0x0041180f 4181
+line 0x0041181f 4182
+line 0x00411838 4183
+line 0x00411850 4184
+line 0x00411862 4185
+line 0x00411883 4186
+line 0x0041188c 4187
+line 0x00411895 4189
+line 0x004118c3 4190
+line 0x004118f1 4191
+line 0x0041191c 4192
+line 0x0041194a 4193
+line 0x0041194a 4194
+line 0x00411964 4195
+line 0x004119a0 4198
+line 0x004119ba 4199
+line 0x004119ca 4200
+line 0x004119ec 4201
+func sysv_call 0x004119f1 0x00411c7a 4206
+param sysv_call s 24 i32
+param sysv_call n 16 i32
+local sysv_call i -4 i32
+local sysv_call from -8 i32
+local sysv_call op -12 pchar
+local sysv_call op_r8 -16 pchar
+line 0x004119f9 4207
+line 0x00411a09 4208
+line 0x00411a37 4209
+line 0x00411a47 4210
+line 0x00411a60 4211
+line 0x00411a78 4212
+line 0x00411a8a 4213
+line 0x00411aab 4214
+line 0x00411ab4 4215
+line 0x00411abd 4217
+line 0x00411aeb 4218
+line 0x00411b19 4219
+line 0x00411b47 4220
+line 0x00411b75 4221
+line 0x00411ba0 4222
+line 0x00411bce 4223
+line 0x00411bce 4224
+line 0x00411be8 4225
+line 0x00411c19 4228
+line 0x00411c29 4229
+line 0x00411c43 4230
+line 0x00411c53 4231
+line 0x00411c75 4232
+func emit_jump 0x00411c7a 0x00411d71 4237
+param emit_jump k 24 i32
+param emit_jump lab 16 i32
+line 0x00411c7e 4238
+line 0x00411c8b 4239
+line 0x00411c9c 4240
+line 0x00411ca1 4242
+line 0x00411cae 4243
+line 0x00411cbf 4244
+line 0x00411cc4 4246
+line 0x00411cd1 4247
+line 0x00411ce2 4248
+line 0x00411ce7 4250
+line 0x00411cf4 4251
+line 0x00411d05 4252
+line 0x00411d0a 4254
+line 0x00411d2b 4255
+line 0x00411d4c 4256
+line 0x00411d5c 4257
+line 0x00411d6c 4258
+func emit_right_operand 0x00411d71 0x00411e6b 4262
+line 0x00411d75 4263
+line 0x00411d82 4264
+line 0x00411d91 4265
+line 0x00411d9d 4266
+line 0x00411da2 4268
+line 0x00411daf 4269
+line 0x00411dc7 4270
+line 0x00411ddf 4271
+line 0x00411dfa 4272
+line 0x00411dff 4274
+line 0x00411e0c 4275
+line 0x00411e1c 4276
+line 0x00411e21 4278
+line 0x00411e2e 4279
+line 0x00411e3d 4280
+line 0x00411e4c 4281
+line 0x00411e51 4283
+line 0x00411e56 4284
+line 0x00411e66 4285
+func emit_mem_ebp_reg 0x00411e6b 0x00411f44 4289
+param emit_mem_ebp_reg op 32 pchar
+param emit_mem_ebp_reg reg 24 i32
+param emit_mem_ebp_reg off 16 i32
+line 0x00411e6f 4290
+line 0x00411e8c 4291
+line 0x00411e99 4292
+line 0x00411edf 4293
+line 0x00411efd 4294
+line 0x00411f14 4295
+line 0x00411f14 4296
+line 0x00411f32 4297
+line 0x00411f3f 4299
+func emit_mem_ebp 0x00411f44 0x00411f61 4301
+param emit_mem_ebp op 24 pchar
+param emit_mem_ebp off 16 i32
+line 0x00411f48 4302
+line 0x00411f5c 4303
+func emit_mem_esp 0x00411f61 0x0041202c 4306
+param emit_mem_esp op 32 pchar
+param emit_mem_esp reg 24 i32
+param emit_mem_esp off 16 i32
+line 0x00411f65 4307
+line 0x00411f72 4308
+line 0x00411fae 4309
+line 0x00411fcc 4310
+line 0x00411fdb 4311
+line 0x00411fed 4312
+line 0x00411fed 4313
+line 0x0041200b 4314
+line 0x0041201a 4315
+line 0x00412027 4317
+func emit_mem_global 0x0041202c 0x00412055 4320
+param emit_mem_global op 24 pchar
+param emit_mem_global s 16 i32
+line 0x00412030 4321
+line 0x0041203d 4322
+line 0x00412050 4323
+func widen_value 0x00412055 0x0041208f 4331
+line 0x00412059 4332
+line 0x0041207a 4333
+line 0x0041208a 4334
+func widen_second 0x0041208f 0x004120c9 4337
+line 0x00412093 4338
+line 0x004120b4 4339
+line 0x004120c4 4340
+func clear_high 0x004120c9 0x00412103 4343
+line 0x004120cd 4344
+line 0x004120ee 4345
+line 0x004120fe 4346
+func emit_wide_number 0x00412103 0x00412200 4350
+param emit_wide_number v 24 u32
+param emit_wide_number high 16 u32
+line 0x00412107 4351
+line 0x00412114 4352
+line 0x00412121 4353
+line 0x00412141 4354
+line 0x0041216e 4355
+line 0x0041219f 4356
+line 0x004121cc 4357
+line 0x004121d1 4359
+line 0x004121e1 4360
+line 0x004121ee 4361
+line 0x004121fb 4362
+func emit_number 0x00412200 0x004122f5 4365
+param emit_number v 16 u32
+line 0x00412204 4366
+line 0x00412210 4367
+line 0x00412232 4368
+line 0x00412257 4369
+line 0x0041227c 4370
+line 0x0041229e 4371
+line 0x004122bf 4372
+line 0x004122bf 4373
+line 0x004122ce 4374
+line 0x004122db 4376
+line 0x004122e7 4377
+line 0x004122f0 4378
+func emit_push 0x004122f5 0x004123af 4381
+line 0x004122f9 4382
+line 0x00412306 4383
+line 0x0041230b 4384
+line 0x00412310 4386
+line 0x0041231d 4387
+line 0x0041233a 4388
+line 0x00412352 4389
+line 0x00412357 4391
+line 0x00412364 4392
+line 0x00412374 4393
+line 0x00412379 4395
+line 0x00412386 4396
+line 0x00412395 4397
+line 0x0041239a 4399
+line 0x004123aa 4400
+func emit_test 0x004123af 0x004123e2 4403
+line 0x004123b3 4404
+line 0x004123cd 4405
+line 0x004123dd 4406
+func emit_address 0x004123e2 0x004124d7 4409
+param emit_address s 16 i32
+line 0x004123e6 4410
+line 0x004123f3 4411
+line 0x00412409 4412
+line 0x0041240e 4414
+line 0x0041241b 4415
+line 0x00412434 4416
+line 0x00412439 4418
+line 0x00412446 4419
+line 0x00412462 4420
+line 0x00412467 4422
+line 0x00412474 4423
+line 0x0041248d 4424
+line 0x00412492 4426
+line 0x004124be 4427
+line 0x004124d2 4428
+func emit_global 0x004124d7 0x004126ac 4431
+param emit_global s 24 i32
+param emit_global store 16 i32
+line 0x004124db 4432
+line 0x004124e8 4433
+line 0x004124f9 4434
+line 0x004124fe 4436
+line 0x0041250b 4437
+line 0x00412524 4438
+line 0x0041254c 4439
+line 0x00412564 4440
+line 0x00412569 4442
+line 0x00412576 4443
+line 0x00412592 4444
+line 0x004125a4 4445
+line 0x004125b3 4446
+line 0x004125b8 4448
+line 0x004125c5 4449
+line 0x004125e1 4450
+line 0x00412600 4451
+line 0x0041260f 4452
+line 0x00412614 4454
+line 0x00412621 4455
+line 0x00412626 4456
+line 0x00412650 4457
+line 0x0041266a 4458
+line 0x0041266f 4460
+line 0x00412693 4461
+line 0x004126a7 4462
+func emit_load_local 0x004126ac 0x00412756 4466
+param emit_load_local off 16 i32
+line 0x004126b0 4467
+line 0x004126bd 4468
+line 0x004126cd 4469
+line 0x004126d2 4471
+line 0x004126df 4472
+line 0x004126ef 4473
+line 0x004126f4 4475
+line 0x00412701 4476
+line 0x00412711 4477
+line 0x00412716 4479
+line 0x00412723 4480
+line 0x00412733 4481
+line 0x00412738 4483
+line 0x0041273d 4484
+line 0x00412751 4485
+func emit_store_local 0x00412756 0x0041280c 4487
+param emit_store_local off 16 i32
+line 0x0041275a 4488
+line 0x00412767 4489
+line 0x0041277a 4490
+line 0x0041277f 4492
+line 0x0041278c 4493
+line 0x0041279f 4494
+line 0x004127a4 4496
+line 0x004127b1 4497
+line 0x004127c4 4498
+line 0x004127c9 4500
+line 0x004127d6 4501
+line 0x004127e9 4502
+line 0x004127ee 4504
+line 0x004127f3 4505
+line 0x00412807 4506
+func emit_string_address 0x0041280c 0x00412910 4509
+param emit_string_address n 16 i32
+line 0x00412810 4510
+line 0x0041281d 4511
+line 0x00412833 4512
+line 0x00412838 4514
+line 0x00412845 4515
+line 0x0041285e 4516
+line 0x00412863 4518
+line 0x00412870 4519
+line 0x0041288c 4520
+line 0x00412891 4522
+line 0x0041289e 4523
+line 0x004128b7 4524
+line 0x004128bc 4526
+line 0x004128c9 4527
+line 0x004128e3 4528
+line 0x004128e8 4530
+line 0x004128f8 4531
+line 0x0041290b 4532
+func emit_negate 0x00412910 0x004129c5 4535
+line 0x00412914 4536
+line 0x00412921 4537
+line 0x00412930 4538
+line 0x00412935 4540
+line 0x00412942 4541
+line 0x00412963 4542
+line 0x00412968 4544
+line 0x00412975 4545
+line 0x00412985 4546
+line 0x0041298a 4548
+line 0x00412997 4549
+line 0x004129a6 4550
+line 0x004129ab 4552
+line 0x004129b0 4553
+line 0x004129c0 4554
+func emit_invert 0x004129c5 0x00412a82 4556
+line 0x004129c9 4557
+line 0x004129d6 4558
+line 0x004129e5 4559
+line 0x004129ea 4561
+line 0x004129f7 4562
+line 0x00412a20 4563
+line 0x00412a25 4565
+line 0x00412a32 4566
+line 0x00412a42 4567
+line 0x00412a47 4569
+line 0x00412a54 4570
+line 0x00412a63 4571
+line 0x00412a68 4573
+line 0x00412a6d 4574
+line 0x00412a7d 4575
+func emit_logical_not 0x00412a82 0x00412b98 4577
+line 0x00412a86 4578
+line 0x00412a93 4579
+line 0x00412aa2 4580
+line 0x00412ab1 4581
+line 0x00412ab6 4583
+line 0x00412ac3 4584
+line 0x00412aea 4585
+line 0x00412aef 4587
+line 0x00412afc 4588
+line 0x00412b0c 4589
+line 0x00412b1c 4590
+line 0x00412b21 4592
+line 0x00412b2e 4593
+line 0x00412b3d 4594
+line 0x00412b4c 4595
+line 0x00412b5b 4596
+line 0x00412b6a 4597
+line 0x00412b79 4598
+line 0x00412b7e 4600
+line 0x00412b83 4601
+line 0x00412b93 4602
+func emit_increment 0x00412b98 0x00412c47 4604
+line 0x00412b9c 4605
+line 0x00412ba9 4606
+line 0x00412bb8 4607
+line 0x00412bbd 4609
+line 0x00412bca 4610
+line 0x00412be5 4611
+line 0x00412bea 4613
+line 0x00412bf7 4614
+line 0x00412c07 4615
+line 0x00412c0c 4617
+line 0x00412c19 4618
+line 0x00412c28 4619
+line 0x00412c2d 4621
+line 0x00412c32 4622
+line 0x00412c42 4623
+func emit_decrement 0x00412c47 0x00412cf8 4625
+line 0x00412c4b 4626
+line 0x00412c58 4627
+line 0x00412c67 4628
+line 0x00412c6c 4630
+line 0x00412c79 4631
+line 0x00412c96 4632
+line 0x00412c9b 4634
+line 0x00412ca8 4635
+line 0x00412cb8 4636
+line 0x00412cbd 4638
+line 0x00412cca 4639
+line 0x00412cd9 4640
+line 0x00412cde 4642
+line 0x00412ce3 4643
+line 0x00412cf3 4644
+func emit_div 0x00412cf8 0x00412d96 4647
+param emit_div sign 16 i32
+line 0x00412cfc 4648
+line 0x00412d3e 4649
+line 0x00412d61 4650
+line 0x00412d81 4651
+line 0x00412d91 4652
+func emit_operator 0x00412d96 0x00412fe3 4655
+param emit_operator c 24 i32
+param emit_operator sign 16 i32
+line 0x00412d9e 4656
+line 0x00412dab 4657
+line 0x00412dbc 4658
+line 0x00412dc1 4660
+line 0x00412dce 4661
+line 0x00412ddf 4662
+line 0x00412de4 4664
+line 0x00412df1 4665
+line 0x00412e02 4666
+line 0x00412e07 4668
+line 0x00412e14 4669
+line 0x00412e25 4670
+line 0x00412e2a 4673
+line 0x00412e6b 4674
+line 0x00412ee2 4675
+line 0x00412ef7 4676
+line 0x00412f0c 4677
+line 0x00412f21 4678
+line 0x00412f33 4680
+line 0x00412f40 4681
+line 0x00412f45 4682
+line 0x00412f55 4683
+line 0x00412f5a 4684
+line 0x00412f6f 4685
+line 0x00412f84 4686
+line 0x00412f99 4687
+line 0x00412fae 4689
+line 0x00412fce 4690
+line 0x00412fde 4692
+func emit_set_cc 0x00412fe3 0x0041302d 4695
+param emit_set_cc cc 16 i32
+line 0x00412fe7 4696
+line 0x00412ff6 4697
+line 0x00413003 4698
+line 0x00413013 4699
+line 0x0041301f 4700
+line 0x00413028 4701
+func emit_operator_number 0x0041302d 0x00413331 4705
+param emit_operator_number c 32 i32
+param emit_operator_number sign 24 i32
+param emit_operator_number v 16 u32
+local emit_operator_number n -4 i32
+local emit_operator_number small -8 i32
+local emit_operator_number reg -12 i32
+line 0x00413035 4706
+line 0x00413042 4707
+line 0x00413057 4708
+line 0x0041305c 4710
+line 0x00413069 4711
+line 0x0041307e 4712
+line 0x00413083 4714
+line 0x00413090 4715
+line 0x004130a5 4716
+line 0x004130aa 4718
+line 0x004130b7 4719
+line 0x004130cc 4720
+line 0x004130d1 4722
+line 0x00413118 4724
+line 0x0041311d 4725
+line 0x00413159 4726
+line 0x00413168 4727
+line 0x00413188 4728
+line 0x004131a7 4729
+line 0x004131b6 4731
+line 0x004131d9 4732
+line 0x004131e9 4733
+line 0x004131ee 4735
+line 0x004131fa 4736
+line 0x00413205 4737
+line 0x00413215 4738
+line 0x0041322c 4739
+line 0x0041322c 4740
+line 0x0041323c 4741
+line 0x00413249 4743
+line 0x0041324e 4746
+line 0x00413253 4747
+line 0x0041326c 4748
+line 0x00413285 4749
+line 0x0041329e 4750
+line 0x004132b2 4751
+line 0x004132bd 4752
+line 0x004132cc 4753
+line 0x004132ea 4754
+line 0x00413301 4755
+line 0x00413301 4756
+line 0x0041331f 4757
+line 0x0041332c 4759
+func emit_divide_number 0x00413331 0x004136ef 4764
+param emit_divide_number c 32 i32
+param emit_divide_number sign 24 i32
+param emit_divide_number v 16 u32
+local emit_divide_number k -4 i32
+local emit_divide_number power -8 i32
+line 0x00413339 4765
+line 0x00413346 4766
+line 0x00413359 4767
+line 0x00413376 4768
+line 0x00413387 4769
+line 0x0041338c 4771
+line 0x00413399 4773
+line 0x004133ac 4774
+line 0x004133bd 4775
+line 0x004133c2 4777
+line 0x004133d0 4779
+line 0x004133e0 4780
+line 0x004133ed 4781
+line 0x004133fe 4782
+line 0x00413403 4784
+line 0x00413408 4785
+line 0x00413457 4786
+line 0x004134d5 4787
+line 0x004134e2 4789
+line 0x004134f5 4790
+line 0x00413506 4791
+line 0x0041350b 4793
+line 0x00413518 4794
+line 0x00413535 4795
+line 0x0041353a 4797
+line 0x0041356d 4798
+line 0x0041358e 4799
+line 0x004135c0 4800
+line 0x004135cc 4801
+line 0x004135dc 4802
+line 0x004135ee 4803
+line 0x0041360c 4804
+line 0x00413617 4806
+line 0x00413627 4807
+line 0x00413639 4808
+line 0x00413649 4809
+line 0x00413655 4810
+line 0x00413665 4811
+line 0x00413677 4812
+line 0x00413677 4813
+line 0x00413690 4814
+line 0x004136a5 4816
+line 0x004136a5 4817
+line 0x004136b4 4818
+line 0x004136c1 4819
+line 0x004136ce 4820
+line 0x004136ea 4822
+func emit_compare 0x004136ef 0x004137ab 4825
+param emit_compare cc 16 i32
+line 0x004136f3 4826
+line 0x00413700 4827
+line 0x0041370f 4828
+line 0x0041371c 4829
+line 0x00413721 4831
+line 0x0041372e 4832
+line 0x0041373b 4833
+line 0x00413740 4835
+line 0x0041374d 4836
+line 0x0041375a 4837
+line 0x0041375f 4839
+line 0x0041376c 4840
+line 0x0041377f 4841
+line 0x00413784 4843
+line 0x00413789 4844
+line 0x00413799 4845
+line 0x004137a6 4846
+func emit_compare_number 0x004137ab 0x00413971 4849
+param emit_compare_number cc 24 i32
+param emit_compare_number v 16 u32
+local emit_compare_number n -4 i32
+line 0x004137b3 4850
+line 0x004137c0 4851
+line 0x004137d1 4852
+line 0x004137d6 4854
+line 0x004137e3 4855
+line 0x004137f6 4856
+line 0x00413803 4857
+line 0x00413808 4859
+line 0x0041380e 4860
+line 0x0041381b 4861
+line 0x0041382e 4862
+line 0x0041383b 4863
+line 0x00413840 4865
+line 0x0041384d 4866
+line 0x004138a6 4867
+line 0x004138a6 4868
+line 0x004138b9 4869
+line 0x004138cc 4871
+line 0x004138d1 4873
+line 0x004138d6 4874
+line 0x0041391c 4875
+line 0x0041392c 4876
+line 0x00413943 4877
+line 0x00413943 4878
+line 0x00413952 4879
+line 0x0041395f 4881
+line 0x0041396c 4882
+func emit_jump_unless 0x00413971 0x00413ac2 4887
+param emit_jump_unless lab 16 i32
+line 0x00413975 4888
+line 0x00413982 4889
+line 0x0041398f 4890
+line 0x00413994 4892
+line 0x004139a1 4893
+line 0x004139ae 4894
+line 0x004139b3 4896
+line 0x004139c0 4897
+line 0x004139cd 4898
+line 0x004139d2 4900
+line 0x004139df 4901
+line 0x004139ec 4902
+line 0x004139f1 4904
+line 0x00413a42 4905
+line 0x00413a51 4906
+line 0x00413a60 4907
+line 0x00413a83 4908
+line 0x00413a98 4909
+line 0x00413a98 4910
+line 0x00413a9d 4911
+line 0x00413ab0 4913
+line 0x00413abd 4914
+func emit_add_esp 0x00413ac2 0x00413b32 4917
+param emit_add_esp n 16 i32
+line 0x00413ac6 4918
+line 0x00413ae2 4919
+line 0x00413aee 4920
+line 0x00413afe 4921
+line 0x00413b10 4922
+line 0x00413b10 4923
+line 0x00413b20 4924
+line 0x00413b2d 4926
+func emit_element_load 0x00413b32 0x00413c2b 4929
+param emit_element_load size 16 i32
+line 0x00413b36 4930
+line 0x00413b43 4931
+line 0x00413b50 4932
+line 0x00413b55 4934
+line 0x00413b62 4935
+line 0x00413b6f 4936
+line 0x00413b74 4938
+line 0x00413b81 4939
+line 0x00413b8e 4940
+line 0x00413b93 4942
+line 0x00413ba0 4943
+line 0x00413bad 4944
+line 0x00413bb2 4946
+line 0x00413bb7 4947
+line 0x00413bd4 4948
+line 0x00413bf5 4949
+line 0x00413c16 4950
+line 0x00413c26 4951
+func emit_element_peek 0x00413c2b 0x00413d34 4954
+param emit_element_peek size 16 i32
+line 0x00413c2f 4955
+line 0x00413c3c 4956
+line 0x00413c49 4957
+line 0x00413c4e 4959
+line 0x00413c5b 4960
+line 0x00413c68 4961
+line 0x00413c6d 4963
+line 0x00413c7a 4964
+line 0x00413c87 4965
+line 0x00413c8c 4967
+line 0x00413c99 4968
+line 0x00413ca6 4969
+line 0x00413cab 4971
+line 0x00413ccd 4972
+line 0x00413cdd 4973
+line 0x00413cfe 4974
+line 0x00413d1f 4975
+line 0x00413d2f 4976
+func emit_element_store 0x00413d34 0x00413e38 4979
+param emit_element_store size 16 i32
+line 0x00413d38 4980
+line 0x00413d45 4981
+line 0x00413d52 4982
+line 0x00413d57 4984
+line 0x00413d64 4985
+line 0x00413d71 4986
+line 0x00413d76 4988
+line 0x00413d83 4989
+line 0x00413d90 4990
+line 0x00413d95 4992
+line 0x00413da2 4993
+line 0x00413daf 4994
+line 0x00413db4 4996
+line 0x00413dc4 4997
+line 0x00413de1 4998
+line 0x00413e02 4999
+line 0x00413e23 5000
+line 0x00413e33 5001
+func elf_call 0x00413e38 0x00413fee 5008
+param elf_call s 24 i32
+param elf_call n 16 i32
+local elf_call i -4 i32
+local elf_call from -8 i32
+line 0x00413e40 5009
+line 0x00413e50 5010
+line 0x00413e92 5011
+line 0x00413ea2 5012
+line 0x00413eba 5013
+line 0x00413ec6 5014
+line 0x00413ed6 5015
+line 0x00413ee9 5017
+line 0x00413ef9 5018
+line 0x00413f12 5019
+line 0x00413f2a 5020
+line 0x00413f36 5021
+line 0x00413f46 5022
+line 0x00413f58 5023
+line 0x00413f58 5024
+line 0x00413f68 5025
+line 0x00413f75 5027
+line 0x00413f97 5029
+line 0x00413fa7 5030
+line 0x00413fba 5031
+line 0x00413fca 5032
+line 0x00413fe9 5033
+func emit_call 0x00413fee 0x004143ab 5039
+param emit_call s 24 i32
+param emit_call n 16 i32
+local emit_call i -4 i32
+local emit_call a -8 i32
+local emit_call b -12 i32
+line 0x00413ff6 5040
+line 0x00414003 5041
+line 0x00414014 5042
+line 0x00414019 5044
+line 0x00414026 5045
+line 0x00414037 5046
+line 0x0041403c 5048
+line 0x00414049 5049
+line 0x0041405a 5050
+line 0x0041405f 5052
+line 0x0041406c 5053
+line 0x0041407d 5054
+line 0x00414082 5056
+line 0x004140eb 5057
+line 0x004140fc 5058
+line 0x00414101 5060
+line 0x00414149 5061
+line 0x0041415a 5062
+line 0x0041415f 5064
+line 0x004141a7 5065
+line 0x004141b8 5066
+line 0x004141bd 5068
+line 0x004141dc 5069
+line 0x00414208 5071
+line 0x0041422c 5072
+line 0x00414243 5073
+line 0x0041425d 5074
+line 0x00414277 5075
+line 0x00414293 5077
+line 0x004142a3 5078
+line 0x004142b6 5079
+line 0x00414317 5080
+line 0x00414317 5081
+line 0x00414327 5082
+line 0x0041433a 5083
+line 0x00414387 5084
+line 0x004143a6 5086
+func frame_bytes 0x004143ab 0x004143f0 5093
+param frame_bytes slots 16 i32
+line 0x004143af 5094
+line 0x004143dd 5095
+line 0x004143eb 5096
+func emit_frame 0x004143f0 0x00414584 5100
+param emit_frame most 16 i32
+line 0x004143f4 5101
+line 0x00414401 5102
+line 0x0041440e 5103
+line 0x00414413 5105
+line 0x00414420 5106
+line 0x0041442d 5107
+line 0x00414432 5109
+line 0x0041443f 5110
+line 0x0041444c 5111
+line 0x00414451 5113
+line 0x0041445e 5114
+line 0x0041446b 5115
+line 0x00414470 5117
+line 0x00414492 5118
+line 0x004144a2 5119
+line 0x004144c0 5120
+line 0x004144d6 5121
+line 0x004144f2 5122
+line 0x00414502 5123
+line 0x00414512 5124
+line 0x00414512 5125
+line 0x0041452e 5126
+line 0x0041453e 5127
+line 0x0041454a 5128
+line 0x00414552 5130
+line 0x00414561 5131
+line 0x0041457f 5132
+func patch_word 0x00414584 0x004145d6 5135
+param patch_word pos 24 i32
+param patch_word v 16 u32
+local patch_word i -4 i32
+line 0x0041458c 5136
+line 0x004145a5 5137
+line 0x004145c3 5138
+line 0x004145d1 5140
+func frame_place 0x004145d6 0x00414665 5144
+param frame_place off 16 i32
+line 0x004145da 5145
+line 0x004145f9 5146
+line 0x00414618 5147
+line 0x00414658 5148
+line 0x00414660 5149
+func patch_frame 0x00414665 0x004146ec 5152
+param patch_frame slots 16 i32
+line 0x00414669 5153
+line 0x00414683 5154
+line 0x004146ba 5155
+line 0x004146e7 5156
+func type_words_in_body 0x004146ec 0x00414c89 5163
+param type_words_in_body k 16 i32
+local type_words_in_body depth -4 i32
+local type_words_in_body n -8 i32
+local type_words_in_body declaring -12 i32
+local type_words_in_body parens -16 i32
+local type_words_in_body two -20 i32
+local type_words_in_body after_op -24 i32
+local type_words_in_body d -28 i32
+line 0x004146f4 5164
+line 0x0041475b 5165
+line 0x00414765 5166
+line 0x0041476a 5167
+line 0x0041476f 5168
+line 0x00414774 5169
+line 0x00414781 5170
+line 0x004147e0 5171
+line 0x00414837 5172
+line 0x0041483a 5173
+line 0x00414853 5174
+line 0x004148ec 5177
+line 0x00414953 5178
+line 0x00414966 5179
+line 0x0041497b 5180
+line 0x0041497e 5181
+line 0x004149a3 5182
+line 0x00414a5a 5183
+line 0x00414a62 5184
+line 0x00414a67 5185
+line 0x00414a6c 5188
+line 0x00414a7c 5189
+line 0x00414af9 5190
+line 0x00414afc 5191
+line 0x00414b09 5193
+line 0x00414b68 5194
+line 0x00414bae 5195
+line 0x00414bd2 5196
+line 0x00414bf6 5197
+line 0x00414c53 5198
+line 0x00414c74 5200
+line 0x00414c7c 5202
+line 0x00414c84 5203
+func epilogue 0x00414c89 0x00414da3 5211
+line 0x00414c8d 5212
+line 0x00414c9a 5213
+line 0x00414c9f 5214
+line 0x00414ca4 5216
+line 0x00414cb1 5217
+line 0x00414cb6 5218
+line 0x00414cbb 5220
+line 0x00414cc8 5221
+line 0x00414ccd 5222
+line 0x00414cd2 5224
+line 0x00414cdf 5225
+line 0x00414ce4 5226
+line 0x00414ce9 5228
+line 0x00414d07 5229
+line 0x00414d26 5230
+line 0x00414d42 5231
+line 0x00414d51 5232
+line 0x00414d61 5233
+line 0x00414d76 5234
+line 0x00414d89 5235
+line 0x00414d8e 5237
+line 0x00414d9e 5238
+func emit_program_start 0x00414da3 0x00414ed8 5242
+param emit_program_start m 24 i32
+param emit_program_start no_value 16 i32
+line 0x00414da7 5243
+line 0x00414db4 5244
+line 0x00414dc5 5245
+line 0x00414dca 5247
+line 0x00414dd7 5248
+line 0x00414de8 5249
+line 0x00414ded 5251
+line 0x00414dfa 5252
+line 0x00414e0b 5253
+line 0x00414e10 5255
+line 0x00414e1d 5256
+line 0x00414e2e 5257
+line 0x00414e33 5259
+line 0x00414e40 5260
+line 0x00414e51 5261
+line 0x00414e56 5263
+line 0x00414e66 5264
+line 0x00414e79 5265
+line 0x00414e94 5267
+line 0x00414eb1 5268
+line 0x00414ec1 5269
+line 0x00414ed3 5270
+func map_char 0x00414ed8 0x00414f1d 5286
+param map_char c 16 i32
+line 0x00414edc 5287
+line 0x00414ef9 5288
+line 0x00414f12 5289
+line 0x00414f18 5290
+func map_str 0x00414f1d 0x00414f6c 5292
+param map_str s 16 pchar
+local map_str i -4 i32
+line 0x00414f25 5293
+line 0x00414f2a 5294
+line 0x00414f44 5295
+line 0x00414f5f 5296
+line 0x00414f67 5298
+func map_token 0x00414f6c 0x00414fea 5300
+param map_token k 16 i32
+local map_token i -4 i32
+line 0x00414f74 5301
+line 0x00414fe5 5302
+func map_newline 0x00414fea 0x00415011 5304
+line 0x00414fee 5305
+line 0x00414ffd 5306
+line 0x0041500c 5307
+func map_int 0x00415011 0x00415054 5310
+param map_int v 16 i32
+line 0x00415015 5311
+line 0x00415021 5312
+line 0x00415030 5313
+line 0x00415038 5315
+line 0x0041504f 5316
+func map_address 0x00415054 0x00415170 5319
+param map_address rva 16 i32
+local map_address h -4 pchar
+local map_address v -8 u32
+local map_address i -12 i32
+line 0x0041505c 5320
+line 0x00415065 5321
+line 0x00415070 5324
+line 0x004150b3 5325
+line 0x004150d0 5326
+line 0x004150ed 5327
+line 0x00415105 5328
+line 0x00415115 5329
+line 0x0041516b 5330
+func map_code 0x00415170 0x004151aa 5333
+param map_code pos 16 i32
+line 0x00415174 5334
+line 0x00415193 5335
+line 0x004151a5 5336
+func map_type 0x004151aa 0x00415308 5340
+param map_type t 16 i32
+line 0x004151ae 5341
+line 0x004151bc 5342
+line 0x004151cc 5343
+line 0x00415204 5344
+line 0x00415204 5345
+line 0x00415229 5346
+line 0x0041523e 5348
+line 0x0041525f 5349
+line 0x00415280 5350
+line 0x004152a1 5351
+line 0x004152f3 5352
+line 0x00415303 5353
+func map_array 0x00415308 0x004153a5 5356
+param map_array t 16 i32
+line 0x0041530c 5357
+line 0x0041532d 5358
+line 0x0041534e 5359
+line 0x0041536f 5360
+line 0x00415390 5361
+line 0x004153a0 5362
+func mark_line 0x004153a5 0x00415432 5365
+param mark_line line 16 i32
+line 0x004153a9 5366
+line 0x004153bd 5367
+line 0x004153e0 5368
+line 0x004153fc 5369
+line 0x0041541e 5370
+line 0x00415424 5371
+line 0x0041542d 5372
+func map_globals 0x00415432 0x00415997 5380
+local map_globals n -4 i32
+local map_globals f -8 i32
+local map_globals i -12 i32
+local map_globals k -16 i32
+local map_globals t -20 i32
+line 0x0041543a 5381
+line 0x00415456 5382
+line 0x00415466 5383
+line 0x00415486 5384
+line 0x00415496 5385
+line 0x004154c5 5386
+line 0x004154ca 5387
+line 0x00415535 5388
+line 0x00415545 5389
+line 0x00415565 5390
+line 0x00415575 5391
+line 0x00415595 5392
+line 0x004155a5 5393
+line 0x004155d4 5394
+line 0x004155e4 5395
+line 0x00415606 5396
+line 0x00415629 5397
+line 0x0041564c 5398
+line 0x00415661 5399
+line 0x00415684 5400
+line 0x00415693 5403
+line 0x004156af 5404
+line 0x004156c8 5405
+line 0x004156d4 5406
+line 0x004156e4 5407
+line 0x00415707 5408
+line 0x00415717 5409
+line 0x0041573a 5410
+line 0x0041574a 5411
+line 0x00415754 5412
+line 0x00415790 5413
+line 0x004157a0 5414
+line 0x004157c3 5415
+line 0x004157d3 5416
+line 0x00415802 5417
+line 0x00415812 5418
+line 0x0041582e 5419
+line 0x0041587e 5420
+line 0x0041588c 5422
+line 0x0041589c 5423
+line 0x004158c1 5424
+line 0x004158d1 5425
+line 0x0041591d 5426
+line 0x00415932 5427
+line 0x00415932 5428
+line 0x00415955 5429
+line 0x00415978 5430
+line 0x00415988 5432
+line 0x00415992 5435
+func emit_mem_var 0x00415997 0x00415a1a 5465
+param emit_mem_var op 40 pchar
+param emit_mem_var reg 32 i32
+param emit_mem_var l 24 i32
+param emit_mem_var s 16 i32
+line 0x0041599b 5466
+line 0x004159d7 5467
+line 0x004159d7 5468
+line 0x004159e4 5469
+line 0x00415a02 5470
+line 0x00415a15 5472
+func emit_var_second 0x00415a1a 0x00415ca5 5476
+param emit_var_second l 24 i32
+param emit_var_second s 16 i32
+local emit_var_second o -4 i32
+local emit_var_second base -8 i32
+line 0x00415a22 5477
+line 0x00415a2e 5478
+line 0x00415a54 5479
+line 0x00415a61 5480
+line 0x00415a69 5481
+line 0x00415a77 5482
+line 0x00415a8a 5483
+line 0x00415aab 5484
+line 0x00415ab3 5485
+line 0x00415ab8 5487
+line 0x00415ad4 5488
+line 0x00415ae1 5489
+line 0x00415aed 5490
+line 0x00415afc 5491
+line 0x00415b21 5492
+line 0x00415b2f 5493
+line 0x00415b3f 5494
+line 0x00415b5e 5495
+line 0x00415b5e 5496
+line 0x00415b71 5497
+line 0x00415b86 5499
+line 0x00415bcd 5500
+line 0x00415bcd 5501
+line 0x00415be0 5502
+line 0x00415bef 5504
+line 0x00415bf4 5506
+line 0x00415c01 5507
+line 0x00415c1a 5508
+line 0x00415c37 5509
+line 0x00415c44 5510
+line 0x00415c60 5511
+line 0x00415c75 5512
+line 0x00415c75 5513
+line 0x00415c91 5514
+line 0x00415ca0 5516
+func find_local 0x00415ca5 0x00415d48 5518
+param find_local k 16 i32
+local find_local i -4 i32
+line 0x00415cad 5519
+line 0x00415cc9 5520
+line 0x00415d37 5522
+line 0x00415d43 5523
+func lookup_declared 0x00415d48 0x00415ded 5526
+param lookup_declared k 16 i32
+local lookup_declared s -4 i32
+line 0x00415d50 5527
+line 0x00415d60 5528
+line 0x00415de0 5529
+line 0x00415de8 5530
+func is_signed 0x00415ded 0x00415e2f 5533
+param is_signed t 16 i32
+line 0x00415df1 5534
+line 0x00415e2a 5535
+func err_types 0x00415e2f 0x00415f3a 5538
+param err_types op 32 i32
+param err_types a 24 i32
+param err_types b 16 i32
+line 0x00415e33 5539
+line 0x00415e38 5540
+line 0x00415e45 5541
+line 0x00415e55 5542
+line 0x00415e62 5543
+line 0x00415e72 5544
+line 0x00415e7f 5545
+line 0x00415ed2 5546
+line 0x00415f30 5547
+line 0x00415f35 5548
+func common_type 0x00415f3a 0x00416046 5552
+param common_type a 32 i32
+param common_type b 24 i32
+param common_type op 16 i32
+line 0x00415f3e 5553
+line 0x00415fab 5554
+line 0x00416018 5555
+line 0x00416039 5556
+line 0x00416041 5557
+func signed_operation 0x00416046 0x0041609d 5560
+param signed_operation t 16 i32
+line 0x0041604a 5561
+line 0x00416098 5562
+func check_assign 0x0041609d 0x0041625e 5569
+param check_assign want 24 i32
+param check_assign got 16 i32
+line 0x004160a1 5570
+line 0x004160ad 5571
+line 0x004160bd 5572
+line 0x004160c2 5574
+line 0x00416115 5575
+line 0x00416125 5576
+line 0x00416132 5577
+line 0x00416142 5578
+line 0x00416147 5580
+line 0x004161c8 5581
+line 0x004161d8 5582
+line 0x004161e5 5583
+line 0x004161f5 5584
+line 0x00416202 5585
+line 0x00416212 5586
+line 0x00416217 5589
+line 0x00416259 5590
+func to_condition 0x0041625e 0x004162ea 5594
+param to_condition t 16 i32
+line 0x00416262 5595
+line 0x00416287 5596
+line 0x00416294 5597
+line 0x004162a3 5598
+line 0x004162b2 5599
+line 0x004162bc 5601
+line 0x004162cc 5602
+line 0x004162db 5603
+line 0x004162e5 5604
+func emit_cast 0x004162ea 0x004163ad 5609
+param emit_cast from 24 i32
+param emit_cast to 16 i32
+line 0x004162ee 5610
+line 0x00416334 5611
+line 0x00416353 5612
+line 0x0041635d 5613
+line 0x004163a8 5614
+func err_args 0x004163ad 0x00416452 5617
+param err_args s 16 i32
+line 0x004163b1 5618
+line 0x004163d4 5619
+line 0x004163e4 5620
+line 0x00416415 5621
+line 0x00416438 5622
+line 0x00416448 5623
+line 0x0041644d 5624
+func call_func 0x00416452 0x00416754 5626
+param call_func s 16 i32
+local call_func n -4 i32
+local call_func base -8 i32
+local call_func t -12 i32
+local call_func want -16 i32
+line 0x0041645a 5627
+line 0x0041647b 5628
+line 0x004164a5 5629
+line 0x004164b5 5630
+line 0x004164ba 5632
+line 0x004164c3 5633
+line 0x004164e3 5634
+line 0x004164ff 5635
+line 0x00416579 5636
+line 0x00416581 5637
+line 0x004165a9 5638
+line 0x004165ae 5639
+line 0x004165be 5640
+line 0x004165ce 5641
+line 0x004165de 5642
+line 0x00416601 5643
+line 0x00416630 5644
+line 0x00416641 5645
+line 0x0041664c 5646
+line 0x00416668 5648
+line 0x0041667b 5649
+line 0x00416680 5650
+line 0x00416688 5651
+line 0x004166a5 5652
+line 0x004166c8 5653
+line 0x004166cb 5654
+line 0x004166dc 5656
+line 0x004166e2 5657
+line 0x00416717 5658
+line 0x00416720 5659
+line 0x00416731 5660
+line 0x0041674f 5661
+func emit_name 0x00416754 0x00416a1f 5665
+param emit_name k 32 i32
+param emit_name l 24 i32
+param emit_name s 16 i32
+line 0x00416758 5666
+line 0x00416764 5667
+line 0x00416770 5668
+line 0x00416779 5669
+line 0x00416782 5670
+line 0x0041678e 5671
+line 0x004167b7 5672
+line 0x004167da 5673
+line 0x004167e2 5674
+line 0x004167ee 5675
+line 0x0041680c 5677
+line 0x00416819 5678
+line 0x00416838 5679
+line 0x0041685b 5680
+line 0x00416865 5682
+line 0x00416884 5683
+line 0x004168ad 5684
+line 0x004168bd 5685
+line 0x004168c5 5686
+line 0x004168d6 5687
+line 0x00416907 5688
+line 0x00416928 5689
+line 0x00416935 5690
+line 0x00416945 5691
+line 0x0041695d 5692
+line 0x00416985 5693
+line 0x004169b0 5694
+line 0x004169b0 5695
+line 0x004169bf 5696
+line 0x004169d2 5698
+line 0x004169e1 5700
+line 0x004169fc 5701
+line 0x00416a1a 5702
+func index_of 0x00416a1f 0x00416b58 5705
+param index_of k 24 i32
+param index_of t 16 i32
+local index_of i -4 i32
+line 0x00416a27 5706
+line 0x00416a58 5707
+line 0x00416a5e 5708
+line 0x00416a63 5709
+line 0x00416a6b 5710
+line 0x00416ab8 5711
+line 0x00416add 5712
+line 0x00416aed 5713
+line 0x00416b03 5714
+line 0x00416b49 5715
+line 0x00416b53 5716
+func chain_address 0x00416b58 0x00416bce 5727
+line 0x00416b5c 5728
+line 0x00416b83 5729
+line 0x00416baa 5730
+line 0x00416baf 5731
+line 0x00416bc1 5732
+line 0x00416bc9 5733
+func field_of 0x00416bce 0x00416cd5 5736
+param field_of n 16 i32
+local field_of k -4 i32
+local field_of i -8 i32
+line 0x00416bd6 5737
+line 0x00416bde 5738
+line 0x00416c49 5739
+line 0x00416c82 5741
+line 0x00416c87 5742
+line 0x00416c94 5743
+line 0x00416ca4 5744
+line 0x00416cc4 5745
+line 0x00416cc9 5746
+line 0x00416cd0 5747
+func postfix 0x00416cd5 0x00417262 5751
+param postfix k 32 i32
+param postfix t 24 i32
+param postfix keep 16 i32
+local postfix first -4 i32
+local postfix size -8 i32
+local postfix n -12 i32
+local postfix arrow -16 i32
+local postfix f -20 i32
+local postfix off -24 i32
+line 0x00416cdd 5752
+line 0x00416ce5 5753
+line 0x00416ced 5754
+line 0x00416cf6 5755
+line 0x00416d04 5757
+line 0x00416d09 5758
+line 0x00416d15 5759
+line 0x00416d20 5761
+line 0x00416d7c 5762
+line 0x00416d94 5763
+line 0x00416da2 5764
+line 0x00416dc0 5765
+line 0x00416dd5 5767
+line 0x00416dd5 5768
+line 0x00416df3 5769
+line 0x00416e02 5770
+line 0x00416e12 5771
+line 0x00416e1a 5774
+line 0x00416e32 5775
+line 0x00416e8a 5776
+line 0x00416e9e 5777
+line 0x00416eac 5779
+line 0x00416eb7 5780
+line 0x00416f08 5781
+line 0x00416f13 5782
+line 0x00416f23 5783
+line 0x00416f23 5785
+line 0x00416f2c 5786
+line 0x00416f41 5788
+line 0x00416f41 5789
+line 0x00416f54 5790
+line 0x00416fcb 5791
+line 0x00416fd1 5792
+line 0x00416fdc 5793
+line 0x00416ffa 5794
+line 0x00417026 5795
+line 0x00417031 5796
+line 0x0041704d 5797
+line 0x0041706f 5799
+line 0x0041707a 5800
+line 0x004170aa 5801
+line 0x004170aa 5802
+line 0x004170cf 5803
+line 0x004170d4 5805
+line 0x004170e1 5806
+line 0x004170f6 5808
+line 0x00417109 5809
+line 0x0041712e 5810
+line 0x00417133 5812
+line 0x00417138 5813
+line 0x00417162 5814
+line 0x0041716e 5815
+line 0x0041717e 5816
+line 0x0041717e 5817
+line 0x00417189 5818
+line 0x0041718e 5819
+line 0x004171a0 5820
+line 0x004171c5 5821
+line 0x004171d5 5825
+line 0x004171e1 5826
+line 0x0041721f 5827
+line 0x0041723d 5828
+line 0x0041724d 5829
+line 0x00417255 5831
+line 0x0041725d 5832
+func primary 0x00417262 0x00417658 5834
+local primary t -4 i32
+local primary k -8 i32
+local primary l -12 i32
+local primary s -16 i32
+line 0x0041726a 5835
+line 0x00417282 5836
+line 0x00417291 5837
+line 0x0041729b 5839
+line 0x004172fd 5840
+line 0x00417340 5841
+line 0x00417346 5842
+line 0x00417378 5843
+line 0x00417382 5845
+line 0x004173a4 5846
+line 0x004173ca 5847
+line 0x004173d0 5849
+line 0x00417445 5850
+line 0x0041744f 5852
+line 0x00417471 5853
+line 0x00417494 5854
+line 0x004174b3 5855
+line 0x004174b9 5856
+line 0x004174cc 5857
+line 0x004174d2 5858
+line 0x004174dc 5860
+line 0x004174f4 5861
+line 0x004174fa 5862
+line 0x00417502 5863
+line 0x00417512 5864
+line 0x0041751a 5866
+line 0x0041754c 5867
+line 0x0041756e 5868
+line 0x0041757a 5869
+line 0x0041758a 5870
+line 0x004175c4 5871
+line 0x00417628 5873
+line 0x00417653 5874
+func address_of 0x00417658 0x00417801 5877
+local address_of op -4 i32
+local address_of k -8 i32
+local address_of l -12 i32
+local address_of s -16 i32
+local address_of t -20 i32
+local address_of p -24 i32
+line 0x00417660 5878
+line 0x00417669 5879
+line 0x0041766f 5880
+line 0x00417691 5881
+line 0x0041769d 5882
+line 0x004176ad 5883
+line 0x004176e7 5885
+line 0x00417713 5886
+line 0x00417732 5887
+line 0x0041773a 5888
+line 0x0041775d 5889
+line 0x00417779 5890
+line 0x00417792 5891
+line 0x004177ab 5892
+line 0x004177c4 5893
+line 0x004177ef 5894
+line 0x004177f4 5895
+line 0x004177fc 5896
+func dereference 0x00417801 0x004179a0 5902
+local dereference op -4 i32
+local dereference t -8 i32
+line 0x00417809 5903
+line 0x00417812 5904
+line 0x00417818 5905
+line 0x00417820 5906
+line 0x00417874 5907
+line 0x004178d3 5908
+line 0x0041790f 5909
+line 0x00417914 5910
+line 0x00417920 5911
+line 0x0041792b 5912
+line 0x00417942 5913
+line 0x00417989 5914
+line 0x0041799b 5915
+func unary 0x004179a0 0x00417c25 5917
+local unary t -4 i32
+local unary op -8 i32
+local unary r -12 i32
+local unary from -16 i32
+line 0x004179a8 5918
+line 0x004179c0 5919
+line 0x004179c8 5920
+line 0x004179d8 5921
+line 0x004179e0 5922
+line 0x004179e8 5924
+line 0x00417a2c 5925
+line 0x00417a35 5926
+line 0x00417a3b 5927
+line 0x00417a43 5928
+line 0x00417a9f 5929
+line 0x00417ab2 5930
+line 0x00417ad8 5931
+line 0x00417add 5932
+line 0x00417ae5 5933
+line 0x00417aed 5935
+line 0x00417b05 5936
+line 0x00417b0b 5937
+line 0x00417b13 5938
+line 0x00417b2f 5939
+line 0x00417b3c 5940
+line 0x00417b41 5941
+line 0x00417b4b 5943
+line 0x00417b6d 5944
+line 0x00417bb4 5947
+line 0x00417bba 5948
+line 0x00417bc9 5949
+line 0x00417bd9 5950
+line 0x00417be1 5951
+line 0x00417bfd 5952
+line 0x00417c0e 5953
+line 0x00417c16 5955
+line 0x00417c20 5956
+func right_operand_alone 0x00417c25 0x00417d4f 5968
+param right_operand_alone push_at 24 i32
+param right_operand_alone push_end 16 i32
+line 0x00417c29 5969
+line 0x00417c3d 5970
+line 0x00417c90 5971
+line 0x00417d1d 5972
+line 0x00417d26 5973
+line 0x00417d32 5974
+line 0x00417d3e 5975
+line 0x00417d4a 5977
+func operate_with_var 0x00417d4f 0x00417d94 5982
+param operate_with_var var_at 24 i32
+param operate_with_var op 16 pchar
+line 0x00417d53 5983
+line 0x00417d60 5984
+line 0x00417d6c 5985
+line 0x00417d71 5986
+line 0x00417d8f 5987
+func widen_numbers 0x00417d94 0x00417dda 5991
+param widen_numbers l 24 i32
+param widen_numbers r 16 i32
+line 0x00417d98 5992
+line 0x00417db3 5993
+line 0x00417dc4 5994
+line 0x00417dd5 5995
+func var_to_second 0x00417dda 0x00417e13 5999
+param var_to_second var_at 16 i32
+line 0x00417dde 6000
+line 0x00417deb 6001
+line 0x00417df7 6002
+line 0x00417e0e 6003
+func element_size 0x00417e13 0x00417ef1 6006
+param element_size t 16 i32
+line 0x00417e17 6007
+line 0x00417e86 6008
+line 0x00417e9c 6009
+line 0x00417ee2 6010
+line 0x00417eec 6011
+func value_size 0x00417ef1 0x00417f60 6017
+param value_size t 16 i32
+line 0x00417ef5 6018
+line 0x00417f32 6019
+line 0x00417f51 6020
+line 0x00417f5b 6021
+func sizeof_operand 0x00417f60 0x00418650 6027
+local sizeof_operand n -4 i32
+local sizeof_operand t -8 i32
+local sizeof_operand k -12 i32
+local sizeof_operand l -16 i32
+local sizeof_operand s -20 i32
+local sizeof_operand depth -24 i32
+local sizeof_operand arrow -28 i32
+local sizeof_operand sn -32 i32
+local sizeof_operand f -36 i32
+line 0x00417f68 6028
+line 0x00417f80 6029
+line 0x00417f86 6030
+line 0x00417f8e 6031
+line 0x00417fbe 6032
+line 0x00417fc4 6033
+line 0x00417fcc 6035
+line 0x00417fe4 6036
+line 0x00417fea 6037
+line 0x00417fef 6038
+line 0x00417ff8 6039
+line 0x0041803a 6040
+line 0x00418060 6041
+line 0x00418073 6042
+line 0x00418089 6043
+line 0x0041809e 6045
+line 0x004180f4 6046
+line 0x00418104 6047
+line 0x0041810d 6048
+line 0x00418113 6049
+line 0x00418130 6050
+line 0x0041813c 6051
+line 0x00418158 6052
+line 0x0041816d 6053
+line 0x0041816d 6054
+line 0x0041817d 6055
+line 0x004181b7 6056
+line 0x004181d3 6057
+line 0x004181ff 6058
+line 0x0041827d 6059
+line 0x004182d1 6060
+line 0x00418305 6061
+line 0x00418319 6063
+line 0x00418375 6064
+line 0x0041838d 6065
+line 0x004183be 6066
+line 0x004183c3 6067
+line 0x004183d0 6068
+line 0x00418402 6069
+line 0x00418422 6070
+line 0x0041843d 6071
+line 0x00418443 6072
+line 0x00418459 6074
+line 0x00418469 6075
+line 0x0041848c 6076
+line 0x004184a1 6077
+line 0x004184a1 6078
+line 0x004184b4 6079
+line 0x0041852b 6080
+line 0x00418578 6081
+line 0x0041857e 6082
+line 0x00418589 6083
+line 0x004185a7 6084
+line 0x004185b7 6085
+line 0x004185d3 6086
+line 0x004185e3 6087
+line 0x0041863a 6090
+line 0x00418643 6091
+line 0x0041864b 6092
+func scale_eax 0x00418650 0x0041870b 6095
+param scale_eax n 16 i32
+local scale_eax k -4 i32
+line 0x00418658 6096
+line 0x0041865d 6097
+line 0x004186ac 6098
+line 0x004186e1 6099
+line 0x00418706 6100
+func binary 0x0041870b 0x0041932b 6105
+param binary op 32 i32
+param binary l 24 i32
+param binary r 16 i32
+local binary number_at -4 i32
+local binary var_at -8 i32
+local binary c -12 i32
+local binary twin -16 i32
+local binary both -20 i32
+local binary cc -24 i32
+local binary t -28 i32
+local binary sign -32 i32
+local binary ops -36 pchar
+line 0x00418713 6106
+line 0x00418725 6107
+line 0x00418732 6108
+line 0x0041873f 6109
+line 0x0041878b 6110
+line 0x004187b8 6111
+line 0x0041882f 6112
+line 0x004188ce 6114
+line 0x004188ee 6115
+line 0x00418901 6116
+line 0x00418941 6117
+line 0x0041896a 6118
+line 0x00418993 6119
+line 0x004189a8 6120
+line 0x004189d1 6121
+line 0x004189fa 6122
+line 0x00418a23 6123
+line 0x00418a30 6124
+line 0x00418a30 6125
+line 0x00418a59 6126
+line 0x00418a82 6127
+line 0x00418aa6 6129
+line 0x00418ab2 6130
+line 0x00418abf 6131
+line 0x00418ad8 6132
+line 0x00418b0d 6133
+line 0x00418b21 6134
+line 0x00418b33 6135
+line 0x00418b3f 6136
+line 0x00418b4c 6137
+line 0x00418b5e 6138
+line 0x00418b5e 6139
+line 0x00418b63 6140
+line 0x00418b74 6141
+line 0x00418b81 6143
+line 0x00418b89 6144
+line 0x00418b93 6146
+line 0x00418b99 6147
+line 0x00418bd5 6149
+line 0x00418c2d 6150
+line 0x00418cb9 6152
+line 0x00418d16 6153
+line 0x00418d60 6154
+line 0x00418dbe 6155
+line 0x00418dd8 6156
+line 0x00418e66 6160
+line 0x00418ea4 6161
+line 0x00418eb0 6162
+line 0x00418ebd 6163
+line 0x00418ef0 6164
+line 0x00418ef0 6165
+line 0x00418f07 6166
+line 0x00418f0c 6167
+line 0x00418f1f 6169
+line 0x00418f27 6171
+line 0x00418f63 6172
+line 0x00418f68 6173
+line 0x00418f7d 6174
+line 0x00418fa0 6175
+line 0x00418faa 6177
+line 0x0041901b 6178
+line 0x00419035 6179
+line 0x00419035 6180
+line 0x0041904d 6181
+line 0x00419081 6184
+line 0x00419094 6185
+line 0x004190d4 6186
+line 0x004190e4 6187
+line 0x004190f0 6188
+line 0x004190fd 6189
+line 0x00419156 6190
+line 0x00419173 6191
+line 0x004191b0 6192
+line 0x004191bd 6193
+line 0x004191d3 6194
+line 0x00419217 6195
+line 0x00419220 6196
+line 0x0041923a 6197
+line 0x00419254 6198
+line 0x0041926e 6199
+line 0x00419288 6200
+line 0x0041929d 6201
+line 0x004192b3 6202
+line 0x004192b3 6203
+line 0x004192b8 6204
+line 0x00419305 6205
+line 0x00419316 6207
+line 0x0041931e 6208
+line 0x00419326 6209
+func parse_binary_level 0x0041932b 0x0041944f 6213
+param parse_binary_level level 16 i32
+local parse_binary_level r -4 i32
+local parse_binary_level op -8 i32
+local parse_binary_level push_at -12 i32
+local parse_binary_level push_end -16 i32
+local parse_binary_level right -20 i32
+line 0x00419333 6214
+line 0x00419349 6215
+line 0x0041935c 6216
+line 0x004193c0 6217
+line 0x004193c9 6218
+line 0x004193cf 6219
+line 0x004193d8 6220
+line 0x004193eb 6221
+line 0x004193f0 6222
+line 0x004193f8 6223
+line 0x00419414 6226
+line 0x00419425 6227
+line 0x00419442 6229
+line 0x0041944a 6230
+func logical 0x0041944f 0x004196d0 6234
+param logical is_or 16 i32
+local logical t -4 i32
+local logical decides -8 i32
+local logical decided -12 u32
+local logical ldecided -16 i32
+local logical lend -20 i32
+line 0x00419457 6235
+line 0x0041945c 6236
+line 0x0041947b 6237
+line 0x0041948a 6238
+line 0x00419524 6240
+line 0x0041952c 6241
+line 0x00419531 6242
+line 0x0041953c 6243
+line 0x00419544 6244
+line 0x0041954c 6246
+line 0x0041955c 6247
+line 0x00419569 6248
+line 0x00419585 6249
+line 0x00419592 6250
+line 0x00419597 6251
+line 0x004195a8 6252
+line 0x0041963f 6253
+line 0x00419645 6254
+line 0x00419664 6255
+line 0x00419678 6257
+line 0x0041968a 6258
+line 0x0041969a 6259
+line 0x004196a7 6260
+line 0x004196b4 6261
+line 0x004196c1 6262
+line 0x004196cb 6263
+func zero_from 0x004196d0 0x0041975b 6266
+param zero_from first 16 i32
+line 0x004196d4 6267
+line 0x00419756 6268
+func conditional 0x0041975b 0x00419c09 6273
+local conditional t -4 i32
+local conditional op -8 i32
+local conditional lelse -12 i32
+local conditional lend -16 i32
+local conditional x -20 i32
+local conditional x_zero -24 i32
+local conditional first -28 i32
+local conditional y -32 i32
+local conditional y_zero -36 i32
+line 0x00419763 6274
+line 0x00419775 6275
+line 0x0041979d 6276
+line 0x004197a6 6277
+line 0x004197ac 6278
+line 0x004197c8 6279
+line 0x004197d8 6280
+line 0x004197e5 6281
+line 0x004197f2 6282
+line 0x00419803 6283
+line 0x00419813 6284
+line 0x00419823 6285
+line 0x00419830 6286
+line 0x00419851 6289
+line 0x00419893 6290
+line 0x004198d0 6291
+line 0x004198e4 6292
+line 0x004198f1 6293
+line 0x00419941 6294
+line 0x00419955 6295
+line 0x0041999a 6296
+line 0x004199df 6297
+line 0x00419a42 6298
+line 0x00419aa5 6299
+line 0x00419af5 6300
+line 0x00419b45 6301
+line 0x00419bd3 6302
+line 0x00419be7 6303
+line 0x00419bfc 6304
+line 0x00419c04 6305
+func expr 0x00419c09 0x00419c42 6307
+local expr first -4 i32
+local expr t -8 i32
+line 0x00419c11 6308
+line 0x00419c22 6309
+line 0x00419c35 6310
+line 0x00419c3d 6311
+func push_loop 0x00419c42 0x00419caf 6324
+param push_loop top 24 i32
+param push_loop end 16 i32
+line 0x00419c46 6325
+line 0x00419c69 6326
+line 0x00419c85 6327
+line 0x00419ca4 6328
+line 0x00419caa 6329
+func add_local 0x00419caf 0x00419e2c 6332
+param add_local k 32 i32
+param add_local t 24 i32
+param add_local off 16 i32
+line 0x00419cb3 6333
+line 0x00419d31 6334
+line 0x00419d75 6335
+line 0x00419d98 6336
+line 0x00419db4 6337
+line 0x00419dd3 6338
+line 0x00419df2 6339
+line 0x00419e13 6340
+line 0x00419e19 6341
+line 0x00419e27 6342
+func end_locals 0x00419e2c 0x00419e76 6345
+param end_locals first 16 i32
+local end_locals i -4 i32
+line 0x00419e34 6346
+line 0x00419e71 6347
+func reuse_local_slot 0x00419e76 0x00419f5d 6350
+param reuse_local_slot k 24 i32
+param reuse_local_slot t 16 i32
+local reuse_local_slot i -4 i32
+line 0x00419e7e 6351
+line 0x00419e9a 6352
+line 0x00419f51 6354
+line 0x00419f58 6355
+func declaration 0x00419f5d 0x0041a15d 6360
+local declaration base -4 i32
+local declaration t -8 i32
+local declaration k -12 i32
+local declaration has_value -16 i32
+local declaration r -20 i32
+local declaration off -24 i32
+local declaration l -28 i32
+line 0x00419f65 6361
+line 0x00419f74 6362
+line 0x00419f81 6363
+line 0x00419f99 6364
+line 0x00419fc1 6365
+line 0x00419fd4 6366
+line 0x00419fdf 6367
+line 0x00419fe5 6368
+line 0x00419fed 6369
+line 0x00419ffa 6370
+line 0x0041a00b 6372
+line 0x0041a01f 6373
+line 0x0041a05c 6375
+line 0x0041a08e 6376
+line 0x0041a0a4 6377
+line 0x0041a0b0 6378
+line 0x0041a0b6 6379
+line 0x0041a0c7 6381
+line 0x0041a0df 6382
+line 0x0041a0f2 6383
+line 0x0041a120 6384
+line 0x0041a128 6385
+line 0x0041a14d 6386
+line 0x0041a158 6388
+func local_already_in_map 0x0041a15d 0x0041a232 6391
+param local_already_in_map i 16 i32
+local local_already_in_map j -4 i32
+line 0x0041a165 6392
+line 0x0041a17e 6393
+line 0x0041a226 6395
+line 0x0041a22d 6396
+func is_compound 0x0041a232 0x0041a365 6399
+local is_compound n -4 i32
+line 0x0041a23a 6400
+line 0x0041a263 6401
+line 0x0041a282 6402
+line 0x0041a2f5 6403
+line 0x0041a360 6404
+func operate_in_memory 0x0041a365 0x0041a73b 6411
+param operate_in_memory load_at 48 i32
+param operate_in_memory fixups_at 40 i32
+param operate_in_memory op_at 32 i32
+param operate_in_memory l 24 i32
+param operate_in_memory s 16 i32
+local operate_in_memory n -4 i32
+local operate_in_memory a -8 i32
+local operate_in_memory b -12 i32
+local operate_in_memory r -16 i32
+local operate_in_memory first -20 i32
+local operate_in_memory v -24 u32
+local operate_in_memory i -28 i32
+local operate_in_memory one -32 i32
+local operate_in_memory op -36 pchar
+line 0x0041a36d 6412
+line 0x0041a3b4 6413
+line 0x0041a405 6414
+line 0x0041a46f 6415
+line 0x0041a4bc 6416
+line 0x0041a53b 6417
+line 0x0041a543 6418
+line 0x0041a557 6419
+line 0x0041a55c 6420
+line 0x0041a5a9 6421
+line 0x0041a61c 6422
+line 0x0041a66b 6423
+line 0x0041a678 6424
+line 0x0041a681 6425
+line 0x0041a69e 6426
+line 0x0041a6a7 6427
+line 0x0041a6c0 6428
+line 0x0041a6d5 6429
+line 0x0041a6ee 6430
+line 0x0041a70c 6431
+line 0x0041a72c 6432
+line 0x0041a736 6433
+func simple_statement 0x0041a73b 0x0041aecf 6437
+local simple_statement t -4 i32
+local simple_statement size -8 i32
+local simple_statement fields -12 i32
+local simple_statement end -16 i32
+local simple_statement k -20 i32
+local simple_statement l -24 i32
+local simple_statement s -28 i32
+local simple_statement paren -32 i32
+local simple_statement r -36 i32
+local simple_statement load_at -40 i32
+local simple_statement fixups_at -44 i32
+local simple_statement op_at -48 i32
+local simple_statement op -52 i32
+local simple_statement push_at -56 i32
+local simple_statement push_end -60 i32
+local simple_statement right -64 i32
+local simple_statement i -68 i32
+line 0x0041a743 6438
+line 0x0041a750 6439
+line 0x0041a755 6440
+line 0x0041a75a 6442
+line 0x0041a75f 6443
+line 0x0041a764 6444
+line 0x0041a769 6445
+line 0x0041a78b 6446
+line 0x0041a805 6448
+line 0x0041a818 6449
+line 0x0041a829 6450
+line 0x0041a831 6451
+line 0x0041a84c 6452
+line 0x0041a855 6453
+line 0x0041a85d 6454
+line 0x0041a866 6455
+line 0x0041a870 6456
+line 0x0041a870 6457
+line 0x0041a878 6458
+line 0x0041a888 6459
+line 0x0041a894 6460
+line 0x0041a8a4 6461
+line 0x0041a8de 6463
+line 0x0041a8f6 6464
+line 0x0041a94f 6465
+line 0x0041a95c 6466
+line 0x0041a961 6468
+line 0x0041a9bd 6469
+line 0x0041a9e9 6470
+line 0x0041a9f2 6471
+line 0x0041a9fb 6472
+line 0x0041aa04 6473
+line 0x0041aa42 6474
+line 0x0041aa52 6475
+line 0x0041aa5c 6476
+line 0x0041aa89 6477
+line 0x0041aac9 6478
+line 0x0041aadd 6480
+line 0x0041aaf6 6481
+line 0x0041ab0e 6482
+line 0x0041ab14 6483
+line 0x0041ab21 6484
+line 0x0041ab72 6486
+line 0x0041ab7b 6487
+line 0x0041ab81 6488
+line 0x0041ab9f 6489
+line 0x0041ab9f 6490
+line 0x0041aba8 6491
+line 0x0041abb1 6492
+line 0x0041abc6 6493
+line 0x0041abcf 6495
+line 0x0041abd5 6497
+line 0x0041abe8 6498
+line 0x0041ac71 6499
+line 0x0041acbe 6500
+line 0x0041ace4 6501
+line 0x0041ad0a 6502
+line 0x0041ad0a 6503
+line 0x0041ad13 6504
+line 0x0041ad18 6505
+line 0x0041ad20 6506
+line 0x0041ad31 6508
+line 0x0041ad42 6509
+line 0x0041ad5f 6511
+line 0x0041ad6f 6512
+line 0x0041ad77 6513
+line 0x0041ad84 6514
+line 0x0041ad8f 6515
+line 0x0041adc3 6516
+line 0x0041addf 6517
+line 0x0041adf0 6518
+line 0x0041adfc 6519
+line 0x0041ae09 6520
+line 0x0041ae0e 6522
+line 0x0041ae21 6523
+line 0x0041ae6e 6524
+line 0x0041ae76 6525
+line 0x0041ae7b 6527
+line 0x0041aeaf 6528
+line 0x0041aec2 6529
+line 0x0041aeca 6530
+func paren_condition 0x0041aecf 0x0041af3a 6533
+param paren_condition lfalse 16 i32
+local paren_condition t -4 i32
+line 0x0041aed7 6534
+line 0x0041aee7 6535
+line 0x0041aeef 6536
+line 0x0041af0b 6537
+line 0x0041af1b 6538
+line 0x0041af28 6539
+line 0x0041af35 6540
+func block 0x0041af3a 0x0041afcf 6543
+local block first -4 i32
+line 0x0041af42 6544
+line 0x0041af52 6545
+line 0x0041af5b 6546
+line 0x0041af7b 6547
+line 0x0041afad 6548
+line 0x0041afb7 6550
+line 0x0041afbd 6551
+line 0x0041afca 6552
+func for_statements 0x0041afcf 0x0041b0b3 6559
+param for_statements init 16 i32
+local for_statements first -4 i32
+line 0x0041afd7 6560
+line 0x0041afe0 6561
+line 0x0041afed 6562
+line 0x0041b031 6563
+line 0x0041b069 6564
+line 0x0041b079 6565
+line 0x0041b07e 6566
+line 0x0041b0a3 6567
+line 0x0041b0ae 6569
+func for_loop 0x0041b0b3 0x0041b2d7 6571
+local for_loop first -4 i32
+local for_loop lstep -8 i32
+local for_loop ltest -12 i32
+local for_loop lend -16 i32
+local for_loop test -20 i32
+local for_loop body -24 i32
+local for_loop t -28 i32
+line 0x0041b0bb 6572
+line 0x0041b0c1 6573
+line 0x0041b0d1 6574
+line 0x0041b0da 6575
+line 0x0041b109 6576
+line 0x0041b119 6577
+line 0x0041b131 6579
+line 0x0041b13a 6580
+line 0x0041b15a 6581
+line 0x0041b18c 6582
+line 0x0041b197 6584
+line 0x0041b19d 6585
+line 0x0041b1ad 6586
+line 0x0041b1ba 6587
+line 0x0041b1e6 6588
+line 0x0041b1f6 6589
+line 0x0041b1ff 6590
+line 0x0041b208 6591
+line 0x0041b215 6592
+line 0x0041b235 6593
+line 0x0041b23d 6594
+line 0x0041b259 6595
+line 0x0041b266 6596
+line 0x0041b273 6598
+line 0x0041b283 6599
+line 0x0041b28c 6600
+line 0x0041b29d 6601
+line 0x0041b2a2 6602
+line 0x0041b2a8 6603
+line 0x0041b2b8 6604
+line 0x0041b2c5 6605
+line 0x0041b2d2 6606
+func scan_cases 0x0041b2d7 0x0041b8a1 6625
+param scan_cases sw 24 i32
+param scan_cases k 16 i32
+local scan_cases depth -4 i32
+local scan_cases d -8 i32
+local scan_cases v -12 i32
+local scan_cases i -16 i32
+line 0x0041b2df 6626
+line 0x0041b2e4 6627
+line 0x0041b2f1 6628
+line 0x0041b350 6629
+line 0x0041b3a7 6630
+line 0x0041b3aa 6631
+line 0x0041b3c0 6632
+line 0x0041b3e9 6633
+line 0x0041b440 6635
+line 0x0041b445 6636
+line 0x0041b448 6637
+line 0x0041b4cf 6638
+line 0x0041b4f3 6639
+line 0x0041b517 6640
+line 0x0041b560 6641
+line 0x0041b568 6643
+line 0x0041b584 6644
+line 0x0041b589 6645
+line 0x0041b596 6646
+line 0x0041b5ba 6647
+line 0x0041b5d9 6648
+line 0x0041b62d 6649
+line 0x0041b63a 6652
+line 0x0041b691 6653
+line 0x0041b69d 6654
+line 0x0041b6a5 6655
+line 0x0041b6d8 6656
+line 0x0041b6f7 6657
+line 0x0041b6fc 6658
+line 0x0041b70c 6659
+line 0x0041b719 6660
+line 0x0041b729 6661
+line 0x0041b758 6664
+line 0x0041b77b 6665
+line 0x0041b797 6666
+line 0x0041b7b8 6667
+line 0x0041b7be 6668
+line 0x0041b7cf 6669
+line 0x0041b826 6670
+line 0x0041b876 6671
+line 0x0041b894 6673
+line 0x0041b89c 6675
+func switch_statement 0x0041b8a1 0x0041bbed 6681
+local switch_statement k -4 i32
+local switch_statement t -8 i32
+local switch_statement off -12 i32
+local switch_statement sw -16 i32
+local switch_statement body -20 i32
+local switch_statement lend -24 i32
+local switch_statement i -28 i32
+local switch_statement around -32 i32
+line 0x0041b8a9 6682
+line 0x0041b8b2 6683
+line 0x0041b8b8 6684
+line 0x0041b8c8 6685
+line 0x0041b8d0 6686
+line 0x0041b93f 6687
+line 0x0041b94f 6688
+line 0x0041b97f 6689
+line 0x0041b985 6690
+line 0x0041b996 6691
+line 0x0041b9a3 6692
+line 0x0041b9c6 6693
+line 0x0041b9cf 6694
+line 0x0041b9d5 6695
+line 0x0041b9ee 6696
+line 0x0041ba0d 6697
+line 0x0041ba2c 6698
+line 0x0041ba4c 6699
+line 0x0041ba55 6700
+line 0x0041ba66 6701
+line 0x0041ba6f 6702
+line 0x0041ba77 6703
+line 0x0041baaa 6704
+line 0x0041bab7 6705
+line 0x0041badd 6706
+line 0x0041bb05 6708
+line 0x0041bb52 6709
+line 0x0041bb62 6710
+line 0x0041bb6c 6711
+line 0x0041bb9a 6712
+line 0x0041bbab 6713
+line 0x0041bbb0 6714
+line 0x0041bbb6 6715
+line 0x0041bbd5 6716
+line 0x0041bbdb 6717
+line 0x0041bbe8 6718
+func case_label 0x0041bbed 0x0041bd3b 6721
+local case_label k -4 i32
+local case_label sw -8 i32
+line 0x0041bbf5 6722
+line 0x0041bbfe 6723
+line 0x0041bc21 6724
+line 0x0041bc2d 6725
+line 0x0041bc33 6726
+line 0x0041bc4f 6727
+line 0x0041bc54 6728
+line 0x0041bc8d 6729
+line 0x0041bcb9 6730
+line 0x0041bcdc 6731
+line 0x0041bcec 6732
+line 0x0041bd09 6733
+line 0x0041bd31 6734
+line 0x0041bd36 6735
+func do_loop 0x0041bd3b 0x0041be4f 6739
+local do_loop ltop -4 i32
+local do_loop ltest -8 i32
+local do_loop lend -12 i32
+line 0x0041bd43 6740
+line 0x0041bd49 6741
+line 0x0041bd66 6742
+line 0x0041bd7e 6743
+line 0x0041bd8b 6744
+line 0x0041bd9c 6745
+line 0x0041bda1 6746
+line 0x0041bda7 6747
+line 0x0041bdd7 6748
+line 0x0041bdfd 6749
+line 0x0041be03 6750
+line 0x0041be10 6751
+line 0x0041be1d 6752
+line 0x0041be2d 6753
+line 0x0041be3a 6754
+line 0x0041be4a 6755
+func statement 0x0041be4f 0x0041c4b1 6757
+local statement lelse -4 i32
+local statement lend -8 i32
+local statement ltop -12 i32
+local statement f -16 i32
+local statement t -20 i32
+line 0x0041be57 6758
+line 0x0041be89 6759
+line 0x0041bea1 6760
+line 0x0041beb1 6761
+line 0x0041bed9 6763
+line 0x0041bf53 6764
+line 0x0041bf75 6765
+line 0x0041bf98 6766
+line 0x0041bfb0 6767
+line 0x0041bfb6 6768
+line 0x0041bfbe 6769
+line 0x0041bfcb 6770
+line 0x0041bfd0 6771
+line 0x0041bfe8 6772
+line 0x0041bfee 6773
+line 0x0041bff6 6774
+line 0x0041c006 6775
+line 0x0041c013 6776
+line 0x0041c018 6777
+line 0x0041c02a 6778
+line 0x0041c03c 6779
+line 0x0041c054 6780
+line 0x0041c05a 6781
+line 0x0041c06a 6782
+line 0x0041c077 6783
+line 0x0041c084 6784
+line 0x0041c095 6785
+line 0x0041c09a 6786
+line 0x0041c0a0 6787
+line 0x0041c0b0 6788
+line 0x0041c0c2 6789
+line 0x0041c0e4 6790
+line 0x0041c106 6791
+line 0x0041c128 6792
+line 0x0041c176 6793
+line 0x0041c1ba 6795
+line 0x0041c214 6796
+line 0x0041c298 6797
+line 0x0041c2af 6798
+line 0x0041c2f8 6799
+line 0x0041c321 6800
+line 0x0041c327 6801
+line 0x0041c33c 6802
+line 0x0041c354 6803
+line 0x0041c35a 6804
+line 0x0041c363 6805
+line 0x0041c37b 6806
+line 0x0041c3ed 6807
+line 0x0041c3ed 6808
+line 0x0041c439 6809
+line 0x0041c441 6810
+line 0x0041c446 6811
+line 0x0041c456 6812
+line 0x0041c47d 6814
+line 0x0041c482 6815
+line 0x0041c497 6816
+line 0x0041c497 6817
+line 0x0041c49c 6818
+line 0x0041c4ac 6820
+func xtensa_function_end 0x0041c4b1 0x0041c8ec 6829
+param xtensa_function_end s 24 i32
+param xtensa_function_end start 16 i32
+local xtensa_function_end pad -4 i32
+local xtensa_function_end shift -8 i32
+local xtensa_function_end i -12 i32
+local xtensa_function_end lits_at -16 i32
+local xtensa_function_end at -20 i32
+local xtensa_function_end keep -24 i32
+local xtensa_function_end w -28 u32
+local xtensa_function_end b -32 i32
+local xtensa_function_end p -36 i32
+local xtensa_function_end imm -40 i32
+line 0x0041c4b9 6830
+line 0x0041c4e8 6832
+line 0x0041c530 6833
+line 0x0041c57f 6834
+line 0x0041c5b5 6835
+line 0x0041c5c4 6836
+line 0x0041c5e0 6837
+line 0x0041c622 6839
+line 0x0041c63e 6840
+line 0x0041c686 6842
+line 0x0041c6ce 6843
+line 0x0041c6f5 6844
+line 0x0041c6fe 6845
+line 0x0041c71a 6846
+line 0x0041c72f 6847
+line 0x0041c751 6848
+line 0x0041c75a 6849
+line 0x0041c763 6850
+line 0x0041c79d 6851
+line 0x0041c7ab 6852
+line 0x0041c7ab 6853
+line 0x0041c7c4 6854
+line 0x0041c7dd 6855
+line 0x0041c7fb 6856
+line 0x0041c80e 6860
+line 0x0041c82a 6861
+line 0x0041c846 6862
+line 0x0041c898 6863
+line 0x0041c8b6 6864
+line 0x0041c8d7 6866
+line 0x0041c8df 6867
+line 0x0041c8e7 6868
+func compile_function 0x0041c8ec 0x0041d12e 6870
+local compile_function line -4 i32
+local compile_function s -8 i32
+local compile_function start -12 i32
+local compile_function most -16 i32
+local compile_function np -20 i32
+local compile_function i -24 i32
+local compile_function place -28 i32
+line 0x0041c8f4 6871
+line 0x0041c913 6872
+line 0x0041c922 6873
+line 0x0041c927 6874
+line 0x0041c939 6875
+line 0x0041c942 6876
+line 0x0041c94a 6877
+line 0x0041c952 6878
+line 0x0041c95a 6879
+line 0x0041c962 6881
+line 0x0041c96e 6882
+line 0x0041c98d 6883
+line 0x0041c9a9 6885
+line 0x0041c9b6 6886
+line 0x0041ca05 6889
+line 0x0041ca45 6890
+line 0x0041ca53 6891
+line 0x0041ca62 6892
+line 0x0041ca65 6893
+line 0x0041ca70 6896
+line 0x0041cab0 6897
+line 0x0041cb08 6898
+line 0x0041cb16 6899
+line 0x0041cb1a 6900
+line 0x0041cb25 6902
+line 0x0041cb32 6903
+line 0x0041cb4f 6904
+line 0x0041cb5d 6907
+line 0x0041cb6d 6908
+line 0x0041cb7d 6909
+line 0x0041cb8d 6913
+line 0x0041cb9d 6914
+line 0x0041cbb9 6915
+line 0x0041cbc1 6916
+line 0x0041cc1c 6917
+line 0x0041cc3a 6918
+line 0x0041cc53 6919
+line 0x0041cc6f 6920
+line 0x0041cc7b 6921
+line 0x0041ccad 6922
+line 0x0041ccd0 6923
+line 0x0041cd08 6924
+line 0x0041cd4d 6926
+line 0x0041cd5d 6927
+line 0x0041cd62 6930
+line 0x0041cd8b 6931
+line 0x0041cd90 6932
+line 0x0041cdb3 6933
+line 0x0041cdc3 6934
+line 0x0041cde1 6937
+line 0x0041cdf3 6938
+line 0x0041cdff 6939
+line 0x0041ce0f 6940
+line 0x0041ce1f 6941
+line 0x0041ce24 6943
+line 0x0041ce34 6944
+line 0x0041ce57 6945
+line 0x0041ce67 6946
+line 0x0041ce8a 6947
+line 0x0041ce9a 6948
+line 0x0041ceaa 6949
+line 0x0041ceba 6950
+line 0x0041cecc 6951
+line 0x0041ced1 6952
+line 0x0041ceed 6953
+line 0x0041cf07 6954
+line 0x0041cf3e 6955
+line 0x0041cf4e 6956
+line 0x0041cf71 6957
+line 0x0041cf81 6958
+line 0x0041cfa1 6959
+line 0x0041cfb1 6961
+line 0x0041cfd7 6962
+line 0x0041d051 6963
+line 0x0041d05e 6964
+line 0x0041d06e 6965
+line 0x0041d091 6966
+line 0x0041d09b 6968
+line 0x0041d0b7 6969
+line 0x0041d0c7 6970
+line 0x0041d0ea 6971
+line 0x0041d0fa 6972
+line 0x0041d11f 6973
+line 0x0041d129 6975
+func find_main 0x0041d12e 0x0041d1a2 6977
+local find_main i -4 i32
+line 0x0041d136 6978
+line 0x0041d152 6979
+line 0x0041d191 6981
+line 0x0041d19d 6982
+func second_pass 0x0041d1a2 0x0041d4dc 6984
+local second_pass f -4 i32
+local second_pass m -8 i32
+local second_pass s -12 i32
+local second_pass i -16 i32
+line 0x0041d1aa 6985
+line 0x0041d1ba 6986
+line 0x0041d1ca 6987
+line 0x0041d1cf 6989
+line 0x0041d1ee 6990
+line 0x0041d1fe 6991
+line 0x0041d20b 6992
+line 0x0041d21b 6993
+line 0x0041d247 6994
+line 0x0041d251 6997
+line 0x0041d259 6998
+line 0x0041d352 7000
+line 0x0041d368 7001
+line 0x0041d398 7002
+line 0x0041d3a0 7003
+line 0x0041d3c2 7005
+line 0x0041d3cc 7006
+line 0x0041d3e8 7007
+line 0x0041d418 7009
+line 0x0041d42e 7010
+line 0x0041d4a1 7011
+line 0x0041d4a1 7012
+line 0x0041d4cc 7013
+line 0x0041d4d7 7016
+func add_import 0x0041d4dc 0x0041d549 7042
+param add_import k 24 i32
+param add_import d 16 i32
+line 0x0041d4e0 7043
+line 0x0041d503 7044
+line 0x0041d51f 7045
+line 0x0041d53e 7046
+line 0x0041d544 7047
+func dll_number 0x0041d549 0x0041d5fe 7050
+param dll_number k 16 i32
+local dll_number d -4 i32
+line 0x0041d551 7051
+line 0x0041d56d 7052
+line 0x0041d5a6 7054
+line 0x0041d5c9 7055
+line 0x0041d5e5 7056
+line 0x0041d5eb 7057
+line 0x0041d5f9 7058
+func dll_name_length 0x0041d5fe 0x0041d66b 7060
+param dll_name_length d 16 i32
+line 0x0041d602 7061
+line 0x0041d652 7062
+line 0x0041d666 7063
+func first_import 0x0041d66b 0x0041d6cf 7066
+param first_import d 16 i32
+local first_import i -4 i32
+line 0x0041d673 7067
+line 0x0041d68f 7068
+line 0x0041d6be 7070
+line 0x0041d6ca 7071
+func hidden_import 0x0041d6cf 0x0041d7bd 7074
+param hidden_import h 16 i32
+local hidden_import i -4 i32
+line 0x0041d6d7 7075
+line 0x0041d6f3 7076
+line 0x0041d7ac 7078
+line 0x0041d7b8 7079
+func exit_import 0x0041d7bd 0x0041d7dc 7081
+line 0x0041d7c1 7082
+line 0x0041d7d7 7083
+func import_of 0x0041d7dc 0x0041d859 7086
+param import_of s 16 i32
+local import_of i -4 i32
+line 0x0041d7e4 7087
+line 0x0041d800 7088
+line 0x0041d848 7090
+line 0x0041d854 7091
+func import_name_length 0x0041d859 0x0041d8e1 7093
+param import_name_length i 16 i32
+line 0x0041d85d 7094
+line 0x0041d8ad 7095
+line 0x0041d8dc 7096
+func align 0x0041d8e1 0x0041d90a 7098
+param align v 24 i32
+param align a 16 i32
+line 0x0041d8e5 7099
+line 0x0041d905 7100
+func max1 0x0041d90a 0x0041d931 7102
+param max1 v 16 i32
+line 0x0041d90e 7103
+line 0x0041d924 7104
+line 0x0041d92c 7105
+func put24 0x0041d931 0x0041d997 7108
+param put24 off 24 i32
+param put24 v 16 i32
+line 0x0041d935 7109
+line 0x0041d950 7110
+line 0x0041d971 7111
+line 0x0041d992 7112
+func put16 0x0041d997 0x0041d9dc 7114
+param put16 off 24 i32
+param put16 v 16 i32
+line 0x0041d99b 7115
+line 0x0041d9b6 7116
+line 0x0041d9d7 7117
+func put32 0x0041d9dc 0x0041da2e 7119
+param put32 off 24 i32
+param put32 v 16 u32
+local put32 i -4 i32
+line 0x0041d9e4 7120
+line 0x0041d9fd 7121
+line 0x0041da1b 7122
+line 0x0041da29 7124
+func put_hex 0x0041da2e 0x0041daab 7127
+param put_hex off 24 i32
+param put_hex s 16 pchar
+local put_hex i -4 i32
+line 0x0041da36 7128
+line 0x0041da3b 7129
+line 0x0041da55 7130
+line 0x0041da77 7131
+line 0x0041da77 7132
+line 0x0041da9a 7133
+line 0x0041da9d 7134
+line 0x0041daa6 7137
+func put_str 0x0041daab 0x0041dacb 7140
+param put_str off 24 i32
+param put_str s 16 pchar
+line 0x0041daaf 7141
+line 0x0041dac6 7142
+func put_text 0x0041dacb 0x0041db55 7145
+param put_text off 24 i32
+param put_text k 16 i32
+local put_text i -4 i32
+line 0x0041dad3 7146
+line 0x0041db50 7147
+func data_layout 0x0041db55 0x0041df8e 7156
+local data_layout dsize -4 i32
+local data_layout i -8 i32
+local data_layout t -12 i32
+local data_layout size -16 i32
+line 0x0041db5d 7157
+line 0x0041db65 7158
+line 0x0041db81 7159
+line 0x0041dbe7 7161
+line 0x0041dbfd 7162
+line 0x0041dc19 7163
+line 0x0041dc22 7164
+line 0x0041dc41 7165
+line 0x0041dc5d 7166
+line 0x0041dc66 7169
+line 0x0041dc82 7170
+line 0x0041dc9e 7171
+line 0x0041dcde 7173
+line 0x0041dcf4 7174
+line 0x0041dcfd 7175
+line 0x0041dd19 7176
+line 0x0041dd35 7177
+line 0x0041dd84 7179
+line 0x0041dd8c 7180
+line 0x0041ddd0 7181
+line 0x0041de53 7182
+line 0x0041de69 7183
+line 0x0041de85 7184
+line 0x0041deb9 7187
+line 0x0041ded5 7188
+line 0x0041df3a 7189
+line 0x0041df56 7190
+line 0x0041df80 7193
+line 0x0041df89 7194
+func put_program 0x0041df8e 0x0041e17f 7197
+param put_program cptr 24 i32
+param put_program dptr 16 i32
+local put_program i -4 i32
+line 0x0041df96 7198
+line 0x0041dfb2 7199
+line 0x0041e017 7200
+line 0x0041e07d 7201
+line 0x0041e0cb 7203
+line 0x0041e12f 7204
+line 0x0041e17a 7205
+func x86_fixups 0x0041e17f 0x0041e43c 7210
+param x86_fixups cptr 24 i32
+param x86_fixups drva 16 i32
+local x86_fixups i -4 i32
+local x86_fixups p -8 i32
+local x86_fixups k -12 i32
+local x86_fixups v -16 i32
+local x86_fixups a -20 i32
+line 0x0041e187 7211
+line 0x0041e1a3 7212
+line 0x0041e1f9 7213
+line 0x0041e24c 7214
+line 0x0041e26d 7215
+line 0x0041e294 7216
+line 0x0041e2c5 7217
+line 0x0041e2f4 7218
+line 0x0041e323 7219
+line 0x0041e34e 7220
+line 0x0041e37b 7222
+line 0x0041e3c4 7223
+line 0x0041e407 7224
+line 0x0041e41e 7226
+line 0x0041e437 7228
+func put_bl 0x0041e43c 0x0041e490 7231
+param put_bl off 24 i32
+param put_bl d 16 i32
+line 0x0041e440 7232
+line 0x0041e464 7233
+line 0x0041e48b 7234
+func section 0x0041e490 0x0041e50e 7241
+param section off 64 i32
+param section name 56 pchar
+param section vsize 48 i32
+param section rva 40 i32
+param section rawsize 32 i32
+param section rawptr 24 i32
+param section flags 16 u32
+line 0x0041e494 7242
+line 0x0041e4a5 7243
+line 0x0041e4b9 7244
+line 0x0041e4cd 7245
+line 0x0041e4e1 7246
+line 0x0041e4f5 7247
+line 0x0041e509 7248
+func x86_headers 0x0041e50e 0x0041e7b4 7251
+param x86_headers craw 104 i32
+param x86_headers draw 96 i32
+param x86_headers iraw 88 i32
+param x86_headers dsize 80 i32
+param x86_headers dfile 72 i32
+param x86_headers drva 64 i32
+param x86_headers irva 56 i32
+param x86_headers isize 48 i32
+param x86_headers nd 40 i32
+param x86_headers csize 32 i32
+param x86_headers dptr 24 i32
+param x86_headers iptr 16 i32
+line 0x0041e512 7253
+line 0x0041e528 7255
+line 0x0041e53e 7256
+line 0x0041e551 7257
+line 0x0041e567 7258
+line 0x0041e57d 7259
+line 0x0041e592 7260
+line 0x0041e5a7 7261
+line 0x0041e5ba 7262
+line 0x0041e5cf 7263
+line 0x0041e5e4 7264
+line 0x0041e5f9 7265
+line 0x0041e60e 7266
+line 0x0041e623 7267
+line 0x0041e659 7268
+line 0x0041e66e 7269
+line 0x0041e689 7270
+line 0x0041e69e 7271
+line 0x0041e6b3 7272
+line 0x0041e6c8 7273
+line 0x0041e6dd 7274
+line 0x0041e6f2 7275
+line 0x0041e705 7276
+line 0x0041e727 7277
+line 0x0041e757 7278
+line 0x0041e783 7279
+line 0x0041e7af 7280
+func a64_headers 0x0041e7b4 0x0041e9e3 7286
+param a64_headers craw 56 i32
+param a64_headers idata 48 i32
+param a64_headers uninit 40 i32
+param a64_headers irva 32 i32
+param a64_headers isize 24 i32
+param a64_headers nd 16 i32
+line 0x0041e7b8 7287
+line 0x0041e7ce 7289
+line 0x0041e7e4 7290
+line 0x0041e7f7 7291
+line 0x0041e80a 7292
+line 0x0041e81d 7293
+line 0x0041e832 7294
+line 0x0041e847 7295
+line 0x0041e85c 7296
+line 0x0041e871 7297
+line 0x0041e886 7298
+line 0x0041e89b 7299
+line 0x0041e8b0 7300
+line 0x0041e8c5 7301
+line 0x0041e8fb 7302
+line 0x0041e910 7303
+line 0x0041e92b 7304
+line 0x0041e940 7305
+line 0x0041e955 7306
+line 0x0041e96a 7307
+line 0x0041e97f 7308
+line 0x0041e994 7309
+line 0x0041e9a9 7310
+line 0x0041e9bc 7311
+line 0x0041e9de 7312
+func a64_word_at 0x0041e9e3 0x0041ea49 7315
+param a64_word_at off 16 i32
+local a64_word_at w -4 u32
+local a64_word_at i -8 i32
+line 0x0041e9eb 7316
+line 0x0041e9f0 7317
+line 0x0041ea3c 7318
+line 0x0041ea44 7319
+func a64_fixups 0x0041ea49 0x0041edc5 7324
+param a64_fixups cptr 24 i32
+param a64_fixups drva 16 i32
+local a64_fixups i -4 i32
+local a64_fixups p -8 i32
+local a64_fixups k -12 i32
+local a64_fixups v -16 i32
+local a64_fixups here -20 i32
+local a64_fixups t -24 i32
+local a64_fixups at -32 i32
+local a64_fixups w -36 u32
+local a64_fixups d -40 u32
+local a64_fixups page -44 u32
+local a64_fixups w2 -48 u32
+local a64_fixups lo -52 u32
+line 0x0041ea51 7325
+line 0x0041ea6d 7326
+line 0x0041ea86 7327
+line 0x0041eaa2 7328
+line 0x0041eabe 7329
+line 0x0041eac9 7330
+line 0x0041eace 7331
+line 0x0041eb21 7332
+line 0x0041eb47 7333
+line 0x0041eb73 7334
+line 0x0041eb9f 7335
+line 0x0041ebc9 7336
+line 0x0041ebf3 7337
+line 0x0041ec1e 7338
+line 0x0041ec4b 7340
+line 0x0041ec54 7341
+line 0x0041ec64 7342
+line 0x0041eca0 7343
+line 0x0041ecb6 7344
+line 0x0041ece2 7345
+line 0x0041ecf9 7346
+line 0x0041ed0f 7347
+line 0x0041ed0f 7348
+line 0x0041ed24 7349
+line 0x0041ed58 7350
+line 0x0041ed76 7351
+line 0x0041ed9b 7352
+line 0x0041edc0 7355
+func arm_relocs 0x0041edc5 0x0041f04f 7363
+param arm_relocs at 24 i32
+param arm_relocs fill 16 i32
+local arm_relocs size -4 i32
+local arm_relocs i -8 i32
+local arm_relocs k -12 i32
+local arm_relocs page -16 i32
+local arm_relocs head -20 i32
+local arm_relocs n -24 i32
+local arm_relocs kind -28 i32
+local arm_relocs rva -32 i32
+line 0x0041edcd 7364
+line 0x0041edd7 7365
+line 0x0041ede6 7366
+line 0x0041ee02 7367
+line 0x0041ee7a 7368
+line 0x0041ee7d 7369
+line 0x0041ee82 7371
+line 0x0041eebe 7372
+line 0x0041eec2 7373
+line 0x0041eed1 7374
+line 0x0041ef11 7375
+line 0x0041ef89 7376
+line 0x0041efa7 7377
+line 0x0041efd6 7378
+line 0x0041efda 7379
+line 0x0041efdd 7381
+line 0x0041efe5 7383
+line 0x0041f004 7384
+line 0x0041f00f 7385
+line 0x0041f023 7386
+line 0x0041f042 7389
+line 0x0041f04a 7390
+func arm_headers 0x0041f04f 0x0041f102 7395
+param arm_headers irva 32 i32
+param arm_headers rel 24 i32
+param arm_headers rsize 16 i32
+line 0x0041f053 7396
+line 0x0041f068 7397
+line 0x0041f07d 7398
+line 0x0041f095 7399
+line 0x0041f0aa 7400
+line 0x0041f0bf 7401
+line 0x0041f0d4 7402
+line 0x0041f0ea 7403
+line 0x0041f0fd 7404
+func layout 0x0041f102 0x0041f941 7411
+local layout dsize -4 i32
+local layout dfile -8 i32
+local layout nd -12 i32
+local layout ni -16 i32
+local layout ws -20 i32
+local layout ilt -24 i32
+local layout iat -28 i32
+local layout isize -32 i32
+local layout d -36 i32
+local layout i -40 i32
+local layout rel -44 i32
+local layout rsize -48 i32
+local layout csize -52 i32
+local layout craw -56 i32
+local layout drva -60 i32
+local layout dptr -64 i32
+local layout draw -68 i32
+local layout irva -72 i32
+local layout iptr -76 i32
+local layout iraw -80 i32
+local layout first -84 i32
+local layout slot -88 i32
+line 0x0041f10a 7412
+line 0x0041f10f 7413
+line 0x0041f121 7417
+line 0x0041f13b 7418
+line 0x0041f171 7419
+line 0x0041f1cc 7420
+line 0x0041f1e5 7421
+line 0x0041f201 7422
+line 0x0041f232 7424
+line 0x0041f24b 7425
+line 0x0041f267 7426
+line 0x0041f29b 7429
+line 0x0041f2a5 7430
+line 0x0041f2b2 7431
+line 0x0041f2c8 7432
+line 0x0041f2da 7433
+line 0x0041f2e3 7436
+line 0x0041f2ec 7437
+line 0x0041f302 7438
+line 0x0041f32d 7439
+line 0x0041f338 7440
+line 0x0041f34e 7441
+line 0x0041f377 7442
+line 0x0041f380 7443
+line 0x0041f396 7444
+line 0x0041f39f 7445
+line 0x0041f3ab 7446
+line 0x0041f3c4 7448
+line 0x0041f3d7 7449
+line 0x0041f3ed 7450
+line 0x0041f403 7451
+line 0x0041f431 7452
+line 0x0041f458 7453
+line 0x0041f47a 7454
+line 0x0041f4aa 7455
+line 0x0041f4d6 7456
+line 0x0041f507 7457
+line 0x0041f540 7458
+line 0x0041f562 7460
+line 0x0041f57b 7461
+line 0x0041f598 7462
+line 0x0041f5be 7463
+line 0x0041f600 7464
+line 0x0041f629 7465
+line 0x0041f690 7466
+line 0x0041f6c7 7468
+line 0x0041f6e0 7469
+line 0x0041f70f 7470
+line 0x0041f745 7471
+line 0x0041f77b 7473
+line 0x0041f7d0 7474
+line 0x0041f7f7 7475
+line 0x0041f861 7476
+line 0x0041f8b6 7479
+line 0x0041f8c9 7480
+line 0x0041f8ee 7481
+line 0x0041f8fb 7482
+line 0x0041f90e 7483
+line 0x0041f929 7484
+line 0x0041f93c 7485
+func elf_arm_fixups 0x0041f941 0x0041fcbd 7491
+param elf_arm_fixups cptr 24 i32
+param elf_arm_fixups drva 16 i32
+local elf_arm_fixups i -4 i32
+local elf_arm_fixups p -8 i32
+local elf_arm_fixups k -12 i32
+local elf_arm_fixups v -16 i32
+local elf_arm_fixups d -24 i32
+line 0x0041f949 7492
+line 0x0041f965 7493
+line 0x0041f9b6 7494
+line 0x0041fa21 7495
+line 0x0041fa21 7496
+line 0x0041fa3d 7497
+line 0x0041fa9b 7498
+line 0x0041fac2 7499
+line 0x0041fac7 7501
+line 0x0041faf6 7503
+line 0x0041fb20 7504
+line 0x0041fb58 7505
+line 0x0041fb5d 7506
+line 0x0041fb92 7507
+line 0x0041fbd4 7508
+line 0x0041fc11 7509
+line 0x0041fc4e 7510
+line 0x0041fc87 7511
+line 0x0041fcb8 7514
+func put_elf_word 0x0041fcbd 0x0041fcf7 7517
+param put_elf_word off 24 i32
+param put_elf_word v 16 u32
+line 0x0041fcc1 7518
+line 0x0041fcd2 7519
+line 0x0041fcf2 7520
+func elf_phdr 0x0041fcf7 0x0041fe45 7524
+param elf_phdr at 64 i32
+param elf_phdr type 56 u32
+param elf_phdr place 48 i32
+param elf_phdr rva 40 i32
+param elf_phdr filesz 32 i32
+param elf_phdr memsz 24 i32
+param elf_phdr flags 16 u32
+local elf_phdr w -4 i32
+local elf_phdr f -8 i32
+line 0x0041fcff 7525
+line 0x0041fd10 7526
+line 0x0041fd21 7527
+line 0x0041fd2e 7528
+line 0x0041fd36 7529
+line 0x0041fd4a 7530
+line 0x0041fd53 7532
+line 0x0041fd64 7533
+line 0x0041fd7d 7534
+line 0x0041fda2 7535
+line 0x0041fdc2 7536
+line 0x0041fde2 7537
+line 0x0041fe16 7538
+line 0x0041fe16 7539
+line 0x0041fe2a 7540
+line 0x0041fe40 7542
+func elf_dyn 0x0041fe45 0x0041feab 7545
+param elf_dyn at 32 i32
+param elf_dyn tag 24 u32
+param elf_dyn v 16 u32
+local elf_dyn w -4 i32
+line 0x0041fe4d 7546
+line 0x0041fe55 7547
+line 0x0041fe6a 7548
+line 0x0041fe7b 7549
+line 0x0041fe8f 7550
+line 0x0041fea6 7551
+func layout_elf 0x0041feab 0x00420a3e 7564
+local layout_elf dsize -4 i32
+local layout_elf dfile -8 i32
+local layout_elf w -12 i32
+local layout_elf eh -16 i32
+local layout_elf ph -20 i32
+local layout_elf ss -24 i32
+local layout_elf rs -28 i32
+local layout_elf nd -32 i32
+local layout_elf ni -36 i32
+local layout_elf ndyn -40 i32
+local layout_elf slots -44 i32
+local layout_elf symtab -48 i32
+local layout_elf hash -52 i32
+local layout_elf rel -56 i32
+local layout_elf strtab -60 i32
+local layout_elf isize -64 i32
+local layout_elf d -68 i32
+local layout_elf i -72 i32
+local layout_elf csize -76 i32
+local layout_elf drva -80 i32
+local layout_elf dptr -84 i32
+local layout_elf irva -88 i32
+local layout_elf iptr -92 i32
+local layout_elf loader -96 pchar
+local layout_elf nloader -100 i32
+local layout_elf sizes -104 i32
+local layout_elf interp -108 i32
+local layout_elf at -112 i32
+local layout_elf base -116 i32
+local layout_elf rel_tag -120 i32
+local layout_elf glob_dat -124 i32
+local layout_elf slot -128 i32
+local layout_elf sym -132 i32
+local layout_elf r -136 i32
+line 0x0041feb6 7565
+line 0x0041febb 7566
+line 0x0041fecd 7567
+line 0x0041fef5 7568
+line 0x0041ff02 7569
+line 0x0041ff0a 7570
+line 0x0041ff12 7571
+line 0x0041ff1a 7572
+line 0x0041ff22 7573
+line 0x0041ff2a 7575
+line 0x0041ff45 7576
+line 0x0041ffa2 7577
+line 0x0041ffbe 7579
+line 0x0041ffd7 7580
+line 0x0041fff6 7581
+line 0x00420017 7583
+line 0x00420030 7584
+line 0x0042004f 7585
+line 0x00420070 7587
+line 0x00420079 7588
+line 0x004200aa 7589
+line 0x004200f2 7590
+line 0x004200fb 7591
+line 0x00420107 7592
+line 0x00420120 7595
+line 0x00420129 7596
+line 0x0042013f 7597
+line 0x00420155 7598
+line 0x0042018c 7599
+line 0x0042019f 7600
+line 0x004201b2 7601
+line 0x004201d9 7602
+line 0x004201ee 7603
+line 0x004201fb 7604
+line 0x00420210 7605
+line 0x0042022a 7606
+line 0x00420251 7607
+line 0x00420278 7608
+line 0x0042028d 7609
+line 0x004202a2 7610
+line 0x004202bc 7611
+line 0x004202d2 7612
+line 0x004202ec 7613
+line 0x004202fd 7614
+line 0x00420311 7615
+line 0x00420327 7616
+line 0x0042033c 7617
+line 0x00420365 7618
+line 0x00420376 7619
+line 0x004203aa 7620
+line 0x004203e2 7621
+line 0x0042041a 7622
+line 0x00420466 7623
+line 0x0042049a 7626
+line 0x004204a0 7627
+line 0x004204b9 7628
+line 0x004204e9 7629
+line 0x00420553 7630
+line 0x0042058d 7632
+line 0x00420598 7633
+line 0x004205b5 7634
+line 0x004205d2 7635
+line 0x004205ef 7636
+line 0x0042060c 7637
+line 0x00420626 7638
+line 0x0042062e 7639
+line 0x00420643 7640
+line 0x0042065e 7641
+line 0x0042067d 7642
+line 0x00420695 7646
+line 0x0042069d 7647
+line 0x004206b2 7648
+line 0x004206c7 7649
+line 0x004206e0 7650
+line 0x004206f3 7651
+line 0x00420712 7652
+line 0x0042073e 7653
+line 0x00420779 7654
+line 0x004207a3 7655
+line 0x004207d3 7656
+line 0x004207f1 7657
+line 0x0042085b 7658
+line 0x004208ab 7659
+line 0x004208c2 7660
+line 0x004208cf 7661
+line 0x004208e6 7662
+line 0x00420905 7663
+line 0x0042092a 7666
+line 0x00420940 7667
+line 0x0042095a 7668
+line 0x0042097f 7669
+line 0x004209c9 7670
+line 0x004209dc 7671
+line 0x00420a01 7672
+line 0x00420a26 7673
+line 0x00420a39 7674
+func macho_uleb 0x00420a3e 0x00420aba 7679
+param macho_uleb at 32 i32
+param macho_uleb v 24 u32
+param macho_uleb writing 16 i32
+local macho_uleb c -4 i32
+line 0x00420a46 7680
+line 0x00420a53 7681
+line 0x00420a5c 7682
+line 0x00420a65 7683
+line 0x00420a78 7684
+line 0x00420a99 7685
+line 0x00420a9c 7686
+line 0x00420ab5 7688
+func macho_bind 0x00420aba 0x00420d10 7693
+param macho_bind at 24 i32
+param macho_bind writing 16 i32
+local macho_bind i -4 i32
+local macho_bind lib -8 i32
+line 0x00420ac2 7694
+line 0x00420ade 7695
+line 0x00420afd 7696
+line 0x00420b09 7697
+line 0x00420b2f 7698
+line 0x00420b37 7699
+line 0x00420b37 7700
+line 0x00420b5a 7701
+line 0x00420b75 7703
+line 0x00420b80 7704
+line 0x00420b98 7705
+line 0x00420bb3 7706
+line 0x00420bfe 7707
+line 0x00420c2f 7709
+line 0x00420c56 7710
+line 0x00420c61 7711
+line 0x00420c79 7712
+line 0x00420c94 7714
+line 0x00420cb5 7715
+line 0x00420cd8 7716
+line 0x00420ce0 7718
+line 0x00420d00 7719
+line 0x00420d0b 7720
+func put64 0x00420d10 0x00420d3d 7723
+param put64 off 24 i32
+param put64 v 16 u32
+line 0x00420d14 7724
+line 0x00420d25 7725
+line 0x00420d38 7726
+func macho_segment 0x00420d3d 0x00420e3a 7730
+param macho_segment at 72 i32
+param macho_segment name 64 pchar
+param macho_segment rva 56 i32
+param macho_segment vmsize 48 i32
+param macho_segment place 40 i32
+param macho_segment filesize 32 i32
+param macho_segment prot 24 i32
+param macho_segment nsects 16 i32
+line 0x00420d41 7731
+line 0x00420d54 7732
+line 0x00420d79 7733
+line 0x00420d8d 7734
+line 0x00420db2 7735
+line 0x00420dc6 7736
+line 0x00420dda 7737
+line 0x00420dee 7738
+line 0x00420e02 7739
+line 0x00420e16 7740
+line 0x00420e2a 7741
+line 0x00420e35 7742
+func macho_section 0x00420e3a 0x00420edc 7746
+param macho_section at 72 i32
+param macho_section name 64 pchar
+param macho_section seg 56 pchar
+param macho_section rva 48 i32
+param macho_section size 40 i32
+param macho_section place 32 i32
+param macho_section align2 24 i32
+param macho_section flags 16 u32
+line 0x00420e3e 7747
+line 0x00420e4f 7748
+line 0x00420e63 7749
+line 0x00420e7c 7750
+line 0x00420e90 7751
+line 0x00420ea4 7752
+line 0x00420eb8 7753
+line 0x00420ecc 7754
+line 0x00420ed7 7755
+func layout_macho 0x00420edc 0x00421896 7767
+local layout_macho dsize -4 i32
+local layout_macho dfile -8 i32
+local layout_macho ni -12 i32
+local layout_macho nd -16 i32
+local layout_macho csize -20 i32
+local layout_macho grva -24 i32
+local layout_macho gsize -28 i32
+local layout_macho drva -32 i32
+local layout_macho dptr -36 i32
+local layout_macho lrva -40 i32
+local layout_macho lptr -44 i32
+local layout_macho bind -48 i32
+local layout_macho bsize -52 i32
+local layout_macho syms_at -56 i32
+local layout_macho ind -60 i32
+local layout_macho str -64 i32
+local layout_macho ssize -68 i32
+local layout_macho i -72 i32
+local layout_macho lsize -76 i32
+local layout_macho at -80 i32
+local layout_macho text_end -84 i32
+local layout_macho d -88 i32
+local layout_macho n -92 i32
+local layout_macho size -96 i32
+local layout_macho name -100 i32
+local layout_macho sym -104 i32
+line 0x00420ee4 7768
+line 0x00420ee9 7769
+line 0x00420f0d 7770
+line 0x00420f16 7771
+line 0x00420f67 7772
+line 0x00420f76 7773
+line 0x00420fc8 7774
+line 0x00420fd1 7776
+line 0x00420ff8 7777
+line 0x00421040 7778
+line 0x00421085 7779
+line 0x004210a4 7780
+line 0x004210b0 7781
+line 0x004210c9 7783
+line 0x004210db 7784
+line 0x004210f0 7785
+line 0x00421105 7786
+line 0x0042111a 7787
+line 0x0042112f 7788
+line 0x00421137 7789
+line 0x00421168 7790
+line 0x00421193 7791
+line 0x004211c4 7792
+line 0x004211fe 7793
+line 0x00421231 7794
+line 0x0042126d 7795
+line 0x004212b7 7796
+line 0x004212f7 7798
+line 0x0042130a 7799
+line 0x00421320 7800
+line 0x00421337 7801
+line 0x0042134b 7802
+line 0x0042134f 7804
+line 0x00421362 7805
+line 0x00421378 7806
+line 0x0042138f 7807
+line 0x004213a3 7808
+line 0x004213ba 7809
+line 0x004213de 7810
+line 0x004213e2 7811
+line 0x004213f5 7812
+line 0x0042140b 7813
+line 0x0042141e 7814
+line 0x00421432 7815
+line 0x00421449 7816
+line 0x0042145d 7817
+line 0x00421461 7819
+line 0x00421474 7820
+line 0x0042148a 7821
+line 0x004214a0 7822
+line 0x004214b7 7823
+line 0x004214bb 7824
+line 0x004214ce 7825
+line 0x004214e4 7826
+line 0x004214fa 7827
+line 0x004214fe 7829
+line 0x00421517 7830
+line 0x00421545 7831
+line 0x00421558 7832
+line 0x0042156c 7833
+line 0x00421582 7834
+line 0x00421598 7835
+line 0x004215ae 7836
+line 0x004215c4 7837
+line 0x0042160f 7838
+line 0x00421625 7839
+line 0x00421633 7841
+line 0x00421657 7843
+line 0x0042166f 7844
+line 0x00421685 7847
+line 0x0042169b 7848
+line 0x004216b6 7849
+line 0x004216be 7850
+line 0x004216d7 7851
+line 0x004216ef 7852
+line 0x00421700 7853
+line 0x0042171b 7854
+line 0x0042174b 7855
+line 0x0042176e 7856
+line 0x0042178c 7857
+line 0x004217dd 7858
+line 0x00421814 7859
+line 0x0042183b 7860
+line 0x0042186b 7862
+line 0x0042187e 7863
+line 0x00421891 7864
+func layout_pico 0x00421896 0x00422124 7873
+local layout_pico csize -4 i32
+local layout_pico dsize -8 i32
+local layout_pico i -12 i32
+local layout_pico init -16 i32
+local layout_pico room -20 i32
+local layout_pico p -24 i32
+local layout_pico k -28 i32
+local layout_pico v -32 i32
+local layout_pico d -40 i32
+line 0x0042189e 7874
+line 0x004218bc 7875
+line 0x004218d8 7876
+line 0x004218f7 7877
+line 0x00421913 7878
+line 0x0042191c 7881
+line 0x00421938 7882
+line 0x00421954 7883
+line 0x00421994 7885
+line 0x004219aa 7886
+line 0x004219c6 7887
+line 0x00421a2b 7888
+line 0x00421a47 7889
+line 0x00421a7d 7892
+line 0x00421a99 7893
+line 0x00421afe 7894
+line 0x00421b1a 7895
+line 0x00421b44 7898
+line 0x00421b5a 7900
+line 0x00421b60 7901
+line 0x00421b7c 7902
+line 0x00421c02 7904
+line 0x00421c0a 7905
+line 0x00421c21 7906
+line 0x00421c30 7907
+line 0x00421c35 7908
+line 0x00421c45 7909
+line 0x00421c64 7910
+line 0x00421c74 7911
+line 0x00421c93 7912
+line 0x00421ca3 7913
+line 0x00421cbd 7914
+line 0x00421ccd 7915
+line 0x00421ce7 7916
+line 0x00421cf7 7917
+line 0x00421d0d 7919
+line 0x00421d16 7920
+line 0x00421d22 7921
+line 0x00421d3b 7922
+line 0x00421d83 7923
+line 0x00421d9f 7924
+line 0x00421e09 7926
+line 0x00421e6d 7928
+line 0x00421e89 7929
+line 0x00421eda 7930
+line 0x00421f21 7931
+line 0x00421f21 7932
+line 0x00421f3d 7933
+line 0x00421f9b 7934
+line 0x00421fbf 7935
+line 0x00421fc4 7937
+line 0x00421ff0 7938
+line 0x00422022 7939
+line 0x0042205c 7941
+line 0x00422086 7942
+line 0x0042209f 7943
+line 0x004220a4 7944
+line 0x004220de 7948
+line 0x004220ee 7949
+line 0x004220fa 7950
+line 0x0042210a 7951
+line 0x0042211a 7952
+line 0x0042211f 7953
+func layout_esp32 0x00422124 0x0042294f 7960
+local layout_esp32 csize -4 i32
+local layout_esp32 dsize -8 i32
+local layout_esp32 i -12 i32
+local layout_esp32 init -16 i32
+local layout_esp32 croom -20 i32
+local layout_esp32 p -24 i32
+local layout_esp32 k -28 i32
+local layout_esp32 v -32 i32
+line 0x0042212c 7961
+line 0x0042214a 7962
+line 0x00422166 7963
+line 0x00422185 7964
+line 0x004221a1 7965
+line 0x004221aa 7968
+line 0x004221c6 7969
+line 0x004221e2 7970
+line 0x00422222 7972
+line 0x00422238 7975
+line 0x0042223e 7976
+line 0x00422252 7977
+line 0x0042226e 7978
+line 0x004222d3 7979
+line 0x004222ef 7980
+line 0x00422325 7983
+line 0x00422341 7984
+line 0x004223a6 7985
+line 0x004223c2 7986
+line 0x004223ec 7989
+line 0x00422402 7990
+line 0x00422414 7993
+line 0x0042241c 7994
+line 0x00422433 7995
+line 0x00422471 7996
+line 0x00422476 7997
+line 0x00422486 7998
+line 0x004224a5 7999
+line 0x004224b5 8000
+line 0x004224d4 8001
+line 0x004224e4 8002
+line 0x004224fe 8003
+line 0x0042250e 8004
+line 0x00422528 8005
+line 0x00422538 8006
+line 0x0042254e 8008
+line 0x00422564 8009
+line 0x00422570 8010
+line 0x00422589 8011
+line 0x004225d1 8012
+line 0x004225ed 8013
+line 0x00422657 8015
+line 0x004226bb 8018
+line 0x004226d7 8019
+line 0x00422728 8020
+line 0x00422763 8021
+line 0x004227a2 8022
+line 0x004227fd 8023
+line 0x00422834 8025
+line 0x0042285b 8026
+line 0x00422871 8027
+line 0x00422876 8028
+line 0x004228ad 8032
+line 0x004228bd 8033
+line 0x004228c9 8034
+line 0x004228d9 8035
+line 0x004228e6 8036
+line 0x004228eb 8037
+line 0x004228fb 8038
+line 0x0042290b 8039
+line 0x0042291b 8040
+line 0x00422928 8041
+line 0x00422938 8042
+line 0x00422945 8043
+line 0x0042294a 8044
+func get32 0x0042294f 0x004229be 8047
+param get32 off 16 i32
+local get32 v -4 u32
+local get32 i -8 i32
+line 0x00422957 8048
+line 0x0042295c 8049
+line 0x004229b1 8050
+line 0x004229b9 8051
+func put_jal 0x004229be 0x00422a9b 8054
+param put_jal off 24 i32
+param put_jal d 16 i32
+local put_jal w -4 u32
+line 0x004229c6 8055
+line 0x00422a24 8056
+line 0x00422a85 8058
+line 0x00422a96 8059
+func put_address 0x00422a9b 0x00422b2a 8062
+param put_address off 24 i32
+param put_address v 16 u32
+local put_address rd -4 u32
+local put_address lo -8 i32
+line 0x00422aa3 8063
+line 0x00422ab8 8064
+line 0x00422ac3 8065
+line 0x00422ad8 8066
+line 0x00422af7 8067
+line 0x00422b25 8068
+func layout_riscv 0x00422b2a 0x00423243 8075
+local layout_riscv csize -4 i32
+local layout_riscv dsize -8 i32
+local layout_riscv i -12 i32
+local layout_riscv init -16 i32
+local layout_riscv data -20 u32
+local layout_riscv p -24 i32
+local layout_riscv k -28 i32
+local layout_riscv v -32 i32
+line 0x00422b32 8076
+line 0x00422b50 8077
+line 0x00422b6c 8078
+line 0x00422b8b 8079
+line 0x00422ba7 8080
+line 0x00422bb0 8083
+line 0x00422bcc 8084
+line 0x00422be8 8085
+line 0x00422c28 8087
+line 0x00422c3e 8088
+line 0x00422c44 8089
+line 0x00422c60 8090
+line 0x00422cc5 8091
+line 0x00422ce1 8092
+line 0x00422d17 8095
+line 0x00422d33 8096
+line 0x00422d98 8097
+line 0x00422db4 8098
+line 0x00422dde 8101
+line 0x00422df4 8102
+line 0x00422e0b 8103
+line 0x00422e10 8104
+line 0x00422e20 8105
+line 0x00422e3f 8106
+line 0x00422e4f 8107
+line 0x00422e6e 8108
+line 0x00422e7e 8109
+line 0x00422e98 8110
+line 0x00422ea8 8111
+line 0x00422ec4 8112
+line 0x00422ed4 8113
+line 0x00422eea 8115
+line 0x00422ef3 8116
+line 0x00422eff 8117
+line 0x00422f18 8118
+line 0x00422f60 8119
+line 0x00422f7c 8120
+line 0x00422fe6 8122
+line 0x0042304a 8124
+line 0x00423055 8125
+line 0x00423071 8126
+line 0x004230c2 8127
+line 0x004230fd 8128
+line 0x00423126 8129
+line 0x00423155 8130
+line 0x0042318a 8132
+line 0x004231af 8133
+line 0x004231c3 8134
+line 0x004231c8 8135
+line 0x004231fd 8139
+line 0x0042320d 8140
+line 0x00423219 8141
+line 0x00423229 8142
+line 0x00423239 8143
+line 0x0042323e 8144
+func write_file 0x00423243 0x004232cf 8149
+param write_file name 32 pchar
+param write_file data 24 pchar
+param write_file n 16 i32
+local write_file h -4 u32
+line 0x0042324b 8150
+line 0x00423261 8151
+line 0x00423284 8152
+line 0x004232bd 8153
+line 0x004232ca 8154
+func write_output 0x004232cf 0x004236df 8156
+local write_output i -4 i32
+local write_output d -8 i32
+line 0x004232d7 8157
+line 0x004232e4 8158
+line 0x004232e9 8159
+line 0x004232ee 8160
+line 0x0042330c 8161
+line 0x00423346 8162
+line 0x0042334b 8164
+line 0x00423358 8165
+line 0x0042335d 8166
+line 0x00423362 8167
+line 0x00423380 8168
+line 0x004233ba 8169
+line 0x004233bf 8171
+line 0x004233cc 8172
+line 0x004233d1 8173
+line 0x004233d6 8174
+line 0x004233f4 8175
+line 0x0042342e 8176
+line 0x00423433 8180
+line 0x00423444 8181
+line 0x00423460 8182
+line 0x004234a7 8184
+line 0x004234c3 8185
+line 0x004234df 8186
+line 0x00423588 8188
+line 0x004235da 8189
+line 0x0042364a 8191
+line 0x00423661 8192
+line 0x00423678 8193
+line 0x0042367d 8194
+line 0x00423682 8195
+line 0x004236a0 8196
+line 0x004236da 8197
+func main 0x004236df 0x00423786 8201
+line 0x004236e3 8202
+line 0x004236e8 8203
+line 0x004236ed 8204
+line 0x004236f2 8205
+line 0x00423740 8206
+line 0x0042376b 8207
+line 0x00423770 8208
+line 0x00423775 8209
+line 0x0042377a 8210
+line 0x00423781 8211
+struct file 12
+field file name 0 i32
+field file start 4 i32
+field file end 8 i32
+struct tok 28
+field tok kind 0 i32
+field tok line 4 i32
+field tok value 8 i32
+field tok start 12 i32
+field tok length 16 i32
+field tok high 20 i32
+field tok wide 24 i32
+struct sdef 16
+field sdef name 0 i32
+field sdef words 4 i32
+field sdef first 8 i32
+field sdef fields 12 i32
+struct fdef 16
+field fdef name 0 i32
+field fdef type 4 i32
+field fdef offset 8 i32
+field fdef count 12 i32
+struct cond 12
+field cond line 0 i32
+field cond negated 4 i32
+field cond has_else 8 i32
+struct sym 60
+field sym kind 0 i32
+field sym name 4 i32
+field sym type 8 i32
+field sym value 12 i32
+field sym high 16 i32
+field sym count 20 i32
+field sym first_param 24 i32
+field sym param_count 28 i32
+field sym line 32 i32
+field sym offset 36 i32
+field sym body 40 i32
+field sym dll 44 i32
+field sym is_cdecl 48 i32
+field sym varargs 52 i32
+field sym callback 56 i32
+struct fixup 12
+field fixup offset 0 i32
+field fixup kind 4 i32
+field fixup target 8 i32
+struct lit 8
+field lit word 0 i32
+field lit kind 4 i32
+struct lit_use 8
+field lit_use at 0 i32
+field lit_use index 4 i32
+struct map_entry 8
+field map_entry line 0 i32
+field map_entry offset 4 i32
+struct str 8
+field str token 0 i32
+field str offset 4 i32
+struct local 16
+field local name 0 i32
+field local type 4 i32
+field local offset 8 i32
+field local live 12 i32
+struct loop 8
+field loop continue_to 0 i32
+field loop break_to 4 i32
+struct switch_info 16
+field switch_info local 0 i32
+field switch_info first 4 i32
+field switch_info next 8 i32
+field switch_info default_label 12 i32
+struct case_label 8
+field case_label value 0 i32
+field case_label label 4 i32
+struct import 16
+field import name 0 i32
+field import dll 4 i32
+field import hint 8 i32
+field import address 12 i32
+struct dll 8
+field dll token 0 i32
+field dll name_place 4 i32
+global INVALID_HANDLE 0x00424004 u32
+const PROT_READ_WRITE 3 i32
+const MEMORY_HEAD 16 i32
+const O_WRITE_NEW 577 i32
+const MAP_PRIVATE_ANONYMOUS 98 i32
+global path_slash 0x00424008 i32
+global sys_place 0x0042400c u32
+global sys_args 0x00428558 char[4096]
+global sys_line 0x00429558 char[12290]
+global digits 0x0042c55a char[12]
+const OUT_PIECE 65536 i32
+const NAME_ROOM 1024 i32
+global out_buffer 0x0042c566 char[65536]
+global out_length 0x00424010 i32
+global source_name 0x0043c566 char[1024]
+const LINE_BITS 20 i32
+const LINE_MASK 1048575 i32
+global file_text 0x00424014 pchar
+global file_text_length 0x00424018 i32
+global files 0x0042401c s:file*
+global file_count 0x00424020 i32
+global file_last_line 0x00424024 i32
+global lex_depth 0x00424028 i32
+const TK_NAME 0 i32
+const TK_NUMBER 1 i32
+const TK_STRING 2 i32
+const TK_OP 3 i32
+const TK_EOF 4 i32
+const TK_PRAGMA 5 i32
+const TK_AT 6 i32
+const TY_NONE 0 i32
+const TY_NUMBER 1 i32
+const TY_I32 2 i32
+const TY_U32 3 i32
+const TY_PCHAR 4 i32
+const TY_PINT 5 i32
+const TY_PU32 6 i32
+const TY_I64 7 i32
+const TY_U64 8 i32
+const TY_PI64 9 i32
+const TY_PU64 10 i32
+const TY_N64 11 i32
+const TY_TCHARP 12 i32
+const TY_SPTR 1000 i32
+const TY_SVAL 2000 i32
+const MESSAGE_ROOM 1024 i32
+global source 0x0042402c pchar
+global source_length 0x00424030 i32
+global pool 0x00424034 pchar
+global pool_length 0x00424038 i32
+global toks 0x0042403c s:tok*
+global tok_count 0x00424040 i32
+global token 0x00424044 i32
+global message 0x0043c966 char[1024]
+global message_length 0x00424048 i32
+global sdefs 0x0042404c s:sdef*
+global struct_total 0x00424050 i32
+global fdefs 0x00424054 s:fdef*
+global field_total 0x00424058 i32
+global typedef_name 0x0042405c u32
+global typedef_type 0x00424060 u32
+global typedef_count 0x00424064 i32
+const ARG_ROOM 4096 i32
+const ARG_MAX 16 i32
+global output_name 0x0043cd66 char[1024]
+global map_name 0x0043d166 char[1024]
+global include_dir 0x00424068 u32
+global include_dir_count 0x0042406c i32
+global command_line 0x00424070 pchar
+global command_pos 0x00424074 i32
+global arg_text 0x0043d566 char[4096]
+global arg_length 0x00424078 i32
+global arg_start 0x00428398 i32[16]
+global arg_count 0x0042407c i32
+const TARGET_WINDOWS 0 i32
+const TARGET_PICO 1 i32
+const TARGET_PICO2 2 i32
+const TARGET_ESP32 3 i32
+const TARGET_ESP32S3 4 i32
+const TARGET_ESP32C3 5 i32
+const TARGET_ESP32S31 6 i32
+const TARGET_ARM64 7 i32
+const TARGET_X64 8 i32
+const TARGET_LINUX_X86 9 i32
+const TARGET_LINUX_ARM 10 i32
+const TARGET_LINUX_X64 11 i32
+const TARGET_LINUX_ARM64 12 i32
+const TARGET_WINDOWS_ARM 13 i32
+const TARGET_MACOS_X64 14 i32
+global target 0x00424080 i32
+global target_given 0x00424084 i32
+global target_named 0x00424088 i32
+global target_asked 0x0042408c i32
+global path_text 0x0043e566 char[1024]
+global gui 0x00424090 i32
+global gui_line 0x00424094 i32
+const COND_ROOM 32 i32
+const DEFINE_DEPTH 16 i32
+global conds 0x004283d8 s:cond[32]
+global cond_count 0x00424098 i32
+global cond_skip 0x0042409c i32
+global cond_base 0x004240a0 i32
+global define_start 0x004240a4 u32
+global define_length 0x004240a8 u32
+global define_value 0x004240ac u32
+global define_value_end 0x004240b0 u32
+global define_count 0x004240b4 i32
+global define_values 0x004240b8 i32
+global define_depth 0x004240bc i32
+const SK_CONST 0 i32
+const SK_GLOBAL 1 i32
+const SK_ARRAY 2 i32
+const SK_FUNC 3 i32
+const SK_EXTERN 4 i32
+const SK_AT 5 i32
+global syms 0x004240c0 s:sym*
+global sym_total 0x004240c4 i32
+global param_types 0x004240c8 u32
+global param_total 0x004240cc i32
+global params_varargs 0x004240d0 i32
+global current_dll 0x004240d4 i32
+global current_cdecl 0x004240d8 i32
+const UNARY_LEVEL 8 i32
+const IMAGE_BASE 4194304 i32
+const CODE_RVA 4096 i32
+const FILE_ALIGN 512 i32
+const SECTION_ALIGN 4096 i32
+const PICO_RAM 536870912 i32
+const ESP32_IRAM 1074266112 i32
+const ESP32_DRAM 1073414144 i32
+const S3_IRAM 1077379072 i32
+const S3_DRAM 1070202880 i32
+global program_code 0x004240dc pchar
+global code_length 0x004240e0 i32
+global label_offset 0x004240e4 u32
+global label_count 0x004240e8 i32
+const FX_LABEL 0 i32
+const FX_FUNC 1 i32
+const FX_SYM 2 i32
+const FX_STR 3 i32
+const FX_EXT 4 i32
+const FX_EXIT 5 i32
+const FX_B 6 i32
+const FX_BL 7 i32
+const FX_BSS 8 i32
+const FX_BW 9 i32
+const FX_FADDR 10 i32
+global fixups 0x004240ec s:fixup*
+global fixup_count 0x004240f0 i32
+global label_last 0x004240f4 i32
+const JUMP 0 i32
+const JUMP_ZERO 1 i32
+const JUMP_NONZERO 2 i32
+const CC_BELOW 146 i32
+const CC_ABOVE_EQUAL 147 i32
+const CC_EQUAL 148 i32
+const CC_NOT_EQUAL 149 i32
+const CC_BELOW_EQUAL 150 i32
+const CC_ABOVE 151 i32
+const CC_LESS 156 i32
+const CC_GREATER_EQUAL 157 i32
+const CC_LESS_EQUAL 158 i32
+const CC_GREATER 159 i32
+global number_start 0x004240f8 i32
+global number_end 0x004240fc i32
+global number_value 0x00424100 u32
+global wide 0x00424104 i32
+global arg_wide 0x00424108 u32
+global call_base 0x0042410c i32
+global compare_end 0x00424110 i32
+global compare_cc 0x00424114 i32
+global compare_mark 0x00424118 i32
+global compare_cmp 0x0042411c i32
+global frame_slots 0x00424120 i32
+global udiv_label 0x00424124 i32
+global sdiv_label 0x00424128 i32
+global thumb_callback 0x0042412c i32
+global lits 0x00424130 s:lit*
+global lit_count 0x00424134 i32
+global lit_uses 0x00424138 s:lit_use*
+global lit_use_count 0x0042413c i32
+const RV_ZERO 0 i32
+const RV_RA 1 i32
+const RV_SP 2 i32
+const RV_T0 5 i32
+const RV_T1 6 i32
+const RV_S0 8 i32
+const RV_A0 10 i32
+const RV_A1 11 i32
+const RV_A2 12 i32
+global a64_callback_room 0x00424140 i32
+global a64_callback_wide 0x00424144 i32
+global var_start 0x00424148 i32
+global var_end 0x0042414c i32
+global var_fixups 0x00424150 i32
+global var_local 0x00424154 i32
+global var_sym 0x00424158 i32
+global frame_at 0x0042415c i32
+global frame_short 0x00424160 i32
+global ret_pop 0x00424164 i32
+global callback_x64 0x00424168 i32
+global map_text 0x0042416c pchar
+global map_length 0x00424170 i32
+global map_entries 0x00424174 s:map_entry*
+global map_count 0x00424178 i32
+global map_last_line 0x0042417c i32
+global map_file 0x00424180 i32
+global data_rva 0x00424184 i32
+global strs 0x00424188 s:str*
+global string_count 0x0042418c i32
+global locals 0x00424190 s:local*
+global local_count 0x00424194 i32
+global local_slots 0x00424198 i32
+global expr_is_zero 0x0042419c i32
+global chain_size 0x004241a0 i32
+global chain_fields 0x004241a4 i32
+global chain_end 0x004241a8 i32
+global right_number_at 0x004241ac i32
+global right_var_at 0x004241b0 i32
+global right_var_fixups 0x004241b4 i32
+global right_var_local 0x004241b8 i32
+global right_var_sym 0x004241bc i32
+global sizeof_type 0x004241c0 i32
+global loops 0x004241c4 s:loop*
+global loop_count 0x004241c8 i32
+global current_function 0x004241cc i32
+global switches 0x004241d0 s:switch_info*
+global switch_count 0x004241d4 i32
+global cases 0x004241d8 s:case_label*
+global case_count 0x004241dc i32
+global imports 0x004241e0 s:import*
+global import_count 0x004241e4 i32
+global dlls 0x004241e8 s:dll*
+global dll_count 0x004241ec i32
+global image 0x004241f0 pchar
+global image_length 0x004241f4 i32
+global data_size 0x004241f8 i32
+global data_file 0x004241fc i32
