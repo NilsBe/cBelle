@@ -16,7 +16,7 @@ C-Datei mit rund 8.200 Zeilen, geschrieben in genau der Teilmenge, die er selbst
 |---|---|---|---|---|
 | **Windows** (PE) | `windows-x86` | `windows-x64` | `windows-arm` | `windows-arm64` |
 | **Linux** (ELF, mit libc) | `linux-x86` | `linux-x64` | `linux-arm` | `linux-arm64` |
-| **macOS** (Mach-O, mit libSystem) |  | `macos-x64` (Intel) |  |  |
+| **macOS** (Mach-O, mit libSystem) |  | `macos-x64` (Intel; Apple Silicon mit Rosetta 2) |  |  |
 
 | Boards | Architektur | Ziele |
 |---|---|---|
@@ -33,12 +33,12 @@ Programme für Boards laufen auf der Asmonite-Konsole, die auf dem jeweiligen Bo
 ```sh
 bin\cbelle examples/common/hanoi.c hanoi.exe -I lib/windows -I lib                # Windows
 bin/cbelle examples/common/hanoi.c hanoi --target linux-x64 -I lib/linux -I lib   # Linux
-bin/cbelle examples/common/hanoi.c hanoi --target macos-x64 -I lib/macos -I lib   # macOS (Intel)
+bin/cbelle examples/common/hanoi.c hanoi --target macos-x64 -I lib/macos -I lib   # macOS
 bin/cbelle examples/common/hanoi.c hanoi --target pico -I lib/pico -I lib        # ein Board
 ```
 
-`cbelle --help` zeigt die Optionen an. Mit `--map` erzeugt cBelle zusätzlich eine Map für den Debugger mit Zeilen,
-Funktionen und Variablen.
+`cbelle --help` zeigt die Optionen an, `cbelle --version` die Version. Mit `--map` erzeugt cBelle zusätzlich eine Map
+für den Debugger mit Zeilen, Funktionen und Variablen.
 
 ## Eine lesbare Datei
 
@@ -108,7 +108,7 @@ aus, für ARM64 und die Boards in Emulatoren, und vergleicht die Ausgabe mit gcc
 
 ## Prüfungen
 
-`tests/check.sh` unter Linux, `tests/check.cmd` unter Windows und `tests/check_macos.sh` auf einem Intel-Mac bauen
+`tests/check.sh` unter Linux, `tests/check.cmd` unter Windows und `tests/check_macos.sh` auf einem Mac bauen
 cBelle und prüfen, ob die Selbstübersetzung exakt die ausgelieferten Dateien ergibt. Sie starten die Testprogramme sowie
 195 Fehlerfälle mit jeweils erwarteter Fehlermeldung und bauen cBelle mit installierten C-Compilern neu. Dieselben
 Prüfungen laufen bei jeder Änderung in GitHub Actions.

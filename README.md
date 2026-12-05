@@ -16,7 +16,7 @@ its own.
 |---|---|---|---|---|
 | **Windows** (PE) | `windows-x86` | `windows-x64` | `windows-arm` | `windows-arm64` |
 | **Linux** (ELF, with libc) | `linux-x86` | `linux-x64` | `linux-arm` | `linux-arm64` |
-| **macOS** (Mach-O, with libSystem) |  | `macos-x64` (Intel) |  |  |
+| **macOS** (Mach-O, with libSystem) |  | `macos-x64` (Intel; Apple Silicon with Rosetta 2) |  |  |
 
 | Boards | Architecture | Targets |
 |---|---|---|
@@ -32,11 +32,12 @@ A program for a board runs on the Asmonite console on that board. See [boards](d
 ```sh
 bin\cbelle examples/common/hanoi.c hanoi.exe -I lib/windows -I lib                # Windows
 bin/cbelle examples/common/hanoi.c hanoi --target linux-x64 -I lib/linux -I lib   # Linux
-bin/cbelle examples/common/hanoi.c hanoi --target macos-x64 -I lib/macos -I lib   # macOS (Intel)
+bin/cbelle examples/common/hanoi.c hanoi --target macos-x64 -I lib/macos -I lib   # macOS
 bin/cbelle examples/common/hanoi.c hanoi --target pico -I lib/pico -I lib        # a board
 ```
 
-Run `cbelle --help` to see all options. Passing `--map` writes a debugger map with lines, functions, and variables.
+Run `cbelle --help` to see all options, and `cbelle --version` for the version. Passing `--map` writes a debugger map
+with lines, functions, and variables.
 
 ## One readable file
 
@@ -105,7 +106,7 @@ ARM64 and the boards, and checks its output against gcc.
 
 ## Tests
 
-`tests/check.sh` on Linux, `tests/check.cmd` on Windows, and `tests/check_macos.sh` on an Intel Mac build cBelle and
+`tests/check.sh` on Linux, `tests/check.cmd` on Windows, and `tests/check_macos.sh` on a Mac build cBelle and
 verify that it compiles itself into the shipped binaries. They run the test suite and 195 negative tests (each with its
 expected error message), and rebuild cBelle with installed C compilers. GitHub Actions runs these checks on every
 commit.

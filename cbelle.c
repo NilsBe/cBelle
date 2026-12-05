@@ -11,7 +11,7 @@
 // an extension). --map writes the map for the debugger too (the lines, functions and variables; the format of
 // asmonite_cc). -I: a folder #include looks in too. --target: windows-x86 (the default), windows-x64, windows-arm,
 // windows-arm64, linux-x86, linux-x64, linux-arm, linux-arm64, macos-x64, pico, pico2, esp32, esp32s3, esp32c3 or
-// esp32s31; as #pragma target. --help (-h): the options and the targets.
+// esp32s31; as #pragma target. --help (-h): the options and the targets. --version: the version.
 //
 // Exit codes: 0 = ok, 1 = a compile error, 2 = a usage or file error, 3 = no memory.
 //
@@ -994,21 +994,32 @@ const char *target_name(int t) {
     return "windows-x86";
 }
 
+// the version of cBelle (its releases on GitHub: v1.0.0 ...)
+#define CBELLE_VERSION "1.0.0"
+
+// cbelle --version: the version; exit code 0
+void version() {
+    out("cBelle " CBELLE_VERSION "\n");
+    flush();
+    sys_exit(0);
+}
+
 // cbelle --help (-h, -?, /?): the call, the options, the targets, the exit codes; exit code 0
 void help() {
-    out("cBelle, Asmonite's C compiler: translates a subset of C straight into a program for Windows,\n"
-        "Linux or a microcontroller board, with no assembler or linker needed.\n"
+    out("cBelle " CBELLE_VERSION ", Asmonite's C compiler: translates a subset of C straight into a program for\n"
+        "Windows, Linux, macOS or a microcontroller board, with no assembler or linker needed.\n"
         "\n"
         "usage: cbelle <file.c> [<program>] [options]\n"
         "\n"
         "<program> is the file to write; without it, the name of the source with .exe (no extension for\n"
-        "Linux and the boards).\n"
+        "Linux, macOS and the boards).\n"
         "\n"
         "options:\n"
         "  --target <target>   the system the program is for (the source can say it too: #pragma target pico)\n"
         "  --map <file.map>    also write the map for the Asmonite debugger (lines, functions, variables)\n"
         "  -I <folder>         an extra folder for #include \"...\" (may be given more than once)\n"
         "  --help, -h          this help\n"
+        "  --version           the version of cBelle\n"
         "\n"
         "targets:\n"
         "  windows-x86         Windows program, x86, 32 bits (PE); the default\n"
@@ -1051,6 +1062,7 @@ void get_args() {
     for (int i = 0; i < n; i++) {
         char *a = arg_text + arg_start[i];
         if (str_eq(a, "--help") || str_eq(a, "-h") || str_eq(a, "-?") || str_eq(a, "/?")) help();
+        if (str_eq(a, "--version")) version();
     }
     // --map <file>: the map too; -I <folder>: #include looks there too (as many as wanted); --target <board>: the
     // system the program is for; all out of the list of the arguments

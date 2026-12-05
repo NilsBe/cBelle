@@ -63,15 +63,18 @@ directly. Values sign-extend when a system call expects 64 bits.
 
 ## macOS
 
-- `macos-x64` emits a Mach-O for Intel x86_64 macOS, tested on macOS 15. dyld links it against
+- `macos-x64` emits a Mach-O for x86_64 macOS. It runs on Intel Macs and, under Rosetta 2, on Apple Silicon; tested on
+  macOS 15 (Intel) and macOS 26 (Apple Silicon). dyld links it against
   `/usr/lib/libSystem.B.dylib` or another library set with `#pragma import /usr/lib/libz.dylib`. Calls use System V x64
   conventions just like `linux-x64`. Intel binaries do not need a code signature.
 - Pass `-I lib/macos -I lib` to use Linux-style console helpers with macOS definitions. Command-line arguments come from
   `sysctl` (`KERN_PROCARGS2`) because `argv` sits above 4 GB.
 - cBelle compiles itself on macOS: `cbelle cbelle.c cbelle_mac --target macos-x64` produces a self-compiling cBelle
-  binary with identical bytes, and `tests/check_macos.sh` tests it on macOS using a clang bootstrap.
-- Not yet supported: Apple Silicon (ARM64) macOS, where 64-bit processes must leave the bottom 4 GB unused, and native
-  debugging on macOS.
+  binary with identical bytes, and `tests/check_macos.sh` tests it on macOS using a clang bootstrap. On Apple Silicon
+the bootstrap builds with the native clang, and the programs for `macos-x64` run under Rosetta 2.
+- No native target for Apple Silicon: an arm64 process must leave its bottom 4 GB unused (macOS kills a program with
+  a smaller `__PAGEZERO`), so the 32-bit pointers of cBelle cannot reach it. Rosetta 2 has no such rule. Debugging
+  on macOS is not there yet either.
 
 ## Boards
 

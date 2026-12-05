@@ -35,9 +35,10 @@ if not "%ERRORLEVEL%"=="42" (echo exit code %ERRORLEVEL%, 42 wanted & goto faile
 rem (the lines counted by PowerShell: from a Unix shell, find on the PATH may be another program)
 powershell -NoProfile -Command "$l = @(Get-Content '%T%\test.out'); if ($l.Count -ne 161 -or $l[-1] -ne 'done') { Write-Host $l.Count 'lines, the last one' $l[-1]; exit 1 }" || goto failed
 
-echo 3. usage errors (no argument, an unknown --target), --help and a compile error
+echo 3. usage errors (no argument, an unknown --target), --help, --version and a compile error
 bin\cbelle.exe --help > nul
 if not "%ERRORLEVEL%"=="0" (echo --help: exit code %ERRORLEVEL%, 0 wanted & goto failed)
+bin\cbelle.exe --version | findstr /r /c:"^cBelle [0-9][0-9]*\.[0-9][0-9]*\.[0-9]" > nul || (echo --version: not "cBelle x.y.z" & goto failed)
 bin\cbelle.exe > nul
 if not "%ERRORLEVEL%"=="2" (echo no argument: exit code %ERRORLEVEL%, 2 wanted & goto failed)
 bin\cbelle.exe tests\test.c --target esp99 > nul

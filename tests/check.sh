@@ -23,7 +23,8 @@ gcc -c bootstrap/boot.c -o "$T/boot.o"
 gcc -o "$T/cbelle_a" "$T/cbelle.o" "$T/boot.o"
 gcc -O2 -o "$T/x86emu" tools/x86emu.c
 
-echo "2. stage B: the gcc build translates cbelle.c"
+echo "2. stage B: the gcc build translates cbelle.c (and says its version: cBelle x.y.z)"
+"$T/cbelle_a" --version | grep -q -x "cBelle [0-9]*\.[0-9]*\.[0-9]*"
 "$T/cbelle_a" cbelle.c "$T/b.exe" --map "$T/b.map"
 
 echo "3. stage C and D: the program translates itself, twice (in the emulator)"

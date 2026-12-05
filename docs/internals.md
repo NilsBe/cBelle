@@ -66,7 +66,7 @@ lists the file sections. Groups start with `// ========== NAME ==========`, and 
 | Test target | Scope |
 |---|---|
 | `tests/check.sh`, `tests/check.cmd` | fixed point (`bin/cbelle.exe` and `bin/cbelle` match source build), `test.c` compared against gcc, negative tests, target test binaries (with emulators and qemu as needed), and bootstrap builds with other C compilers |
-| `tests/check_macos.sh` | on Intel macOS: clang bootstrap, fixed point, test binaries, library tests, and `macos-x64` examples |
+| `tests/check_macos.sh` | on macOS (Intel, or Apple Silicon with Rosetta 2): clang bootstrap, fixed point, test binaries, library tests, and `macos-x64` examples |
 | `tests/test.c` (plus `struct_test.c`, `longlong_test.c`, and others) | language operators, statements, and types compared against gcc |
 | `tests/errors/*.c` | 195 invalid programs, each checked for its diagnostic (`file(line): text`) |
 | `tests/examples_check.py` | runs examples across back ends and compares output against gcc |

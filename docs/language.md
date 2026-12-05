@@ -95,10 +95,10 @@ as on Windows.
   cBelle binary there, and `linux-x64`, `linux-arm`, and `linux-arm64` work similarly. `cbelle.c` uses `#ifdef` to
   switch between `kernel32.dll` and libc support. On ARM, intra-function jumps use `bl` (range ±4 MB) because Thumb-1
   `b` only reaches ±2 KB.
-- **macOS:** `--target macos-x64` writes a Mach-O for Intel macOS (x86_64) linked against libSystem by dyld. Code and
-  calls match `linux-x64` at fixed base address 0x400000. libSystem calls returning pointers above 4 GB, such as
-  `malloc`, `fopen`, or `getenv`, do not fit. Pass `-I lib/macos -I lib` for console functions. cBelle compiles itself
-  on macOS as well; see [targets](targets.md#macos).
+- **macOS:** `--target macos-x64` writes a Mach-O for x86_64 macOS (Intel, or Apple Silicon with Rosetta 2) linked
+  against libSystem by dyld. Code and calls match `linux-x64` at fixed base address 0x400000. libSystem calls returning
+  pointers above 4 GB, such as `malloc`, `fopen`, or `getenv`, do not fit. Pass `-I lib/macos -I lib` for console
+  functions. cBelle compiles itself on macOS as well; see [targets](targets.md#macos).
 - **Boards:** `--target` or `#pragma target` selects `pico`, `pico2`, `esp32`, `esp32s3`, `esp32c3`, `esp32s31`,
   `windows-x86`, `windows-x64`, `windows-arm`, `windows-arm64`, `linux-x86`, `linux-x64`, `linux-arm`, `linux-arm64`, or
   `macos-x64`. Boards have no DLLs. `#pragma at <address>` before a bodyless function declaration binds it to that

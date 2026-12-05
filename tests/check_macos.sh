@@ -1,12 +1,19 @@
 #!/bin/sh
-# The check of cbelle on a Mac with Intel (macOS on x86_64, with the Command Line Tools: xcode-select --install):
-# the bootstrap with clang, the fixed point, and the programs for macos-x64 with their expected output.
+# The check of cbelle on a Mac (with the Command Line Tools: xcode-select --install): with Intel, or with Apple
+# Silicon and Rosetta 2 (softwareupdate --install-rosetta), which runs the programs for macos-x64. The bootstrap with
+# clang, the fixed point, and the programs for macos-x64 with their expected output.
 # It ends with "OK" and exit code 0, or stops at the first step that fails.
 set -e
 cd "$(dirname "$0")/.."
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
-[ "$(uname -s)/$(uname -m)" = "Darwin/x86_64" ] || { echo "not a Mac with Intel: $(uname -s)/$(uname -m)"; exit 1; }
+case "$(uname -s)/$(uname -m)" in
+    Darwin/x86_64) ;;
+    Darwin/arm64)
+        arch -x86_64 /usr/bin/true 2> /dev/null || { echo "Apple Silicon without Rosetta 2"; exit 1; }
+        echo "(Apple Silicon: the programs for macos-x64 run under Rosetta 2)" ;;
+    *) echo "not a Mac: $(uname -s)/$(uname -m)"; exit 1 ;;
+esac
 # the examples hello, args, runs: those of Asmonite (../examples) inside its repository, else those of this one
 EX=../examples
 [ -d "$EX/common" ] || EX=examples
