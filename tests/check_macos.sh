@@ -48,6 +48,17 @@ for TG in $TARGETS; do
     "$T/delivered_$TG" cbelle.c "$T/d_$TG" --target $TG
     cmp bin/cbelle-$TG "$T/d_$TG"
 done
+# what VS Code starts: bin/cbelle (on Apple Silicon it signs a copy, bin/cbelle-macos-arm64.signed) and .vscode/run.sh
+# (longlong_test.c into out/, signed, run there)
+sh bin/cbelle --version | grep -q "^cBelle [0-9]"
+rm -f bin/cbelle-macos-arm64.signed
+set +e
+sh .vscode/run.sh tests/longlong_test.c > "$T/run.txt"; R=$?
+set -e
+rm -f out/longlong_test
+rmdir out 2> /dev/null || true
+[ "$R" = "42" ] || { echo ".vscode/run.sh: exit code $R, 42 wanted"; exit 1; }
+tr -d '\r' < tests/longlong_test.out | cmp - "$T/run.txt"
 
 # cb <source> <program> [options]: cbelle translates it for target $TG; for macos-arm64 signed (macOS starts it only so)
 cb() {

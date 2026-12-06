@@ -39,6 +39,12 @@ echo 2. test.c: 161 lines, the last one "done", exit code 42
 if not "%ERRORLEVEL%"=="42" (echo exit code %ERRORLEVEL%, 42 wanted & goto failed)
 rem (the lines counted by PowerShell: from a Unix shell, find on the PATH may be another program)
 powershell -NoProfile -Command "$l = @(Get-Content '%T%\test.out'); if ($l.Count -ne 161 -or $l[-1] -ne 'done') { Write-Host $l.Count 'lines, the last one' $l[-1]; exit 1 }" || goto failed
+echo 2b. .vscode\run.cmd (the task of VS Code): test.c into out\test.exe and run there, the same output, exit code 42
+call .vscode\run.cmd tests\test.c > "%T%\run.out"
+if not "%ERRORLEVEL%"=="42" (echo run.cmd: exit code %ERRORLEVEL%, 42 wanted & goto failed)
+del out\test.exe
+rmdir out 2> nul
+fc /b "%T%\test.out" "%T%\run.out" > nul || (echo run.cmd: not the output of test.c & goto failed)
 
 echo 3. usage errors (no argument, an unknown --target), --help, --version and a compile error
 bin\cbelle.exe --help > nul

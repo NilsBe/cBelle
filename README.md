@@ -60,6 +60,21 @@ stay unsigned because the checks compare them byte for byte with what `cbelle.c`
 is signed already. A file downloaded with a browser is quarantined on macOS: `xattr -d com.apple.quarantine <file>`.
 Without git (a ZIP of the repository) the files lose their executable bit: `chmod +x bin/cbelle-*`.
 
+### In VS Code
+
+Clone the repository in VS Code (or open the folder of a clone) and trust the folder. Then:
+
+- **Ctrl+Shift+B** (Cmd+Shift+B on a Mac) translates the open C file for this system into `out/` and runs it there in
+  the terminal of the task. An error of cbelle shows up in the Problems view, and a click leads to its line.
+- **Terminal > Run Task... > cBelle: run an example** offers the examples of `examples/common` to choose from.
+- In the terminal of VS Code, `cbelle` is the compiler in `bin/` (`.vscode/settings.json` puts `bin/` in front of the
+  PATH, for this folder only; nothing is installed). On Linux and macOS, `bin/cbelle` is a small script that starts the
+  file for the system and, on Apple Silicon, signs a copy of it the first time.
+
+The tasks are in `.vscode/tasks.json`; they call `.vscode/run.cmd` (Windows) or `.vscode/run.sh` (Linux, macOS),
+which also work without VS Code: `sh .vscode/run.sh examples/common/hanoi.c`. Debugging a program in VS Code is not
+possible: cBelle writes no debug information that VS Code reads.
+
 ## One readable file
 
 `cbelle.c` is split into four groups. Each section in them starts with a heading that says what it contains:

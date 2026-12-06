@@ -72,6 +72,16 @@ if [ "$(uname -s)/$(uname -m)" = "Linux/x86_64" ]; then
     cmp bin/cbelle-linux-x64 "$T/l6b"
     "$T/cbelle_delivered" cbelle.c "$T/w.exe"
     cmp bin/cbelle.exe "$T/w.exe"
+    # what VS Code starts: bin/cbelle (picks bin/cbelle-linux-x64) and .vscode/run.sh (longlong_test.c into out/, run
+    # there)
+    sh bin/cbelle --version | grep -q "^cBelle [0-9]"
+    set +e
+    sh .vscode/run.sh tests/longlong_test.c > "$T/run.txt"; R=$?
+    set -e
+    rm -f out/longlong_test
+    rmdir out 2> /dev/null || true
+    [ "$R" = "42" ] || { echo ".vscode/run.sh: exit code $R, 42 wanted"; exit 1; }
+    tr -d '\r' < tests/longlong_test.out | cmp - "$T/run.txt"
 fi
 
 if command -v python3 > /dev/null; then

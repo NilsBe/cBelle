@@ -1,0 +1,65 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "cBelle: translate and run this file",
+            "detail": "cbelle translates the open C file for this system into out/ and runs it (Ctrl+Shift+B)",
+            "type": "process",
+            "windows": {
+                "command": "cmd.exe",
+                "args": ["/d", "/c", "${workspaceFolder}\\.vscode\\run.cmd", "${file}"]
+            },
+            "linux": {
+                "command": "sh",
+                "args": ["${workspaceFolder}/.vscode/run.sh", "${file}"]
+            },
+            "osx": {
+                "command": "sh",
+                "args": ["${workspaceFolder}/.vscode/run.sh", "${file}"]
+            },
+            "group": { "kind": "build", "isDefault": true },
+            "presentation": { "reveal": "always", "focus": true, "panel": "dedicated", "clear": true },
+            "problemMatcher": {
+                "owner": "cbelle",
+                "fileLocation": ["autoDetect", "${workspaceFolder}"],
+                "pattern": { "regexp": "^(.*)\\((\\d+)\\): (.*)$", "file": 1, "line": 2, "message": 3 }
+            }
+        },
+        {
+            "label": "cBelle: run an example",
+            "detail": "choose one of examples/common: cbelle translates it into out/ and runs it",
+            "type": "process",
+            "windows": {
+                "command": "cmd.exe",
+                "args": ["/d", "/c", "${workspaceFolder}\\.vscode\\run.cmd",
+                         "${workspaceFolder}\\examples\\common\\${input:example}.c"]
+            },
+            "linux": {
+                "command": "sh",
+                "args": ["${workspaceFolder}/.vscode/run.sh", "${workspaceFolder}/examples/common/${input:example}.c"]
+            },
+            "osx": {
+                "command": "sh",
+                "args": ["${workspaceFolder}/.vscode/run.sh", "${workspaceFolder}/examples/common/${input:example}.c"]
+            },
+            "presentation": { "reveal": "always", "focus": true, "panel": "dedicated", "clear": true },
+            "problemMatcher": {
+                "owner": "cbelle",
+                "fileLocation": ["autoDetect", "${workspaceFolder}"],
+                "pattern": { "regexp": "^(.*)\\((\\d+)\\): (.*)$", "file": 1, "line": 2, "message": 3 }
+            }
+        }
+    ],
+    "inputs": [
+        {
+            "id": "example",
+            "type": "pickString",
+            "description": "Which example? (the sources are in examples/common)",
+            "options": [
+                "hello", "hanoi", "mandel", "life", "sudoku", "nqueens", "quicksort", "bigfact", "tree", "list",
+                "hash", "base64", "bf", "rpn", "wc", "args", "runs", "blink", "bench"
+            ],
+            "default": "hello"
+        }
+    ]
+}

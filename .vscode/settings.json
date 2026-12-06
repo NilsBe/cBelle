@@ -1,0 +1,7 @@
+{
+    "terminal.integrated.env.windows": { "PATH": "${workspaceFolder}\\bin;${env:PATH}" },
+    "terminal.integrated.env.linux": { "PATH": "${workspaceFolder}/bin:${env:PATH}" },
+    "terminal.integrated.env.osx": { "PATH": "${workspaceFolder}/bin:${env:PATH}" },
+    "workbench.startupEditor": "readme",
+    "files.exclude": { "bin/*.signed": true }
+}

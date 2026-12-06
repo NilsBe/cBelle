@@ -1,0 +1,26 @@
+{
+    "configurations": [
+        {
+            "name": "Win32",
+            "includePath": ["${workspaceFolder}/lib/windows", "${workspaceFolder}/lib"],
+            "defines": ["__CBELLE__", "CBELLE_WINDOWS_X86", "_WIN32", "__i386__"],
+            "compilerPath": "",
+            "cStandard": "c99"
+        },
+        {
+            "name": "Linux",
+            "includePath": ["${workspaceFolder}/lib/linux", "${workspaceFolder}/lib"],
+            "defines": ["__CBELLE__", "CBELLE_LINUX_X64", "__linux__", "__x86_64__"],
+            "compilerPath": "",
+            "cStandard": "c99"
+        },
+        {
+            "name": "Mac",
+            "includePath": ["${workspaceFolder}/lib/macos", "${workspaceFolder}/lib"],
+            "defines": ["__CBELLE__"],
+            "compilerPath": "",
+            "cStandard": "c99"
+        }
+    ],
+    "version": 4
+}

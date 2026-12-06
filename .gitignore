@@ -2,6 +2,9 @@
 bootstrap/cbelle_new
 bootstrap/cbelle_new.exe
 *.o
+# the programs of the tasks of VS Code, and the signed copy of bin/cbelle (Apple Silicon)
+out/
+bin/*.signed
 examples/**/*
 !examples/**/
 !examples/**/*.c

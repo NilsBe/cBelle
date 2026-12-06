@@ -1,0 +1,29 @@
+#!/bin/sh
+# cbelle for this system, from the files next to this script: bin/cbelle-linux-x64 on Linux x64, bin/cbelle-macos-x64
+# on a Mac with Intel, bin/cbelle-macos-arm64 on Apple Silicon (in Git Bash on Windows: bin/cbelle.exe). The arguments
+# go to it unchanged; "cbelle --help" lists them.
+#
+# macOS starts a program for Apple Silicon only when it is signed. The file in bin/ stays as the repository has it
+# (the checks compare it byte for byte with what cbelle.c compiles to): this script signs a copy,
+# bin/cbelle-macos-arm64.signed, the first time and again after the file in bin/ has changed (git pull).
+D=$(cd "$(dirname "$0")" && pwd)
+case "$(uname -s)/$(uname -m)" in
+    Linux/x86_64) P="$D/cbelle-linux-x64" ;;
+    Darwin/x86_64) P="$D/cbelle-macos-x64" ;;
+    Darwin/arm64)
+        P="$D/cbelle-macos-arm64.signed"
+        if [ ! -f "$P" ] || [ "$D/cbelle-macos-arm64" -nt "$P" ]; then
+            cp "$D/cbelle-macos-arm64" "$P" && chmod +x "$P" && codesign -f -s - -i cbelle "$P" 2> /dev/null || {
+                rm -f "$P"
+                echo "cbelle: could not sign a copy of bin/cbelle-macos-arm64 (codesign: xcode-select --install)" >&2
+                exit 1
+            }
+        fi ;;
+    MINGW*|MSYS*|CYGWIN*) P="$D/cbelle.exe" ;;
+    *)
+        echo "cbelle: bin/ has no cbelle for $(uname -s) on $(uname -m); build one with: sh bootstrap/bootstrap.sh" >&2
+        exit 1 ;;
+esac
+# without git (a ZIP of the repository) the files lose their executable bit
+[ -x "$P" ] || chmod +x "$P"
+exec "$P" "$@"

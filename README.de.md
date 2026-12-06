@@ -62,6 +62,22 @@ Release ist schon signiert. Eine mit dem Browser geladene Datei stellt macOS unt
 `xattr -d com.apple.quarantine <Datei>`. Ohne git (eine ZIP des Repositorys) verlieren die Dateien das Recht zum
 Ausführen: `chmod +x bin/cbelle-*`.
 
+### In VS Code
+
+Das Repository in VS Code klonen (oder den Ordner eines Klons öffnen) und dem Ordner vertrauen. Dann:
+
+- **Strg+Umschalt+B** (Cmd+Shift+B auf dem Mac) übersetzt die offene C-Datei für dieses System nach `out/` und startet
+  sie dort im Terminal der Aufgabe. Ein Fehler von cbelle erscheint unter „Probleme“, ein Klick führt zu seiner Zeile.
+- **Terminal > Aufgabe ausführen... > cBelle: run an example** bietet die Beispiele aus `examples/common` zur
+  Auswahl an.
+- Im Terminal von VS Code ist `cbelle` der Compiler aus `bin/` (`.vscode/settings.json` setzt `bin/` vor den PATH,
+  nur für diesen Ordner; installiert wird nichts). Unter Linux und macOS ist `bin/cbelle` ein kleines Skript, das die
+  Datei für das System startet und auf Apple Silicon beim ersten Mal eine Kopie davon signiert.
+
+Die Aufgaben stehen in `.vscode/tasks.json`; sie rufen `.vscode/run.cmd` (Windows) oder `.vscode/run.sh` (Linux,
+macOS) auf, die auch ohne VS Code gehen: `sh .vscode/run.sh examples/common/hanoi.c`. Ein Programm in VS Code zu
+debuggen geht nicht: cBelle schreibt keine Debug-Informationen, die VS Code liest.
+
 ## Eine lesbare Datei
 
 `cbelle.c` gliedert sich in vier Gruppen. Jeder Abschnitt darin beginnt mit einer Überschrift, die seinen Inhalt nennt:
