@@ -1,6 +1,6 @@
 # Inside cbelle.c
 
-The compiler sits in one file, `cbelle.c`, at roughly 8,200 lines. Its top comment documents the supported C subset and
+The compiler sits in one file, `cbelle.c`, at roughly 8,400 lines. Its top comment documents the supported C subset and
 lists the file sections. Groups start with `// ========== NAME ==========`, and sections start with
 `// ---------- name ----------`.
 
@@ -66,8 +66,8 @@ lists the file sections. Groups start with `// ========== NAME ==========`, and 
 | Test target | Scope |
 |---|---|
 | `tests/check.sh`, `tests/check.cmd` | fixed point (`bin/cbelle.exe` and `bin/cbelle` match source build), `test.c` compared against gcc, negative tests, target test binaries (with emulators and qemu as needed), and bootstrap builds with other C compilers |
-| `tests/check_macos.sh` | on macOS (Intel, or Apple Silicon with Rosetta 2): clang bootstrap, fixed point, test binaries, library tests, and `macos-x64` examples |
+| `tests/check_macos.sh` | on macOS: clang bootstrap, fixed point, test binaries, library tests, `malloc_test.c`, `heap_test.c`, and the examples, for `macos-arm64` on Apple Silicon (signed) and `macos-x64` on Intel or under Rosetta 2 |
 | `tests/test.c` (plus `struct_test.c`, `longlong_test.c`, and others) | language operators, statements, and types compared against gcc |
-| `tests/errors/*.c` | 195 invalid programs, each checked for its diagnostic (`file(line): text`) |
+| `tests/errors/*.c` | 196 invalid programs, each checked for its diagnostic (`file(line): text`) |
 | `tests/examples_check.py` | runs examples across back ends and compares output against gcc |
 | `tools/`: `a64_emu.py`, `pico_emu.py`, `esp32_emu.py`, `riscv_emu.py`, `x86emu.c` | emulators for ARM64 Windows, boards, and x86 Windows so tests run without target hardware |

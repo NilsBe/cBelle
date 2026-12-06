@@ -18,6 +18,9 @@ if gcc -m32 -fsyntax-only -x c /dev/null 2> /dev/null; then
     # and the one of macOS (cbelle --target macos-x64 takes the branches of __APPLE__)
     gcc -m32 -std=c99 -pedantic -Wall -Wextra -Werror -funsigned-char -fwrapv -D__CBELLE__ -D__APPLE__ -U__linux__ \
         -fsyntax-only cbelle.c
+    # and the one of macOS on Apple Silicon (macos-arm64: __APPLE__, __aarch64__ and __arm64__)
+    gcc -m32 -std=c99 -pedantic -Wall -Wextra -Werror -funsigned-char -fwrapv -D__CBELLE__ -D__APPLE__ -U__linux__ \
+        -D__aarch64__ -D__arm64__ -fsyntax-only cbelle.c
 fi
 gcc -c bootstrap/boot.c -o "$T/boot.o"
 gcc -o "$T/cbelle_a" "$T/cbelle.o" "$T/boot.o"
@@ -93,6 +96,13 @@ cmp "$T/cbelle_m6a" "$T/cbelle_m6c"
 "$T/cbelle_a" tests/console_test.c "$T/console_test_m6a" --target macos-x64 -I lib/macos/ -I lib/
 "$T/x86emu" "$T/c.exe" tests/console_test.c "$T/console_test_m6c" --target macos-x64 -I lib/macos/ -I lib/
 cmp "$T/console_test_m6a" "$T/console_test_m6c"
+echo "    and macos-arm64 (Apple Silicon): the same"
+"$T/cbelle_a" cbelle.c "$T/cbelle_m8a" --target macos-arm64
+"$T/x86emu" "$T/c.exe" cbelle.c "$T/cbelle_m8c" --target macos-arm64
+cmp "$T/cbelle_m8a" "$T/cbelle_m8c"
+"$T/cbelle_a" tests/console_test.c "$T/console_test_m8a" --target macos-arm64 -I lib/macos/ -I lib/
+"$T/x86emu" "$T/c.exe" tests/console_test.c "$T/console_test_m8c" --target macos-arm64 -I lib/macos/ -I lib/
+cmp "$T/console_test_m8a" "$T/console_test_m8c"
 
 # The programs of Linux for target $1 into $T/<name>_$2 (from the gcc build); with $3 they run, through $4 (an
 # emulator, or nothing): board_test, struct_test, console_test give their .out, the tests of the libraries the text
@@ -102,6 +112,7 @@ linux_check() {
     for p in board_test struct_test console_test; do "$T/cbelle_a" tests/$p.c "$T/${p}_$2" --target $1 $L; done
     for p in tests/lib/*_test.c; do b=$(basename $p .c); "$T/cbelle_a" $p "$T/${b}_$2" --target $1 $L; done
     for p in hello args runs; do "$T/cbelle_a" $EX/common/$p.c "$T/ex_${p}_$2" --target $1 $L; done
+    "$T/cbelle_a" tests/malloc_test.c "$T/malloc_test_$2" --target $1 $L
     [ "$3" = "run" ] || return 0
     chmod +x "$T"/*_$2
     for p in board_test struct_test; do
@@ -120,6 +131,9 @@ linux_check() {
         got=$($4 "$T/${b}_$2" < /dev/null | tail -1 | tr -d '\r')
         [ "$got" = "$want" ] || { echo "$b for $1: '$got', wanted '$want'"; exit 1; }
     done
+    want=$(grep '^// output: ' tests/malloc_test.c | cut -c12- | tr -d '\r')
+    got=$($4 "$T/malloc_test_$2" < /dev/null | tail -1 | tr -d '\r')
+    [ "$got" = "$want" ] || { echo "malloc_test for $1: '$got', wanted '$want'"; exit 1; }
     for p in hello args runs; do
         want=$(grep '^// expect-output: ' $EX/common/$p.c | cut -c19- | tr -d '\r')
         rm -f "$T/runs.txt"  # runs counts its starts in it
@@ -128,8 +142,8 @@ linux_check() {
     done
 }
 
-echo "8. linux-x86 and linux-x64: board_test.c, struct_test.c, console_test.c, the tests of the libraries and the"
-echo "   examples hello, args, runs of $EX/common as ELF programs, linked against the 32-bit libc"
+echo "8. linux-x86 and linux-x64: board_test.c, struct_test.c, console_test.c, the tests of the libraries, malloc_test.c"
+echo "   and the examples hello, args, runs of $EX/common as ELF programs, linked against the 32-bit libc"
 echo "   (/lib/ld-linux.so.2)"
 if [ -e /lib/ld-linux.so.2 ] && [ "$(uname -m)" = "x86_64" -o "$(uname -m)" = "i686" ]; then
     linux_check linux-x86 lx run
@@ -243,6 +257,30 @@ elif [ -n "$A64_RUN" ]; then
     self_check linux-arm64 l8 "$A64_RUN"
 else
     echo "   (no ARM64 Linux and no qemu-aarch64 with its libc here: linux-arm64 not run)"
+fi
+
+echo "10b. linux-arm64 with --based: a pointer is an offset of 32 bits to x28, the start of the program (as macOS on"
+echo "     Apple Silicon needs it): the programs of step 8, longlong_test.c, and cbelle translates itself"
+if [ "$A64_RUN" = "run" ]; then
+    linux_check "linux-arm64 --based" b8 run
+    self_check "linux-arm64 --based" b8
+elif [ -n "$A64_RUN" ]; then
+    linux_check "linux-arm64 --based" b8 run "$A64_RUN"
+    self_check "linux-arm64 --based" b8 "$A64_RUN"
+else
+    linux_check "linux-arm64 --based" b8
+    echo "   (no ARM64 Linux and no qemu-aarch64 with its libc here: translated only)"
+fi
+if [ -n "$A64_RUN" ]; then
+    R=""
+    [ "$A64_RUN" = "run" ] || R="$A64_RUN"
+    "$T/cbelle_a" tests/longlong_test.c "$T/longlong_b8" --target linux-arm64 --based
+    chmod +x "$T/longlong_b8"
+    set +e
+    $R "$T/longlong_b8" > "$T/longlong.b8"; C=$?
+    set -e
+    cmp "$T/longlong.gcc" "$T/longlong.b8"
+    [ "$C" = "42" ] || { echo "longlong_test for linux-arm64 --based: exit code $C, 42 wanted"; exit 1; }
 fi
 
 echo "11. the bootstrap with the other C compilers here (bootstrap.sh): tcc, clang, and as C++ g++, clang++"

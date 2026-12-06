@@ -1,6 +1,7 @@
 # The whole check of cBelle on every push and pull request: tests/check.sh on Linux (with tcc and clang for the bootstrap,
 # qemu-user and the libc of ARM for the ARM programs, the 32-bit libc for linux-x86), tests/check.cmd on Windows,
-# tests/check_macos.sh on a Mac with Intel (macos-x64: the bootstrap with clang, the programs run there).
+# tests/check_macos.sh on a Mac with Intel (macos-x64) and on one with Apple Silicon (macos-arm64, natively; macos-x64
+# too if Rosetta 2 is there): the bootstrap with clang, the programs run there.
 name: check
 
 on: [push, pull_request]
@@ -27,6 +28,13 @@ jobs:
 
   macos:
     runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: check_macos.sh
+        run: sh tests/check_macos.sh
+
+  macos-arm64:
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: check_macos.sh

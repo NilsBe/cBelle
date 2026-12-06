@@ -10,8 +10,8 @@
 // Without the second name the program gets the name of the source with .exe (for a board, Linux and macOS without
 // an extension). --map writes the map for the debugger too (the lines, functions and variables; the format of
 // asmonite_cc). -I: a folder #include looks in too. --target: windows-x86 (the default), windows-x64, windows-arm,
-// windows-arm64, linux-x86, linux-x64, linux-arm, linux-arm64, macos-x64, pico, pico2, esp32, esp32s3, esp32c3 or
-// esp32s31; as #pragma target. --help (-h): the options and the targets. --version: the version.
+// windows-arm64, linux-x86, linux-x64, linux-arm, linux-arm64, macos-x64, macos-arm64, pico, pico2, esp32, esp32s3,
+// esp32c3 or esp32s31; as #pragma target. --help (-h): the options and the targets. --version: the version.
 //
 // Exit codes: 0 = ok, 1 = a compile error, 2 = a usage or file error, 3 = no memory.
 //
@@ -19,7 +19,8 @@
 // unsigned (gcc -funsigned-char):
 //
 //   types        int, unsigned, char *, int *, unsigned *, struct name *; void for a function without a value
-//   long long    windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64 (an error elsewhere): long long,
+//   long long    the targets of 64 bits (windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64,
+//                macos-arm64; an error elsewhere): long long,
 //                unsigned long long, long long *, unsigned long long *: a local (two slots), a global (a first value of
 //                64 bits), a parameter, a value, a field (on a multiple of 8, the struct rounded up to one, as Windows
 //                and Linux lay it out), an array; whole in the register of an argument of a DLL (printf("%lld")). A
@@ -58,7 +59,10 @@
 //                (/usr/lib/libSystem.B.dylib; another library: #pragma import /usr/lib/libz.dylib), each function
 //                called as on Linux on x64. The program at its fixed place from 4 MB (no PIE, a small __PAGEZERO);
 //                int and pointers 32 bits as on Linux: malloc, fopen and getenv give pointers above 4 GB and do
-//                not fit (lib/macos/console.c needs none of them).
+//                not fit (lib/macos/console.c needs none of them). --target macos-arm64: the same for Apple
+//                Silicon, the code of ARM64; macOS keeps the lower 4 GB free there, so a pointer is an offset of
+//                32 bits to the start of the program (x28 holds it), the heap is the zerofill segment __HEAP;
+//                macOS starts it only signed: codesign -s - <program>.
 //   boards       #pragma target pico (or another name of --target): the system the program is for. A board has
 //                no DLLs: "#pragma at <address>" above the declaration of a function without a body puts it there
 //                (the console of the Pico: #pragma at 0x20039E20 / void put_char(int c);).
@@ -131,8 +135,8 @@
 // ---------- the system: what cbelle itself uses (the console, files, memory, the command line) ----------
 // The functions of the system the compiler uses: the console, the files, the memory, the command line, the end. On
 // Windows over kernel32.dll (gcc and clang take this part too, boot.c gives them its functions); cbelle for Linux
-// and macOS (this file translated with a --target of Linux or macos-x64) has them over the libc. A file is a handle;
-// INVALID_HANDLE: it could not be opened. path_slash: what goes between a folder of -I and a name.
+// and macOS (this file translated with a --target of Linux, macos-x64 or macos-arm64) has them over the libc. A file
+// is a handle; INVALID_HANDLE: it could not be opened. path_slash: what goes between a folder of -I and a name.
 
 #ifdef __CBELLE__
 #ifdef __linux__
@@ -289,23 +293,34 @@ void sys_close(unsigned h) {
 // the place mmap is asked for: 0 (anywhere; on x64 MAP_32BIT keeps it below 2 GB); on ARM64 (no MAP_32BIT) a place
 // below 2 GB above the heap of brk (the program from 0x400000, the heap at most about 1 GB behind it), behind the
 // last block each time (Linux takes a place that is free as it is asked, else one above 4 GB); on macOS from 256 MB
-// with MAP_FIXED (below 4 GB there is only the program, from 4 MB on)
-#ifdef __aarch64__
-unsigned sys_place = 0x60000000;
-#else
+// with MAP_FIXED (below 4 GB there is only the program, from 4 MB on; on Apple Silicon a pointer is an offset to the
+// start of the program, and 256 MB from it is the segment __HEAP, which ends at sys_end). Each block on the start of
+// a page (SYS_PAGE: 16 KB on Apple Silicon).
 #ifdef __APPLE__
 unsigned sys_place = 0x10000000;
 #else
+#ifdef __aarch64__
+unsigned sys_place = 0x60000000;
+#else
 unsigned sys_place = 0;
 #endif
+#endif
+#ifdef __arm64__
+enum { SYS_PAGE = 16384 };
+unsigned sys_end = 0x60000000;
+#else
+enum { SYS_PAGE = 4096 };
+unsigned sys_end = 0;
 #endif
 
 // a block of mmap (it comes with zeros), its size in the MEMORY_HEAD bytes in front of it; a bigger one gets the
 // bytes of the old one, which goes back
 char *sys_memory(char *p, int n) {
+    unsigned size = (unsigned)((n + MEMORY_HEAD + SYS_PAGE - 1) / SYS_PAGE * SYS_PAGE);
+    if (sys_end != 0 && sys_place + size > sys_end) return 0;
     char *q = mmap((char *)sys_place, (unsigned)(n + MEMORY_HEAD), PROT_READ_WRITE, MAP_PRIVATE_ANONYMOUS, -1, 0);
     if ((int)q == -1) return 0;
-    if (sys_place != 0) sys_place += (unsigned)((n + MEMORY_HEAD + 4095) / 4096 * 4096);
+    if (sys_place != 0) sys_place += size;
     int *head = (int *)q;
     head[0] = n;
     q += MEMORY_HEAD;
@@ -859,7 +874,8 @@ void exe_name(int exe) {
 // Linux has no extension
 enum { TARGET_WINDOWS = 0, TARGET_PICO = 1, TARGET_PICO2 = 2, TARGET_ESP32 = 3, TARGET_ESP32S3 = 4, TARGET_ESP32C3 = 5,
        TARGET_ESP32S31 = 6, TARGET_ARM64 = 7, TARGET_X64 = 8, TARGET_LINUX_X86 = 9, TARGET_LINUX_ARM = 10,
-       TARGET_LINUX_X64 = 11, TARGET_LINUX_ARM64 = 12, TARGET_WINDOWS_ARM = 13, TARGET_MACOS_X64 = 14 };
+       TARGET_LINUX_X64 = 11, TARGET_LINUX_ARM64 = 12, TARGET_WINDOWS_ARM = 13, TARGET_MACOS_X64 = 14,
+       TARGET_MACOS_ARM64 = 15 };
 int target = TARGET_WINDOWS;
 int target_given = 0;       // --target named it
 int target_named = 0;       // #pragma target named it (once in a program)
@@ -882,12 +898,20 @@ int target_number(char *s, int n) {
     if (n == 11 && same_chars(s, "linux-arm64", 11)) return TARGET_LINUX_ARM64;
     if (n == 11 && same_chars(s, "windows-arm", 11)) return TARGET_WINDOWS_ARM;
     if (n == 9 && same_chars(s, "macos-x64", 9)) return TARGET_MACOS_X64;
+    if (n == 11 && same_chars(s, "macos-arm64", 11)) return TARGET_MACOS_ARM64;
     return -1;
 }
 
-// the code of ARM64 (A64; Windows and Linux)
+// the code of ARM64 (A64; Windows, Linux and macOS)
 int arm64() {
-    return target == TARGET_ARM64 || target == TARGET_LINUX_ARM64;
+    return target == TARGET_ARM64 || target == TARGET_LINUX_ARM64 || target == TARGET_MACOS_ARM64;
+}
+
+// ARM64 with a pointer as an offset of 32 bits to the start of the program, which x28 holds: every access through a
+// pointer is x28 + the offset (macOS on Apple Silicon keeps the lower 4 GB free; --based tries it on linux-arm64)
+int based_given = 0;
+int based() {
+    return target == TARGET_MACOS_ARM64 || (based_given && target == TARGET_LINUX_ARM64);
 }
 
 // the code of x64 (Windows and Linux): that of x86 where the bytes are the same, 8 bytes for each value on the stack
@@ -907,9 +931,10 @@ int elf64() {
     return target == TARGET_LINUX_X64 || target == TARGET_LINUX_ARM64;
 }
 
-// a program for macOS on Intel: the code of x64 in a Mach-O, its functions without a body from the libSystem
+// a program for macOS: the code of x64 (Intel) or of ARM64 (Apple Silicon) in a Mach-O, its functions without a
+// body from the libSystem
 int macos() {
-    return target == TARGET_MACOS_X64;
+    return target == TARGET_MACOS_X64 || target == TARGET_MACOS_ARM64;
 }
 
 // a system with a libc (Linux, macOS): the functions without a body from it, called as its ABI wants, exit at the end
@@ -990,12 +1015,13 @@ const char *target_name(int t) {
     case TARGET_LINUX_ARM64: return "linux-arm64";
     case TARGET_WINDOWS_ARM: return "windows-arm";
     case TARGET_MACOS_X64: return "macos-x64";
+    case TARGET_MACOS_ARM64: return "macos-arm64";
     }
     return "windows-x86";
 }
 
 // the version of cBelle (its releases on GitHub: v1.0.0 ...)
-#define CBELLE_VERSION "1.0.0"
+#define CBELLE_VERSION "1.1.0"
 
 // cbelle --version: the version; exit code 0
 void version() {
@@ -1031,6 +1057,8 @@ void help() {
         "  linux-arm           Linux program, ARM (armhf, Raspberry Pi), Thumb (ELF, linked against libc.so.6)\n"
         "  linux-arm64         Linux program, ARM64 (ELF; int and pointers stay 32 bits)\n"
         "  macos-x64           macOS program, Intel x64 (Mach-O; int and pointers stay 32 bits)\n"
+        "  macos-arm64         macOS program, Apple Silicon (Mach-O; int and pointers stay 32 bits; sign it:\n"
+        "                      codesign -s - <program>)\n"
         "  pico                Raspberry Pi Pico (RP2040), Thumb, runs from RAM under the board's console\n"
         "  pico2               Raspberry Pi Pico 2 (RP2350), Thumb, the same way\n"
         "  esp32               ESP32, Xtensa LX6: code in the IRAM, data in the DRAM\n"
@@ -1076,7 +1104,8 @@ void get_args() {
                 target = target_number(value, str_len(value));
                 if (target < 0) {
                     out("--target: windows-x86, windows-x64, windows-arm, windows-arm64, linux-x86, linux-x64,\n"
-                        "linux-arm, linux-arm64, macos-x64, pico, pico2, esp32, esp32s3, esp32c3 or esp32s31\n"
+                        "linux-arm, linux-arm64, macos-x64, macos-arm64, pico, pico2, esp32, esp32s3, esp32c3 or\n"
+                        "esp32s31\n"
                         "(cbelle --help describes each one)\n");
                     flush();
                     sys_exit(2);
@@ -1089,6 +1118,11 @@ void get_args() {
             }
             for (int j = i; j < n - 2; j++) arg_start[j] = arg_start[j + 2];
             n -= 2;
+        } else if (str_eq(a, "--based")) {
+            // linux-arm64 with the pointers of macOS on Apple Silicon (a test of the back end, not in --help)
+            based_given = 1;
+            for (int j = i; j < n - 1; j++) arg_start[j] = arg_start[j + 1];
+            n--;
         } else i++;
     }
     if (n < 1 || n > 2) {
@@ -1280,7 +1314,8 @@ int lex_number(int i, int line) {
     if (source[j] == 'L' || source[j] == 'l') {
         if (source[j + 1] != source[j]) fail(line, "a number takes LL or ULL behind it (long long), not L alone");
         if (!wide_target())
-            fail(line, "LL: long long is only on windows-x64, windows-arm64, linux-x64, linux-arm64 and macos-x64");
+            fail(line, "LL: long long is only on the targets of 64 bits (windows-x64, windows-arm64, linux-x64, "
+                       "linux-arm64, macos-x64, macos-arm64)");
         if (w == 0) w = 1;
         j += 2;
     }
@@ -1429,7 +1464,8 @@ int lex_target(int i, int line) {
     int t = target_number(source + start, i - start);
     if (t < 0) {
         fail(line, "#pragma target windows-x86, windows-x64, windows-arm, windows-arm64, linux-x86, linux-x64, "
-                   "linux-arm, linux-arm64, macos-x64, pico, pico2, esp32, esp32s3, esp32c3 or esp32s31");
+                   "linux-arm, linux-arm64, macos-x64, macos-arm64, pico, pico2, esp32, esp32s3, esp32c3 "
+                   "or esp32s31");
     }
     if (target_named) fail(line, "#pragma target stands once in the program");
     if (target_asked && !target_given)
@@ -1504,6 +1540,7 @@ int predefined(char *s, int n) {
     if (name_is(s, n, "__i386__")) return target == TARGET_WINDOWS || target == TARGET_LINUX_X86;
     if (name_is(s, n, "__x86_64__")) return x64();
     if (name_is(s, n, "__aarch64__")) return arm64();
+    if (name_is(s, n, "__arm64__")) return target == TARGET_MACOS_ARM64;
     if (name_is(s, n, "__arm__")) return target == TARGET_PICO || target == TARGET_PICO2 || arm32_os();
     if (name_is(s, n, "__xtensa__")) return xtensa();
     if (name_is(s, n, "__riscv")) return riscv();
@@ -1920,7 +1957,8 @@ int parse_long(int sign) {
     if (!tok_is(token + 1, "long"))
         err_here("long alone has 32 bits on Windows and 64 on Linux: write int (32 bits) or long long (64 bits)");
     if (!wide_target())
-        err_here("long long is only on windows-x64, windows-arm64, linux-x64, linux-arm64 and macos-x64");
+        err_here("long long is only on the targets of 64 bits (windows-x64, windows-arm64, linux-x64, linux-arm64, "
+                 "macos-x64, macos-arm64)");
     token += 2;
     if (is_word("int")) token++;
     if (sign) return TY_I64;
@@ -2681,8 +2719,9 @@ enum {
                     // the program sets to 0 (they are not in the file)
     FX_BW = 9,      // Thumb-2 (Windows on ARM): b.w to label target (4 bytes, +-16 MB; the encoding of bl without bit
                     // 14 of its second halfword)
-    FX_FADDR = 10   // windows-x86: the address of the function of symbol target as a value (a __stdcall function;
+    FX_FADDR = 10,  // windows-x86: the address of the function of symbol target as a value (a __stdcall function;
                     // windows-x64: lea with FX_FUNC; windows-arm64: adrp and add; windows-arm: a word, + 1 for Thumb)
+    FX_BASE = 11    // ARM64 with based(): the start of the program (adrp and add into x28)
 };
 struct fixup {
     int offset, kind, target;
@@ -2770,6 +2809,8 @@ int wide = 0;
 // the arguments of the calls being read: 1 for one of 64 bits (call_func; from call_base on those of the call
 // emit_call makes): x64_call, sysv_call and a64_call load it whole instead of widening an int with its sign
 int *arg_wide = 0, call_base = 0;
+// the same for a pointer (ARM64 with based(): a pointer to a function of the libc becomes an address)
+int *arg_pointer = 0;
 
 // the end of the comparison written last and its condition: a condition right behind it jumps by its flags. Thumb:
 // where the comparison starts and its cmp too.
@@ -3885,6 +3926,13 @@ void a64_data(int reg, int kind, int val) {
     a64(0x91000000 | (r << 5) | r);                                     // add x<reg>, x<reg>, :lo12:val
 }
 
+// the address of symbol or string val as a value of the program (a pointer) into w<reg>; based(): its offset to x28
+void a64_pointer(int reg, int kind, int val) {
+    a64_data(reg, kind, val);
+    unsigned r = (unsigned)reg;
+    if (based()) a64(0x4B1C0000 | (r << 5) | r);                       // sub w<reg>, w<reg>, w28
+}
+
 // ldr w0 (store: str w0) with the global variable s: adrp x17 and the place of 12 bits in the ldr / str
 void a64_global(int s, int store) {
     if (wide) {
@@ -4036,8 +4084,15 @@ void a64_element_place(int reg, int index, int size) {
     a64(0x0B000000 | ((unsigned)index << 16) | (shift << 10) | (r << 5) | r);   // add w<reg>, w<reg>, w<index>, lsl
 }
 
-// ldr w0 (ldrb for a char) from the element at x<reg>
+// ldr w0 (ldrb for a char) from the element at x<reg>; based(): at x28 + w<reg>
 void a64_element_get(int reg, int size) {
+    unsigned r = (unsigned)reg;
+    if (based()) {
+        if (size == 1) a64(0x38604B80 | (r << 16));                    // ldrb w0, [x28, w<reg>, uxtw]
+        else if (size == 8) a64(0xF8604B80 | (r << 16));               // ldr x0, [x28, w<reg>, uxtw]
+        else a64(0xB8604B80 | (r << 16));                               // ldr w0, [x28, w<reg>, uxtw]
+        return;
+    }
     if (size == 1) a64(0x39400000 | ((unsigned)reg << 5));              // ldrb w0, [x<reg>]
     else if (size == 8) a64(0xF9400000 | ((unsigned)reg << 5));         // ldr x0, [x<reg>]
     else a64(0xB9400000 | ((unsigned)reg << 5));                        // ldr w0, [x<reg>]
@@ -4063,6 +4118,12 @@ void a64_element_store(int size) {
     a64_pop(1);                                                         // the index
     a64_pop(2);                                                         // the pointer
     a64_element_place(2, 1, size);
+    if (based()) {
+        if (size == 1) a64(0x38224B80);                                 // strb w0, [x28, w2, uxtw]
+        else if (size == 8) a64(0xF8224B80);                            // str x0, [x28, w2, uxtw]
+        else a64(0xB8224B80);                                           // str w0, [x28, w2, uxtw]
+        return;
+    }
     if (size == 1) a64(0x39000040);                                     // strb w0, [x2]
     else if (size == 8) a64(0xF9000040);                                // str x0, [x2]
     else a64(0xB9000040);                                               // str w0, [x2]
@@ -4079,28 +4140,57 @@ void a64_call(int s, int n) {
         a64_move_sp(0, 16 * n);
         return;
     }
+    // in registers: the first 8; macOS: only the named ones of a function with ..., the others on the stack
+    int regs = 8;
+    if (macos() && syms[s].varargs && syms[s].param_count < 8) regs = syms[s].param_count;
     int room = 0;
-    if (n > 8) room = (8 * (n - 8) + 15) / 16 * 16;
+    if (n > regs) room = (8 * (n - regs) + 15) / 16 * 16;
     a64_move_sp(1, room);
     for (int i = 0; i < n; i++) {
         unsigned from = (unsigned)((room + 16 * (n - 1 - i)) / 4);
         // ldrsw x<i>, [sp, #from] (a long long: ldr x<i>, the place in 8s); from 8 on through x9 into its place
         unsigned load = 0xB98003E0 | (from << 10);
         if (arg_wide[call_base + i]) load = 0xF94003E0 | ((from / 2) << 10);
-        if (i < 8) a64(load | (unsigned)i);
-        else {
+        // based(): a pointer becomes its address, x28 + the offset; 0 (NULL) stays 0
+        int pointer = based() && arg_pointer[call_base + i];
+        if (i < regs) {
+            unsigned r = (unsigned)i;
+            a64(load | r);
+            if (pointer) {
+                a64(0x8B204389 | (r << 16));                            // add x9, x28, w<i>, uxtw
+                a64(0x7100001F | (r << 5));                             // cmp w<i>, #0
+                a64(0x9A9F1120 | r);                                    // csel x<i>, x9, xzr, ne
+            }
+        } else {
             a64(load | 9);
-            a64(0xF90003E9 | ((unsigned)(i - 8) << 10));                // str x9, [sp, #8 (i - 8)]
+            if (pointer) {
+                a64(0x8B29438A);                                        // add x10, x28, w9, uxtw
+                a64(0x7100013F);                                        // cmp w9, #0
+                a64(0x9A9F1149);                                        // csel x9, x10, xzr, ne
+            }
+            a64(0xF90003E9 | ((unsigned)(i - regs) << 10));             // str x9, [sp, #8 (i - regs)]
         }
     }
     a64_import_to_x16(FX_EXT, s);
     a64(0xD63F0200);                                                    // blr x16
+    // based(): a pointer it gives back becomes the offset, if it lies in the 4 GB from x28 (else 0 and -1 stay)
+    if (based() && is_pointer(syms[s].type)) {
+        a64(0xCB1C0009);                                                // sub x9, x0, x28
+        a64(0xD360FD2A);                                                // lsr x10, x9, #32
+        a64(0xF100015F);                                                // cmp x10, #0
+        a64(0x1A800120);                                                // csel w0, w9, w0, eq
+    }
     a64_move_sp(0, room + 16 * n);
 }
 
 // The start of the program (the entry point of the exe): main, then ExitProcess with its value (void main: 0). Linux:
 // mallopt(M_MMAP_MAX, 0) first (malloc then keeps its blocks in the heap of brk, below 2 GB), at the end exit.
 void a64_program_start(int m, int no_value) {
+    if (based()) {
+        add_fixup(FX_BASE, 0);
+        a64(0x9000001C);                                                // adrp x28, the start of the program
+        a64(0x9100039C);                                                // add x28, x28, :lo12:it
+    }
     if (elf()) {
         a64_number_to(0, (unsigned)-4);                                 // w0 = M_MMAP_MAX
         a64_number_to(1, 0);
@@ -4420,7 +4510,7 @@ void emit_test() {
 // mov eax, the address of the variable of symbol s
 void emit_address(int s) {
     if (arm64()) {
-        a64_data(0, FX_SYM, s);
+        a64_pointer(0, FX_SYM, s);
         return;
     }
     if (riscv()) {
@@ -4520,7 +4610,7 @@ void emit_store_local(int off) {
 // the address of the string number n of the program into eax (the file puts the strings behind the data)
 void emit_string_address(int n) {
     if (arm64()) {
-        a64_data(0, FX_STR, n);
+        a64_pointer(0, FX_STR, n);
         return;
     }
     if (riscv()) {
@@ -5333,7 +5423,7 @@ void map_address(int rva) {
     unsigned v = (unsigned)(IMAGE_BASE + rva);
     // Windows on ARM64 and x64 puts the exe where it wants: the map has the places in it (RVA), the debugger adds where
     // it is
-    if (windows() && target != TARGET_WINDOWS) v = (unsigned)rva;
+    if ((windows() && target != TARGET_WINDOWS) || target == TARGET_MACOS_ARM64) v = (unsigned)rva;
     else if (riscv()) v = (unsigned)(rv_base() + rva);
     else if (xtensa()) v = (unsigned)(esp_iram() + rva);
     else if (pico()) v = (unsigned)(PICO_RAM + rva);
@@ -5662,6 +5752,8 @@ int call_func(int s) {
         wide = 0;
         arg_wide = ensure_room_int(arg_wide, base + n);
         arg_wide[base + n] = wide_type(t);
+        arg_pointer = ensure_room_int(arg_pointer, base + n);
+        arg_pointer[base + n] = is_pointer(t);
         n++;
         call_base = base + n;
     }
@@ -7347,6 +7439,7 @@ void a64_fixups(int cptr, int drva) {
         case FX_SYM: t = drva + syms[v].offset; break;
         case FX_STR: t = drva + strs[v].offset; break;
         case FX_EXT: t = imports[import_of(v)].address; break;
+        case FX_BASE: t = 0; break;
         default: t = imports[hidden_import(-1 - v)].address;      // FX_EXIT: exit (v 0), mallopt (v 1)
         }
         int at = cptr + p;
@@ -7685,7 +7778,7 @@ void layout_elf() {
     else x86_fixups(CODE_RVA, drva);
 }
 
-// ---------- the file: Mach-O (macOS on x64) ----------
+// ---------- the file: Mach-O (macOS on x64 and on Apple Silicon) ----------
 
 // v as ULEB128 at at, written (writing 1) or only counted (writing 0): the place behind it
 int macho_uleb(int at, unsigned v, int writing) {
@@ -7737,13 +7830,22 @@ void put64(int off, unsigned v) {
     put32(off + 4, 0);
 }
 
+// the address of place rva in a Mach-O at off: IMAGE_BASE + rva on Intel; on Apple Silicon 4 GB + rva (behind the
+// __PAGEZERO of 4 GB; dyld moves the program anyway, PIE)
+void macho_address(int off, int rva) {
+    if (arm64()) {
+        put32(off, (unsigned)rva);
+        put32(off + 4, 1);
+    } else put64(off, (unsigned)(IMAGE_BASE + rva));
+}
+
 // a load command LC_SEGMENT_64 at at: its name, its place in memory (IMAGE_BASE + rva) and in the file, the rights
 // (1 read, 2 write, 4 run) and the number of its sections (each one behind it, 80 bytes); the place behind it
 int macho_segment(int at, const char *name, int rva, int vmsize, int place, int filesize, int prot, int nsects) {
     put32(at, 0x19);
     put32(at + 4, (unsigned)(72 + 80 * nsects));
     put_str(at + 8, name);
-    if (rva >= 0) put64(at + 24, (unsigned)(IMAGE_BASE + rva));
+    if (rva >= 0) macho_address(at + 24, rva);
     put64(at + 32, (unsigned)vmsize);
     put64(at + 40, (unsigned)place);
     put64(at + 48, (unsigned)filesize);
@@ -7758,7 +7860,7 @@ int macho_segment(int at, const char *name, int rva, int vmsize, int place, int 
 int macho_section(int at, const char *name, const char *seg, int rva, int size, int place, int align2, unsigned flags) {
     put_str(at, name);
     put_str(at + 16, seg);
-    put64(at + 32, (unsigned)(IMAGE_BASE + rva));
+    macho_address(at + 32, rva);
     put64(at + 40, (unsigned)size);
     put32(at + 48, (unsigned)place);
     put32(at + 52, (unsigned)align2);
@@ -7776,13 +7878,27 @@ int macho_section(int at, const char *name, const char *seg, int rva, int size, 
 // __DATA      the data (data_layout); its arrays without a value are not in the file
 // __LINKEDIT  the bind opcodes | the symbols (an undefined one for each import, 16 bytes) | the indirect table (its
 //             symbol for each slot) | the names (" ", then "_name" of each import)
+// On Apple Silicon (macos-arm64) the same with what macOS wants there: a __PAGEZERO of 4 GB (the program from 4 GB on),
+// pages of 16 KB, PIE (dyld puts it where it wants: the code reaches everything relative to the pc, a pointer is an
+// offset to the start, x28), LC_BUILD_VERSION, and between __DATA and __LINKEDIT the zerofill segment __HEAP at
+// MACHO_HEAP for the heap (mmap with MAP_FIXED there; the program, its data and its heap within 1.5 GB of the start:
+// dyld's shared cache lies 2 GB above it). The file is unsigned: codesign -s - signs it (it puts LC_CODE_SIGNATURE in
+// the room behind the load commands and the signature behind __LINKEDIT).
+enum { MACHO_HEAP = 0x10000000, MACHO_HEAP_SIZE = 0x50000000 };
+
 void layout_macho() {
     data_layout();
+    int arm = arm64(), page = SECTION_ALIGN;
+    if (arm) page = 0x4000;
     int dsize = data_size, dfile = data_file, ni = import_count, nd = dll_count;
     int csize = code_length;
-    int grva = CODE_RVA + align(max1(csize), SECTION_ALIGN), gsize = align(max1(8 * ni), SECTION_ALIGN);
+    int grva = align(CODE_RVA + max1(csize), page), gsize = align(max1(8 * ni), page);
     int drva = grva + gsize, dptr = drva;
-    int lrva = drva + align(max1(dsize), SECTION_ALIGN), lptr = dptr + align(max1(dfile), SECTION_ALIGN);
+    int lrva = drva + align(max1(dsize), page), lptr = dptr + align(max1(dfile), page);
+    if (arm) {
+        if (lrva > MACHO_HEAP) fail(1, "macOS on Apple Silicon: the code and the data reach the heap at 256 MB");
+        lrva = MACHO_HEAP + MACHO_HEAP_SIZE;
+    }
     data_rva = drva;
     // __LINKEDIT: its pieces and their sizes
     int bind = 0, bsize = align(macho_bind(0, 0), 8);
@@ -7791,21 +7907,32 @@ void layout_macho() {
     int lsize = str + align(ssize, 8);
     image_length = lptr + lsize;
     image = grow_bytes(0, image_length);
-    // the header: MH_MAGIC_64, x86_64 (all of its models), an executable; MH_NOUNDEFS | MH_DYLDLINK | MH_TWOLEVEL
+    // the header: MH_MAGIC_64, x86_64 (all of its models) or ARM64, an executable; MH_NOUNDEFS | MH_DYLDLINK |
+    // MH_TWOLEVEL, on ARM64 MH_PIE too
     put32(0, 0xFEEDFACF);
-    put32(4, 0x01000007);
-    put32(8, 3);
     put32(12, 2);
-    put32(24, 0x85);
+    if (arm) {
+        put32(4, 0x0100000C);
+        put32(24, 0x200085);
+    } else {
+        put32(4, 0x01000007);
+        put32(8, 3);
+        put32(24, 0x85);
+    }
     int at = 32;
     at = macho_segment(at, "__PAGEZERO", -1, IMAGE_BASE, 0, 0, 0, 0);
-    int text_end = CODE_RVA + align(max1(csize), SECTION_ALIGN);
+    if (arm) {
+        put32(at - 72 + 32, 0);                                 // vmsize 4 GB
+        put32(at - 72 + 36, 1);
+    }
+    int text_end = grva;
     at = macho_segment(at, "__TEXT", 0, text_end, 0, text_end, 5, 1);
     at = macho_section(at, "__text", "__TEXT", CODE_RVA, csize, CODE_RVA, 4, 0x80000400);
     at = macho_segment(at, "__DATA_CONST", grva, gsize, grva, gsize, 3, 1);
     at = macho_section(at, "__got", "__DATA_CONST", grva, 8 * ni, grva, 3, 6);         // S_NON_LAZY_SYMBOL_POINTERS
-    at = macho_segment(at, "__DATA", drva, align(max1(dsize), SECTION_ALIGN), dptr, dfile, 3, 0);
-    at = macho_segment(at, "__LINKEDIT", lrva, align(lsize, SECTION_ALIGN), lptr, lsize, 1, 0);
+    at = macho_segment(at, "__DATA", drva, align(max1(dsize), page), dptr, dfile, 3, 0);
+    if (arm) at = macho_segment(at, "__HEAP", MACHO_HEAP, MACHO_HEAP_SIZE, 0, 0, 3, 0);
+    at = macho_segment(at, "__LINKEDIT", lrva, align(lsize, page), lptr, lsize, 1, 0);
     // LC_DYLD_INFO_ONLY: only the bind opcodes (no rebase: the program stays at its place; no lazy binding)
     put32(at, 0x80000022);
     put32(at + 4, 48);
@@ -7837,6 +7964,15 @@ void layout_macho() {
     put32(at + 4, 24);
     put64(at + 8, CODE_RVA);
     at += 24;
+    // LC_BUILD_VERSION (Apple Silicon): macOS, from 11.0 on, no tools
+    if (arm) {
+        put32(at, 0x32);
+        put32(at + 4, 24);
+        put32(at + 8, 1);
+        put32(at + 12, 0xB0000);
+        put32(at + 16, 0xB0000);
+        at += 24;
+    }
     // LC_LOAD_DYLIB for each library, the libSystem first (its number in the bind opcodes: d + 1)
     for (int d = 0; d < nd; d++) {
         int n = dll_name_length(d), size = align(24 + n + 1, 8);
@@ -7851,8 +7987,9 @@ void layout_macho() {
         at += size;
     }
     if (at > CODE_RVA) fail(1, "macOS: more libraries than the header of the Mach-O has room for");
-    // the number of the load commands: 5 segments, dyld info, symtab, dysymtab, dylinker, main, the libraries
-    put32(16, (unsigned)(10 + nd));
+    // the number of the load commands: 5 segments, dyld info, symtab, dysymtab, dylinker, main, the libraries; on
+    // Apple Silicon also __HEAP and the build version
+    put32(16, (unsigned)(10 + 2 * arm + nd));
     put32(20, (unsigned)(at - 32));
     // __LINKEDIT: the bind opcodes, the symbols (n_strx, N_UNDF | N_EXT, its library in the upper byte of n_desc), the
     // indirect table, the names
@@ -7872,7 +8009,8 @@ void layout_macho() {
         imports[i].address = grva + 8 * i;
     }
     put_program(CODE_RVA, dptr);
-    x86_fixups(CODE_RVA, drva);
+    if (arm) a64_fixups(CODE_RVA, drva);
+    else x86_fixups(CODE_RVA, drva);
 }
 
 // ---------- the file: the boards (the Picos, the ESP32 and the ESP32-S3, RISC-V) ----------

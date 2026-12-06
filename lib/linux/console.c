@@ -3,7 +3,7 @@
 // arguments, and exit; all through the libc (libc.so.6, where cbelle --target linux-x86 takes every function without
 // a body from). A PC has no flash; gpio_write shows the state of a pin as text. A program takes them with
 // #include "console.c" and -I cBelle\lib\linux -I cBelle\lib.
-// macOS (--target macos-x64) takes this file too, through lib\macos\console.c: the libSystem has the same functions;
+// macOS (--target macos-x64, macos-arm64) takes this file too, through lib\macos\console.c: the libSystem has the same functions;
 // different are the number of the clock, the flags of open and where the arguments are (#ifdef __APPLE__).
 // The names of the parameters and locals here begin with c_: in cBelle a local may not have the name of a global of
 // the program that includes this file.

@@ -5,18 +5,18 @@ Assembler und ohne Linker.**
 
 cBelle übersetzt eine Teilmenge von C direkt in ein fertiges Programm: eine EXE für Windows, eine ELF-Datei für Linux,
 eine Mach-O-Datei für macOS oder ein RAM-Abbild für ein Mikrocontroller-Board. Der Compiler besteht aus einer einzigen
-C-Datei mit rund 8.200 Zeilen, geschrieben in genau der Teilmenge, die er selbst übersetzt. Er dient als C-Compiler für
+C-Datei mit rund 8.400 Zeilen, geschrieben in genau der Teilmenge, die er selbst übersetzt. Er dient als C-Compiler für
 [Asmonite](https://github.com/NilsBe/asmonite) und lässt sich auch eigenständig nutzen.
 
 [English](README.md) · Die Seiten in `docs/` sind auf Englisch verfasst.
 
-## Fünfzehn Ziele
+## Sechzehn Ziele
 
 |  | x86 | x64 | ARM (32 Bit) | ARM64 |
 |---|---|---|---|---|
 | **Windows** (PE) | `windows-x86` | `windows-x64` | `windows-arm` | `windows-arm64` |
 | **Linux** (ELF, mit libc) | `linux-x86` | `linux-x64` | `linux-arm` | `linux-arm64` |
-| **macOS** (Mach-O, mit libSystem) |  | `macos-x64` (Intel; Apple Silicon mit Rosetta 2) |  |  |
+| **macOS** (Mach-O, mit libSystem) |  | `macos-x64` (Intel) |  | `macos-arm64` (Apple Silicon) |
 
 | Boards | Architektur | Ziele |
 |---|---|---|
@@ -26,14 +26,16 @@ C-Datei mit rund 8.200 Zeilen, geschrieben in genau der Teilmenge, die er selbst
 
 Programme für Boards laufen auf der Asmonite-Konsole, die auf dem jeweiligen Board läuft. Mehr dazu steht unter
 [boards](docs/boards.md), und Aufrufkonventionen sowie Speicheraufteilung aller Ziele beschreibt
-[targets](docs/targets.md).
+[targets](docs/targets.md). Ein Programm für Apple Silicon startet macOS nur signiert: `codesign -s - hanoi`
+gibt ihm die nötige Ad-hoc-Signatur.
 
 ## Schnellstart
 
 ```sh
 bin\cbelle examples/common/hanoi.c hanoi.exe -I lib/windows -I lib                # Windows
 bin/cbelle examples/common/hanoi.c hanoi --target linux-x64 -I lib/linux -I lib   # Linux
-bin/cbelle examples/common/hanoi.c hanoi --target macos-x64 -I lib/macos -I lib   # macOS
+bin/cbelle examples/common/hanoi.c hanoi --target macos-x64 -I lib/macos -I lib   # macOS auf Intel
+bin/cbelle examples/common/hanoi.c hanoi --target macos-arm64 -I lib/macos -I lib # macOS auf Apple Silicon
 bin/cbelle examples/common/hanoi.c hanoi --target pico -I lib/pico -I lib        # ein Board
 ```
 
@@ -110,7 +112,7 @@ aus, für ARM64 und die Boards in Emulatoren, und vergleicht die Ausgabe mit gcc
 
 `tests/check.sh` unter Linux, `tests/check.cmd` unter Windows und `tests/check_macos.sh` auf einem Mac bauen
 cBelle und prüfen, ob die Selbstübersetzung exakt die ausgelieferten Dateien ergibt. Sie starten die Testprogramme sowie
-195 Fehlerfälle mit jeweils erwarteter Fehlermeldung und bauen cBelle mit installierten C-Compilern neu. Dieselben
+196 Fehlerfälle mit jeweils erwarteter Fehlermeldung und bauen cBelle mit installierten C-Compilern neu. Dieselben
 Prüfungen laufen bei jeder Änderung in GitHub Actions.
 
 ## Lizenz

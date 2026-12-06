@@ -14,6 +14,7 @@
 | `linux-arm` | ELF (armhf), dynamically linked to libc | Thumb, every branch `bl` | r0 .. r3 (AAPCS) |
 | `linux-arm64` | ELF (64-bit), dynamically linked to libc | A64 | x0 .. x7 (AAPCS64) |
 | `macos-x64` | Mach-O (64-bit), dynamically linked to libSystem | x64 | System V, matching `linux-x64` |
+| `macos-arm64` | Mach-O (64-bit, PIE), dynamically linked to libSystem; needs `codesign -s -` | A64 | x0 .. x7; variadic arguments on the stack (Apple) |
 | `pico`, `pico2` | RAM image starting at 0x20000000 | Thumb-1 | console functions at fixed addresses |
 | `esp32`, `esp32s3` | code in IRAM, data in DRAM | Xtensa (windowed calls) | same as above |
 | `esp32c3`, `esp32s31` | single image at 0x40380000 (C3) or 0x2F000000 (S31) | RISC-V (RV32IM) | same as above |
@@ -24,7 +25,7 @@ Without a second path argument, output names follow the source file: `hello.c` p
 ## Memory model: 32-bit `int` and pointers across targets
 
 `int` and pointers are 32 bits wide on every target. On 64-bit targets, this holds because the image, static data, and
-heap stay below 2 GB:
+heap stay below 2 GB, or, on Apple Silicon, within 1.5 GB of the start of the program:
 
 - **Windows x64 and ARM64:** The EXE omits the large-address-aware flag, keeping the program, stack, and heap under 2
   GB. Map addresses are offsets from the EXE start because Windows can load the image at a varying base.
@@ -35,8 +36,20 @@ heap stay below 2 GB:
 - **macOS on Intel:** The image loads at fixed address 0x400000 with a 4 MB `__PAGEZERO` and without PIE, so macOS
   leaves it there. libSystem routines like `malloc`, `fopen`, and `getenv` return pointers above 4 GB and do not fit.
   cBelle maps memory at a fixed address below 2 GB via `mmap`, and `lib/macos` console helpers avoid those routines.
+- **macOS on Apple Silicon:** macOS keeps the bottom 4 GB of an arm64 process free (a `__PAGEZERO` of 4 GB) and
+  loads the program at a random address (PIE). There a pointer is a 32-bit offset from the start of the program,
+  which register `x28` holds: an access through a pointer is `x28` + offset (`ldr w0, [x28, w1, uxtw]`, one
+  instruction), `&g` and a string are their address minus `x28`, a pointer passed to a libSystem function becomes its
+  address (`NULL` stays `NULL`), and a pointer it returns becomes an offset again. The heap is the zero-fill segment
+  `__HEAP` of the program, from 256 MB to 1.5 GB above its start, clear of the shared cache of macOS about 2 GB
+  above it. Locals stay on the stack of the system: cBelle never takes the address of a local. As on Intel,
+  libSystem routines that return pointers of their own (`malloc`, `fopen`, `getenv`) do not fit.
 
-`long long` and `unsigned long long` (64-bit) work on the five 64-bit targets because registers hold 64-bit values
+`#include "malloc.c"` with `-I lib/<system> -I lib` gives `malloc`, `calloc`, `realloc`, and `free` on every system
+with the same source: on Windows and Linux those of the C library (their blocks lie below 2 GB there), on macOS
+those of `lib/macos/malloc.c`, which takes its blocks from a heap of the program (from 256 MB on; on Apple Silicon
+the segment `__HEAP`).
+`long long` and `unsigned long long` (64-bit) work on the six 64-bit targets because registers hold 64-bit values
 directly. Values sign-extend when a system call expects 64 bits.
 
 ## Windows
@@ -63,18 +76,21 @@ directly. Values sign-extend when a system call expects 64 bits.
 
 ## macOS
 
-- `macos-x64` emits a Mach-O for x86_64 macOS. It runs on Intel Macs and, under Rosetta 2, on Apple Silicon; tested on
-  macOS 15 (Intel) and macOS 26 (Apple Silicon). dyld links it against
-  `/usr/lib/libSystem.B.dylib` or another library set with `#pragma import /usr/lib/libz.dylib`. Calls use System V x64
-  conventions just like `linux-x64`. Intel binaries do not need a code signature.
+- `macos-x64` emits a Mach-O for x86_64 macOS: for Intel Macs, and under Rosetta 2 on Apple Silicon (Apple ends
+  Rosetta after macOS 27). `macos-arm64` emits a Mach-O for Apple Silicon that runs natively. Both are tested on
+  macOS 15 (Intel) and macOS 26 (Apple Silicon). dyld links them against `/usr/lib/libSystem.B.dylib` or another
+  library set with `#pragma import /usr/lib/libz.dylib`. `macos-x64` calls as `linux-x64` does (System V);
+  `macos-arm64` calls as `linux-arm64` does (x0 .. x7), except that the arguments behind `...` of a function such as
+  `printf` go on the stack, 8 bytes each, as Apple wants it.
+- Intel binaries need no code signature. macOS starts an arm64 binary only when it is signed; cBelle writes it
+  unsigned, with room for the signature, and `codesign -s - <program>` adds an ad-hoc signature (the same bytes for the
+  same file and the same `-i` name).
 - Pass `-I lib/macos -I lib` to use Linux-style console helpers with macOS definitions. Command-line arguments come from
   `sysctl` (`KERN_PROCARGS2`) because `argv` sits above 4 GB.
-- cBelle compiles itself on macOS: `cbelle cbelle.c cbelle_mac --target macos-x64` produces a self-compiling cBelle
-  binary with identical bytes, and `tests/check_macos.sh` tests it on macOS using a clang bootstrap. On Apple Silicon
-the bootstrap builds with the native clang, and the programs for `macos-x64` run under Rosetta 2.
-- No native target for Apple Silicon: an arm64 process must leave its bottom 4 GB unused (macOS kills a program with
-  a smaller `__PAGEZERO`), so the 32-bit pointers of cBelle cannot reach it. Rosetta 2 has no such rule. Debugging
-  on macOS is not there yet either.
+- cBelle compiles itself on macOS: `cbelle cbelle.c cbelle_mac --target macos-arm64` (or `macos-x64`) produces a
+  self-compiling cBelle binary with identical bytes, and `tests/check_macos.sh` tests it on the Mac using a clang
+  bootstrap: on Apple Silicon for `macos-arm64` natively, and for `macos-x64` too if Rosetta 2 is installed.
+- Debugging on macOS is not there yet.
 
 ## Boards
 
@@ -88,6 +104,6 @@ the board and call console routines at fixed addresses declared with `#pragma at
 | x86 | `windows-x86`, `linux-x86` |
 | x64 (x86 encodings where byte meaning matches) | `windows-x64`, `linux-x64`, `macos-x64` |
 | Thumb | `pico`, `pico2` (Thumb-1); `windows-arm`, `linux-arm` (with Thumb-2 branches and calls) |
-| A64 | `windows-arm64`, `linux-arm64` |
+| A64 | `windows-arm64`, `linux-arm64`, `macos-arm64` |
 | Xtensa | `esp32`, `esp32s3` |
 | RISC-V | `esp32c3`, `esp32s31` |

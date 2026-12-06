@@ -81,6 +81,20 @@ popd
 if not "%RC%"=="3" (echo console_test.exe: exit code %RC%, 3 wanted & goto failed)
 powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\console_test.txt') @(Get-Content 'tests\console_test.out')) { exit 1 }" || (echo the output is not console_test.out & goto failed)
 
+echo 7b. malloc_test.c: malloc, calloc, realloc and free of lib\windows\malloc.c (msvcrt.dll) for windows-x86 and windows-x64; for Linux and macOS translated (check.sh and check_macos.sh run them)
+bin\cbelle.exe tests\malloc_test.c "%T%\malloc_test.exe" -I lib\windows -I lib || goto failed
+"%T%\malloc_test.exe" > "%T%\malloc_test.txt" || (echo malloc_test.exe: exit code not 0 & goto failed)
+"%SystemRoot%\System32\findstr.exe" /b /c:"malloc: 6 of 6 ok" "%T%\malloc_test.txt" > nul || (echo malloc_test.exe: not "malloc: 6 of 6 ok" & goto failed)
+bin\cbelle.exe tests\malloc_test.c "%T%\malloc_test64.exe" --target windows-x64 -I lib\windows -I lib || goto failed
+"%T%\malloc_test64.exe" > "%T%\malloc_test64.txt" || (echo malloc_test64.exe: exit code not 0 & goto failed)
+"%SystemRoot%\System32\findstr.exe" /b /c:"malloc: 6 of 6 ok" "%T%\malloc_test64.txt" > nul || (echo malloc_test64.exe: not "malloc: 6 of 6 ok" & goto failed)
+for %%t in (linux-x86 linux-x64 linux-arm linux-arm64) do (
+    bin\cbelle.exe tests\malloc_test.c "%T%\malloc_test_%%t" --target %%t -I lib\linux -I lib || goto failed
+)
+for %%t in (macos-x64 macos-arm64) do (
+    bin\cbelle.exe tests\malloc_test.c "%T%\malloc_test_%%t" --target %%t -I lib\macos -I lib || goto failed
+)
+
 echo 8. unsigned.c: unsigned * and unsigned arrays, a pointer with an address; its output is unsigned.out
 bin\cbelle.exe tests\unsigned.c "%T%\unsigned.exe" || goto failed
 "%T%\unsigned.exe" > "%T%\unsigned.txt" || (echo unsigned.exe: exit code not 0 & goto failed)
@@ -274,6 +288,18 @@ for %%p in (args bench blink hello runs) do (
 )
 bin\cbelle.exe cbelle.c "%T%\cbelle_m6" --target macos-x64 || goto failed
 bin\cbelle.exe tests\longlong_test.c "%T%\longlong_test_m6" --target macos-x64 || goto failed
+echo 15c. macos-arm64: the same programs for macOS on Apple Silicon, and heap_test.c (tests\check_macos.sh signs and runs them on a Mac with Apple Silicon)
+for %%p in (board_test struct_test console_test heap_test) do (
+    bin\cbelle.exe tests\%%p.c "%T%\%%p_m8" --target macos-arm64 -I lib\macos -I lib || goto failed
+)
+for %%p in (tests\lib\*_test.c) do (
+    bin\cbelle.exe %%p "%T%\%%~np_m8" --target macos-arm64 -I lib\macos -I lib || goto failed
+)
+for %%p in (args bench blink hello runs) do (
+    bin\cbelle.exe %EXC%\%%p.c "%T%\ex_%%p_m8" --target macos-arm64 -I lib\macos -I lib || goto failed
+)
+bin\cbelle.exe cbelle.c "%T%\cbelle_m8" --target macos-arm64 || goto failed
+bin\cbelle.exe tests\longlong_test.c "%T%\longlong_test_m8" --target macos-arm64 || goto failed
 
 if "%CC%"=="" goto done
 echo 16. stage A with %CC%: its translation of cbelle.c is the delivered cbelle.exe

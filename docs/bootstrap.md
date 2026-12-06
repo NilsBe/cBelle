@@ -12,8 +12,8 @@ The `bin/` directory holds precompiled binaries and their maps:
 | `cbelle.exe`, `cbelle.map` | Windows (x86; also runs on x64 and Windows on ARM) |
 | `cbelle`, `cbelle_linux.map` | Linux x64 |
 
-On a Mac (Intel, or Apple Silicon with Rosetta 2), running `cbelle cbelle.c cbelle_mac --target macos-x64` from the
-bootstrap steps below produces cBelle for macOS.
+On a Mac, the bootstrap below produces cBelle for macOS: `macos-x64` on Intel, `macos-arm64` on Apple Silicon
+(signed with `codesign -s -`).
 
 Each binary compiles `cbelle.c` into an exact byte-for-byte copy of itself. `tests/check.cmd` on Windows and
 `tests/check.sh` on Linux verify that rebuilding from source matches the shipped files.
@@ -67,9 +67,9 @@ calls Windows APIs directly or calls libc on Linux.
 | tcc 0.9.27 | Linux x64 | identical bytes (`tests/check.sh` when tcc is installed) |
 | g++ 13.3 (as C++17) | Linux x64 | identical bytes (`tests/check.sh`) |
 | Apple clang 17 | macOS 15, Intel | identical bytes; stages B and C output Mach-O (`tests/check_macos.sh`) |
-| Apple clang 21 | macOS 26, Apple Silicon (stages B and C under Rosetta 2) | identical bytes (`tests/check_macos.sh`) |
+| Apple clang 21 | macOS 26, Apple Silicon | identical bytes; stages B and C output Mach-O for arm64 (`tests/check_macos.sh`) |
 | clang (llvm-mingw, x86_64-w64-mingw32) | Windows x64 | identical bytes |
-| cBelle itself | Windows x86, x64, ARM32, ARM64; Linux x86, x64, ARM, ARM64; macOS x64 | identical bytes |
+| cBelle itself | Windows x86, x64, ARM32, ARM64; Linux x86, x64, ARM, ARM64; macOS x64, arm64 | identical bytes |
 
 Compiling `cbelle.c` into an executable takes 30 ms with tcc, 102 ms with cBelle, 372 ms with clang -O0, 590 ms with gcc
 -O0, and roughly 4 s with gcc or clang -O2; see [performance](performance.md).

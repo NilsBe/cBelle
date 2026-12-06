@@ -1,25 +1,32 @@
 #!/bin/sh
-# The check of cbelle on a Mac (with the Command Line Tools: xcode-select --install): with Intel, or with Apple
-# Silicon and Rosetta 2 (softwareupdate --install-rosetta), which runs the programs for macos-x64. The bootstrap with
-# clang, the fixed point, and the programs for macos-x64 with their expected output.
+# The check of cbelle on a Mac (with the Command Line Tools: xcode-select --install), with Intel or with Apple Silicon.
+# The bootstrap with clang (cbelle for macos-x64 on Intel, for macos-arm64 on Apple Silicon), the fixed point, and the
+# programs with their expected output: for macos-x64 on Intel, for macos-arm64 on Apple Silicon (natively, each one
+# signed with codesign -s -) and there also for macos-x64 if Rosetta 2 is installed (softwareupdate
+# --install-rosetta).
 # It ends with "OK" and exit code 0, or stops at the first step that fails.
 set -e
 cd "$(dirname "$0")/.."
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
+# the targets whose programs run here
 case "$(uname -s)/$(uname -m)" in
-    Darwin/x86_64) ;;
+    Darwin/x86_64) TARGETS="macos-x64" ;;
     Darwin/arm64)
-        arch -x86_64 /usr/bin/true 2> /dev/null || { echo "Apple Silicon without Rosetta 2"; exit 1; }
-        echo "(Apple Silicon: the programs for macos-x64 run under Rosetta 2)" ;;
+        TARGETS="macos-arm64"
+        if arch -x86_64 /usr/bin/true 2> /dev/null; then
+            TARGETS="macos-arm64 macos-x64"
+            echo "(Apple Silicon: the programs for macos-arm64 run natively, those for macos-x64 under Rosetta 2)"
+        else
+            echo "(Apple Silicon without Rosetta 2: the programs for macos-arm64 only)"
+        fi ;;
     *) echo "not a Mac: $(uname -s)/$(uname -m)"; exit 1 ;;
 esac
 # the examples hello, args, runs: those of Asmonite (../examples) inside its repository, else those of this one
 EX=../examples
 [ -d "$EX/common" ] || EX=examples
-L="--target macos-x64 -I lib/macos/ -I lib/"
 
-echo "1. the bootstrap with clang (bootstrap.sh): stage A, cbelle for macos-x64 made by it, the fixed point, the"
+echo "1. the bootstrap with clang (bootstrap.sh): stage A, cbelle for this Mac made by it, the fixed point, the"
 echo "   delivered cbelle.exe and cbelle.map"
 sh bootstrap/bootstrap.sh cc > "$T/bootstrap.txt" || { cat "$T/bootstrap.txt"; exit 1; }
 mv bootstrap/cbelle_new "$T/cbelle"
@@ -30,30 +37,44 @@ echo "2. that cbelle translates cbelle.c for Linux x64 into the delivered bin/cb
 cmp bin/cbelle "$T/l6"
 cmp bin/cbelle_linux.map "$T/l6.map"
 
+# cb <source> <program> [options]: cbelle translates it for target $TG; for macos-arm64 signed (macOS starts it only so)
+cb() {
+    src=$1
+    out=$2
+    shift 2
+    "$C" "$src" "$out" --target $TG "$@"
+    if [ "$TG" = "macos-arm64" ]; then codesign -f -s - "$out" 2> /dev/null; fi
+}
+
+for TG in $TARGETS; do
+L="-I lib/macos/ -I lib/"
+echo "$TG"
 echo "3. board_test.c, struct_test.c, console_test.c, longlong_test.c: their .out"
 for p in board_test struct_test; do
-    "$C" tests/$p.c "$T/$p" $L
+    cb tests/$p.c "$T/$p" $L
     "$T/$p" > "$T/$p.txt"
     tr -d '\r' < tests/$p.out | cmp - "$T/$p.txt"
 done
-"$C" tests/console_test.c "$T/console_test" $L
+cb tests/console_test.c "$T/console_test" $L
+rm -rf "$T/ct"
 mkdir "$T/ct"
 set +e
 (cd "$T/ct" && ../console_test one two > ../console_test.txt); R=$?
 set -e
 [ "$R" = "3" ] || { echo "console_test: exit code $R, 3 wanted"; exit 1; }
 tr -d '\r' < tests/console_test.out | cmp - "$T/console_test.txt"
-"$C" tests/longlong_test.c "$T/longlong_test" --target macos-x64
+cb tests/longlong_test.c "$T/longlong_test"
 set +e
 "$T/longlong_test" > "$T/longlong_test.txt"; R=$?
 set -e
 [ "$R" = "42" ] || { echo "longlong_test: exit code $R, 42 wanted"; exit 1; }
 tr -d '\r' < tests/longlong_test.out | cmp - "$T/longlong_test.txt"
 
-echo "4. the tests of the libraries: the text of their line \"// output:\""
-for p in tests/lib/*_test.c; do
+echo "4. the tests of the libraries, malloc_test.c and heap_test.c (lib/macos/malloc.c; 1 GB of heap): the text of"
+echo "   their line \"// output:\""
+for p in tests/lib/*_test.c tests/malloc_test.c tests/heap_test.c; do
     b=$(basename $p .c)
-    "$C" $p "$T/$b" $L
+    cb $p "$T/$b" $L
     want=$(grep '^// output: ' $p | cut -c12- | tr -d '\r')
     got=$("$T/$b" < /dev/null | tail -1)
     [ "$got" = "$want" ] || { echo "$b: '$got', wanted '$want'"; exit 1; }
@@ -63,7 +84,7 @@ echo "5. the examples of examples/common: the output and exit code of clang (wit
 echo "   that measure time (millis) translated only; hello, args, runs of $EX/common: their expect-output lines"
 for p in examples/common/*.c; do
     b=$(basename $p .c)
-    "$C" $p "$T/ex_$b" $L
+    cb $p "$T/ex_$b" $L
     grep -q "millis()" $p && continue
     cc -w -funsigned-char -fwrapv -I examples/gcc -o "$T/cc_$b" $p
     set +e
@@ -77,11 +98,12 @@ for p in examples/common/*.c; do
 done
 for p in hello args runs; do
     [ -f $EX/common/$p.c ] || continue
-    "$C" $EX/common/$p.c "$T/ax_$p" $L
+    cb $EX/common/$p.c "$T/ax_$p" $L
     want=$(grep '^// expect-output: ' $EX/common/$p.c | cut -c19- | tr -d '\r')
     rm -f "$T/runs.txt"
     got=$(cd "$T" && ./ax_$p < /dev/null)
     [ "$got" = "$want" ] || { echo "example $p: not its expect-output lines"; exit 1; }
+done
 done
 
 echo "OK ($(wc -l < cbelle.c | tr -d ' ') lines; cbelle for macOS $(wc -c < "$C" | tr -d ' ') bytes)"

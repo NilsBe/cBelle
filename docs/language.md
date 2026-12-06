@@ -31,7 +31,8 @@ as on Windows.
   including on the left-hand side of `=`. `&g`, `&nodes[i]`, `&p->value`, and `&text[i]` take addresses, and
   `sizeof(struct node)` yields a constant byte size. Board registers can use a `struct` pointer such as
   `struct uart *u = (struct uart *)0x60000000;`.
-- **`long long`** is available only on `windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64`, and `macos-x64`.
+- **`long long`** is available only on the 64-bit targets: `windows-x64`, `windows-arm64`, `linux-x64`,
+  `linux-arm64`, `macos-x64`, and `macos-arm64`.
   Types are `long long`, `unsigned long long` (also `long long int`), `long long *`, and `unsigned long long *`. A local
   takes two frame slots; a global supports 64-bit initializers. They also work as parameters, return values, `struct`
   fields, array elements, and pointer targets. All operators support them, as do conditions and arguments to DLL or libc
@@ -95,15 +96,19 @@ as on Windows.
   cBelle binary there, and `linux-x64`, `linux-arm`, and `linux-arm64` work similarly. `cbelle.c` uses `#ifdef` to
   switch between `kernel32.dll` and libc support. On ARM, intra-function jumps use `bl` (range ±4 MB) because Thumb-1
   `b` only reaches ±2 KB.
-- **macOS:** `--target macos-x64` writes a Mach-O for x86_64 macOS (Intel, or Apple Silicon with Rosetta 2) linked
-  against libSystem by dyld. Code and calls match `linux-x64` at fixed base address 0x400000. libSystem calls returning
-  pointers above 4 GB, such as `malloc`, `fopen`, or `getenv`, do not fit. Pass `-I lib/macos -I lib` for console
-  functions. cBelle compiles itself on macOS as well; see [targets](targets.md#macos).
+- **macOS:** `--target macos-x64` writes a Mach-O for x86_64 macOS (Intel) linked against libSystem by dyld; code
+  and calls match `linux-x64` at fixed base address 0x400000. `--target macos-arm64` writes one for Apple Silicon:
+  the code of `linux-arm64`, but a pointer is a 32-bit offset from the start of the program, which `x28` holds,
+  because macOS keeps the bottom 4 GB of an arm64 process free; macOS starts it only signed (`codesign -s -`).
+  libSystem calls returning pointers of their own, such as `malloc`, `fopen`, or `getenv`, do not fit; `#include
+  "malloc.c"` gives `malloc`, `calloc`, `realloc`, and `free` from a heap of the program instead (and those of the C
+  library on Windows and Linux). Pass `-I lib/macos -I lib` for console functions. cBelle compiles itself on macOS as
+  well; see [targets](targets.md#macos).
 - **Boards:** `--target` or `#pragma target` selects `pico`, `pico2`, `esp32`, `esp32s3`, `esp32c3`, `esp32s31`,
-  `windows-x86`, `windows-x64`, `windows-arm`, `windows-arm64`, `linux-x86`, `linux-x64`, `linux-arm`, `linux-arm64`, or
-  `macos-x64`. Boards have no DLLs. `#pragma at <address>` before a bodyless function declaration binds it to that
-  address, such as `#pragma at 0x20039E20` before `void put_char(int c);` on Pico. Board addresses live in
-  `lib/<board>/console.c` and are included via `#include "console.c"`.
+  `windows-x86`, `windows-x64`, `windows-arm`, `windows-arm64`, `linux-x86`, `linux-x64`, `linux-arm`, `linux-arm64`,
+  `macos-x64`, or `macos-arm64`. Boards have no DLLs. `#pragma at <address>` before a bodyless function declaration
+  binds it to that address, such as `#pragma at 0x20039E20` before `void put_char(int c);` on Pico. Board addresses
+  live in `lib/<board>/console.c` and are included via `#include "console.c"`.
 - **Value macros (`#define`):** `#define PORT 23457`, `#define NAME "asmodbg"`, `#define MASK (A | B)`. From that point
   on, the name expands to its replacement tokens as in C. Parentheses are not added automatically: `#define N 1 + 2`
   makes `N * 3` evaluate to 7. Replacement lists can reference earlier value macros, and adjacent string literals

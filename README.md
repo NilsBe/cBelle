@@ -4,19 +4,19 @@
 boards without an assembler or a linker.**
 
 cBelle turns a subset of C directly into a finished executable: an EXE for Windows, an ELF for Linux, a Mach-O for
-macOS, or a RAM image for a microcontroller board. The compiler lives in one C file of roughly 8,200 lines, written in
+macOS, or a RAM image for a microcontroller board. The compiler lives in one C file of roughly 8,400 lines, written in
 the subset it compiles. It serves as the C compiler for [Asmonite](https://github.com/NilsBe/asmonite) and also runs on
 its own.
 
 [Deutsch](README.de.md)
 
-## Fifteen targets
+## Sixteen targets
 
 |  | x86 | x64 | ARM (32 bits) | ARM64 |
 |---|---|---|---|---|
 | **Windows** (PE) | `windows-x86` | `windows-x64` | `windows-arm` | `windows-arm64` |
 | **Linux** (ELF, with libc) | `linux-x86` | `linux-x64` | `linux-arm` | `linux-arm64` |
-| **macOS** (Mach-O, with libSystem) |  | `macos-x64` (Intel; Apple Silicon with Rosetta 2) |  |  |
+| **macOS** (Mach-O, with libSystem) |  | `macos-x64` (Intel) |  | `macos-arm64` (Apple Silicon) |
 
 | Boards | Architecture | Targets |
 |---|---|---|
@@ -25,14 +25,16 @@ its own.
 | Raspberry Pi Pico, Pico 2 | Arm Cortex-M (Thumb-1) | `pico`, `pico2` |
 
 A program for a board runs on the Asmonite console on that board. See [boards](docs/boards.md) for board setup, and
-[targets](docs/targets.md) for calling conventions and memory layouts.
+[targets](docs/targets.md) for calling conventions and memory layouts. macOS starts a program for Apple Silicon
+only when it is signed: `codesign -s - hanoi` gives it the ad-hoc signature it needs.
 
 ## Quick start
 
 ```sh
 bin\cbelle examples/common/hanoi.c hanoi.exe -I lib/windows -I lib                # Windows
 bin/cbelle examples/common/hanoi.c hanoi --target linux-x64 -I lib/linux -I lib   # Linux
-bin/cbelle examples/common/hanoi.c hanoi --target macos-x64 -I lib/macos -I lib   # macOS
+bin/cbelle examples/common/hanoi.c hanoi --target macos-x64 -I lib/macos -I lib   # macOS on Intel
+bin/cbelle examples/common/hanoi.c hanoi --target macos-arm64 -I lib/macos -I lib # macOS on Apple Silicon
 bin/cbelle examples/common/hanoi.c hanoi --target pico -I lib/pico -I lib        # a board
 ```
 
@@ -107,7 +109,7 @@ ARM64 and the boards, and checks its output against gcc.
 ## Tests
 
 `tests/check.sh` on Linux, `tests/check.cmd` on Windows, and `tests/check_macos.sh` on a Mac build cBelle and
-verify that it compiles itself into the shipped binaries. They run the test suite and 195 negative tests (each with its
+verify that it compiles itself into the shipped binaries. They run the test suite and 196 negative tests (each with its
 expected error message), and rebuild cBelle with installed C compilers. GitHub Actions runs these checks on every
 commit.
 
