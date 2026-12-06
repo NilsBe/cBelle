@@ -32,10 +32,22 @@ sh bootstrap/bootstrap.sh cc > "$T/bootstrap.txt" || { cat "$T/bootstrap.txt"; e
 mv bootstrap/cbelle_new "$T/cbelle"
 C="$T/cbelle"
 
-echo "2. that cbelle translates cbelle.c for Linux x64 into the delivered bin/cbelle and its map"
+echo "2. that cbelle translates cbelle.c into the delivered bin/cbelle-linux-x64 and its map, bin/cbelle-macos-x64"
+echo "   and bin/cbelle-macos-arm64; the delivered ones for this Mac run (arm64 signed) and translate themselves"
 "$C" cbelle.c "$T/l6" --target linux-x64 --map "$T/l6.map"
-cmp bin/cbelle "$T/l6"
-cmp bin/cbelle_linux.map "$T/l6.map"
+cmp bin/cbelle-linux-x64 "$T/l6"
+cmp bin/cbelle-linux-x64.map "$T/l6.map"
+for TG in macos-x64 macos-arm64; do
+    "$C" cbelle.c "$T/m_$TG" --target $TG
+    cmp bin/cbelle-$TG "$T/m_$TG"
+done
+for TG in $TARGETS; do
+    cp bin/cbelle-$TG "$T/delivered_$TG"
+    chmod +x "$T/delivered_$TG"
+    if [ "$TG" = "macos-arm64" ]; then codesign -f -s - "$T/delivered_$TG" 2> /dev/null; fi
+    "$T/delivered_$TG" cbelle.c "$T/d_$TG" --target $TG
+    cmp bin/cbelle-$TG "$T/d_$TG"
+done
 
 # cb <source> <program> [options]: cbelle translates it for target $TG; for macos-arm64 signed (macOS starts it only so)
 cb() {

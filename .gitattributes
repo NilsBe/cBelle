@@ -5,7 +5,9 @@
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
 *.sh text eol=lf
-cbelle binary
-cbelle.exe binary
-cbelle.map -text
-cbelle_linux.map -text
+bin/cbelle.exe binary
+bin/cbelle-linux-x64 binary
+bin/cbelle-macos-x64 binary
+bin/cbelle-macos-arm64 binary
+bin/cbelle.map -text
+bin/cbelle-linux-x64.map -text

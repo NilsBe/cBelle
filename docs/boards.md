@@ -38,6 +38,6 @@ The test suite runs board binaries inside instruction-set emulators using Python
 `tools/pico_emu.py` for Thumb-1, `tools/esp32_emu.py` for Xtensa, and `tools/riscv_emu.py` for RISC-V.
 
 ```sh
-bin/cbelle examples/common/hanoi.c hanoi --target pico --map hanoi.map -I lib/pico -I lib
+bin/cbelle-linux-x64 examples/common/hanoi.c hanoi --target pico --map hanoi.map -I lib/pico -I lib
 python3 tools/pico_emu.py hanoi
 ```

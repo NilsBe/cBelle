@@ -71,7 +71,7 @@ directly. Values sign-extend when a system call expects 64 bits.
 - Startup calls libc `exit` on return so buffered `printf` output reaches files and pipes.
 - `linux-x86` requires a 32-bit libc on 64-bit Linux hosts (`libc6:i386` on Debian and Ubuntu). `linux-arm` runs on
   Raspberry Pi models starting from Pi Zero, switching from ARM mode to Thumb at the entry point.
-- cBelle runs on Linux too: the repository includes `bin/cbelle` for Linux x64, and `cbelle.c` compiles itself for the
+- cBelle runs on Linux too: the repository includes `bin/cbelle-linux-x64`, and `cbelle.c` compiles itself for the
   other three Linux targets as well (for example `cbelle cbelle.c cbelle_arm --target linux-arm`).
 
 ## macOS

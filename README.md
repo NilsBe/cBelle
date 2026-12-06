@@ -31,15 +31,34 @@ only when it is signed: `codesign -s - hanoi` gives it the ad-hoc signature it n
 ## Quick start
 
 ```sh
-bin\cbelle examples/common/hanoi.c hanoi.exe -I lib/windows -I lib                # Windows
-bin/cbelle examples/common/hanoi.c hanoi --target linux-x64 -I lib/linux -I lib   # Linux
-bin/cbelle examples/common/hanoi.c hanoi --target macos-x64 -I lib/macos -I lib   # macOS on Intel
-bin/cbelle examples/common/hanoi.c hanoi --target macos-arm64 -I lib/macos -I lib # macOS on Apple Silicon
-bin/cbelle examples/common/hanoi.c hanoi --target pico -I lib/pico -I lib        # a board
+bin\cbelle.exe examples/common/hanoi.c hanoi.exe -I lib/windows -I lib                        # Windows
+bin/cbelle-linux-x64 examples/common/hanoi.c hanoi --target linux-x64 -I lib/linux -I lib     # Linux
+bin/cbelle-macos-x64 examples/common/hanoi.c hanoi --target macos-x64 -I lib/macos -I lib     # macOS on Intel
+bin/cbelle-macos-arm64 examples/common/hanoi.c hanoi --target macos-arm64 -I lib/macos -I lib # Apple Silicon
+bin/cbelle-linux-x64 examples/common/hanoi.c hanoi --target pico -I lib/pico -I lib           # a board
 ```
+
+Each of them translates for every target: a program for a board, for Windows or for macOS can be made on Linux too.
 
 Run `cbelle --help` to see all options, and `cbelle --version` for the version. Passing `--map` writes a debugger map
 with lines, functions, and variables.
+
+## Clone or download
+
+A clone of the repository holds cBelle ready to run in `bin/`; each release on GitHub has the same programs as single
+files with their SHA-256 sums, for use without git:
+
+| File | System |
+|---|---|
+| `bin/cbelle.exe` | Windows x86 (also runs on Windows x64 and Windows on ARM) |
+| `bin/cbelle-linux-x64` | Linux x64 |
+| `bin/cbelle-macos-x64` | macOS on Intel, and on Apple Silicon under Rosetta 2 |
+| `bin/cbelle-macos-arm64` | macOS on Apple Silicon |
+
+On Apple Silicon, sign the program once after the clone: `codesign -s - bin/cbelle-macos-arm64`. The files in `bin/`
+stay unsigned because the checks compare them byte for byte with what `cbelle.c` compiles to; the one in the release
+is signed already. A file downloaded with a browser is quarantined on macOS: `xattr -d com.apple.quarantine <file>`.
+Without git (a ZIP of the repository) the files lose their executable bit: `chmod +x bin/cbelle-*`.
 
 ## One readable file
 
@@ -58,7 +77,7 @@ go onto the stack. Details are in [internals](docs/internals.md).
 ## Self-hosting
 
 Whichever system it runs on, cBelle compiles `cbelle.c` into the same bytes. The repository includes prebuilt starting
-binaries in `bin/`: `cbelle.exe` for Windows and `cbelle` for Linux x64. Any C compiler can build cBelle from source
+binaries in `bin/` for Windows, Linux x64 and macOS (see above). Any C compiler can build cBelle from source
 instead, producing the exact same files:
 
 ```sh

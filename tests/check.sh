@@ -49,22 +49,27 @@ cmp "$T/gcc.out" "$T/cbelle.out"
 [ "$G" = "$C" ] || { echo "exit codes differ: gcc $G, cbelle $C"; exit 1; }
 TEST_RC=$G
 
-echo "5. the delivered cbelle.exe is the one of this source, and so is the delivered cbelle for Linux x64 (an ELF)"
+echo "5. the delivered cbelle.exe is the one of this source, and so are the delivered ones for Linux x64 and macOS"
 if [ -f bin/cbelle.exe ]; then cmp bin/cbelle.exe "$T/b.exe"; else cp "$T/b.exe" bin/cbelle.exe; cp "$T/b.map" bin/cbelle.map; fi
 "$T/cbelle_a" cbelle.c "$T/l6" --target linux-x64 --map "$T/l6.map"
-if [ -f bin/cbelle ]; then
-    cmp bin/cbelle "$T/l6"
-    cmp bin/cbelle_linux.map "$T/l6.map"
+if [ -f bin/cbelle-linux-x64 ]; then
+    cmp bin/cbelle-linux-x64 "$T/l6"
+    cmp bin/cbelle-linux-x64.map "$T/l6.map"
 else
-    cp "$T/l6" bin/cbelle
-    cp "$T/l6.map" bin/cbelle_linux.map
+    cp "$T/l6" bin/cbelle-linux-x64
+    cp "$T/l6.map" bin/cbelle-linux-x64.map
 fi
+# and the delivered ones for macOS (Mach-O; the one for Apple Silicon unsigned)
+for TG in macos-x64 macos-arm64; do
+    "$T/cbelle_a" cbelle.c "$T/cbelle_$TG" --target $TG
+    if [ -f bin/cbelle-$TG ]; then cmp bin/cbelle-$TG "$T/cbelle_$TG"; else cp "$T/cbelle_$TG" bin/cbelle-$TG; fi
+done
 # on Linux x64 the delivered one runs: it translates itself into itself and cbelle.c for Windows into cbelle.exe
 if [ "$(uname -s)/$(uname -m)" = "Linux/x86_64" ]; then
-    cp bin/cbelle "$T/cbelle_delivered"
+    cp bin/cbelle-linux-x64 "$T/cbelle_delivered"
     chmod +x "$T/cbelle_delivered"
     "$T/cbelle_delivered" cbelle.c "$T/l6b" --target linux-x64
-    cmp bin/cbelle "$T/l6b"
+    cmp bin/cbelle-linux-x64 "$T/l6b"
     "$T/cbelle_delivered" cbelle.c "$T/w.exe"
     cmp bin/cbelle.exe "$T/w.exe"
 fi

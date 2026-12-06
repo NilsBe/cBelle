@@ -17,7 +17,7 @@ set EXW=..\examples\windows_intel
 if not exist ..\examples\common\hello.c set EXC=examples\common
 if not exist ..\examples\windows_intel\window.c set EXW=examples\windows
 
-echo 1. the delivered cbelle.exe translates cbelle.c (stage C), the result translates it again (stage D); the delivered cbelle for Linux x64 is the one of this source too
+echo 1. the delivered cbelle.exe translates cbelle.c (stage C), the result translates it again (stage D); the delivered cbelle for Linux x64 and macOS is the one of this source too
 bin\cbelle.exe cbelle.c "%T%\c.exe" --map "%T%\c.map" || goto failed
 "%T%\c.exe" cbelle.c "%T%\d.exe" || goto failed
 fc /b bin\cbelle.exe "%T%\c.exe" > nul || goto failed
@@ -25,8 +25,13 @@ fc /b bin\cbelle.exe "%T%\d.exe" > nul || goto failed
 fc /b bin\cbelle.map "%T%\c.map" > nul || goto failed
 rem the delivered cbelle for Linux x64 (an ELF, the starting point on Linux) and its map: the ones of this source too
 "%T%\c.exe" cbelle.c "%T%\cbelle_l6" --target linux-x64 --map "%T%\cbelle_l6.map" || goto failed
-fc /b bin\cbelle "%T%\cbelle_l6" > nul || (echo the delivered cbelle for Linux is not the one of cbelle.c & goto failed)
-fc /b bin\cbelle_linux.map "%T%\cbelle_l6.map" > nul || (echo cbelle_linux.map is not the one of cbelle.c & goto failed)
+fc /b bin\cbelle-linux-x64 "%T%\cbelle_l6" > nul || (echo bin\cbelle-linux-x64 is not the one of cbelle.c & goto failed)
+fc /b bin\cbelle-linux-x64.map "%T%\cbelle_l6.map" > nul || (echo bin\cbelle-linux-x64.map is not the one of cbelle.c & goto failed)
+rem the delivered cbelle for macOS (Mach-O; the one for Apple Silicon unsigned: codesign -s - after the clone)
+for %%t in (macos-x64 macos-arm64) do (
+    "%T%\c.exe" cbelle.c "%T%\cbelle_%%t" --target %%t || goto failed
+    fc /b bin\cbelle-%%t "%T%\cbelle_%%t" > nul || (echo bin\cbelle-%%t is not the one of cbelle.c & goto failed)
+)
 
 echo 2. test.c: 161 lines, the last one "done", exit code 42
 "%T%\c.exe" tests\test.c "%T%\test.exe" || goto failed

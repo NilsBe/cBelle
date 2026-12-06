@@ -10,13 +10,16 @@ The `bin/` directory holds precompiled binaries and their maps:
 | File | System |
 |---|---|
 | `cbelle.exe`, `cbelle.map` | Windows (x86; also runs on x64 and Windows on ARM) |
-| `cbelle`, `cbelle_linux.map` | Linux x64 |
+| `cbelle-linux-x64`, `cbelle-linux-x64.map` | Linux x64 |
+| `cbelle-macos-x64` | macOS on Intel (also Apple Silicon under Rosetta 2) |
+| `cbelle-macos-arm64` | macOS on Apple Silicon, unsigned: `codesign -s - bin/cbelle-macos-arm64` once after the clone |
 
-On a Mac, the bootstrap below produces cBelle for macOS: `macos-x64` on Intel, `macos-arm64` on Apple Silicon
-(signed with `codesign -s -`).
+On a Mac, the bootstrap below also produces cBelle for macOS from the source: `macos-x64` on Intel, `macos-arm64` on
+Apple Silicon (signed with `codesign -s -`), and it must be the file in `bin/`.
 
-Each binary compiles `cbelle.c` into an exact byte-for-byte copy of itself. `tests/check.cmd` on Windows and
-`tests/check.sh` on Linux verify that rebuilding from source matches the shipped files.
+Each binary compiles `cbelle.c` into an exact byte-for-byte copy of itself. `tests/check.cmd` on Windows,
+`tests/check.sh` on Linux and `tests/check_macos.sh` on a Mac verify that rebuilding from source matches the shipped
+files.
 
 ## Using another C compiler
 

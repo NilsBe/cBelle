@@ -8,7 +8,8 @@
 #    library): cbelle_a, a program of this system.
 # B  cbelle_a translates cbelle.c for this system (Linux on x64, x86, ARM64 or ARM: an ELF; macOS on Intel: a Mach-O
 #    for x64, on Apple Silicon one for arm64, signed with codesign -s - to run): cbelle, made by cbelle.
-# C  cbelle translates itself again: the same bytes as B (the fixed point; the files without the signature).
+# C  cbelle translates itself again: the same bytes as B (the fixed point; the files without the signature); for Linux
+#    x64 and macOS also the bytes of the delivered bin/cbelle-<target>.
 # D  cbelle_a and cbelle translate cbelle.c for Windows x86: both are the delivered bin/cbelle.exe and its map.
 # On a system without a target of cbelle B and C are left out; D shows that the compiler is right there too.
 # The new cbelle stays in bootstrap/cbelle_new (on Apple Silicon signed).
@@ -49,6 +50,8 @@ if [ -n "$TARGET" ]; then
     echo "C. cbelle translates itself: the same bytes"
     "$T/cbelle_run" cbelle.c "$T/cbelle_c" --target $TARGET
     cmp "$T/cbelle" "$T/cbelle_c"
+    # the repository delivers cbelle for Linux x64 and macOS in bin/ (unsigned): it is this one
+    if [ -f "bin/cbelle-$TARGET" ]; then cmp "bin/cbelle-$TARGET" "$T/cbelle"; fi
 else
     echo "B, C: $(uname -s) on $(uname -m) is no target of cbelle (a Windows program is made below)"
 fi
