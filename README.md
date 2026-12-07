@@ -75,6 +75,29 @@ The tasks are in `.vscode/tasks.json`; they call `.vscode/run.cmd` (Windows) or 
 which also work without VS Code: `sh .vscode/run.sh examples/common/hanoi.c`. Debugging a program in VS Code is not
 possible: cBelle writes no debug information that VS Code reads.
 
+## On a board: cbrun
+
+`cbrun` (in [`cbrun/`](cbrun)) brings a program onto a board over the board's USB port and starts it, on Windows,
+Linux and macOS. It is written in the C of cBelle and translated by cbelle; no other tool is needed.
+
+```sh
+bin/cbelle-linux-x64 cbrun/cbrun.c cbrun/cbrun --target linux-x64 -I lib/linux -I lib     # cbrun itself, once
+cbrun/cbrun prepare /dev/ttyUSB0 esp32                                                      # once per board
+bin/cbelle-linux-x64 examples/common/blink.c blink --map blink.map --target esp32 -I lib/esp32 -I lib
+cbrun/cbrun /dev/ttyUSB0 blink           # into the RAM and started; the output of the board follows
+cbrun/cbrun /dev/ttyUSB0 blink --boot    # into the flash: the program starts after every reset
+```
+
+`cbrun prepare` writes the Asmonite console to the board (`esp32`, `esp32s3`, `esp32c3`, `esp32s31`, `pico`, `pico2`):
+the ESP boards through their boot ROM, the Picos as a UF2 file onto the drive of their USB boot. The console provides
+`print`, `millis`, the pins, files and WiFi. A board that runs the current console keeps it and its files. A Pico
+without the console is plugged in with BOOTSEL held.
+
+On Windows the port is `COM14` or similar and cbrun is built with `bin\cbelle.exe cbrun/cbrun.c cbrun/cbrun.exe
+-I lib/windows -I lib`. On macOS cbrun is built with `--target macos-x64` or `macos-arm64` and `-I lib/macos`, and on
+Apple Silicon signed with `codesign -s - cbrun/cbrun`; the program that runs it (Terminal, VS Code) needs access to
+removable volumes for the Picos, which macOS asks for once.
+
 ## One readable file
 
 `cbelle.c` is split into four groups. Each section in them starts with a heading that says what it contains:
@@ -149,4 +172,6 @@ commit.
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). The consoles in `cbrun/consoles` are under the MIT license too
+([cbrun/consoles/LICENSE](cbrun/consoles/LICENSE)); the files of the WiFi chip of the Pico W in
+`cbrun/consoles/infineon` are under the Infineon Permissive Binary License.

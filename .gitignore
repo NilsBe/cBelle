@@ -9,3 +9,7 @@ examples/**/*
 !examples/**/
 !examples/**/*.c
 __pycache__/
+# cbrun, translated by cbelle next to its source
+cbrun/cbrun
+cbrun/cbrun.exe
+cbrun/cbrun.map

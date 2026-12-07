@@ -1,0 +1,6 @@
+esp32      19296 bytes at 0x01000  crc 0x3E9A4D6C  esp32.img
+esp32s3    19056 bytes at 0x00000  crc 0x26FCEDC3  esp32s3.img
+esp32c3    20480 bytes at 0x00000  crc 0x439E085D  esp32c3.img
+esp32s31   20400 bytes at 0x02000  crc 0x16D3201F  esp32s31.img
+pico       31668 bytes at 0x00000  crc 0x1CA8B872  pico.uf2
+pico2      31468 bytes at 0x00000  crc 0x2BA8973A  pico2.uf2

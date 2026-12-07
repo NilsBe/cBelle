@@ -78,6 +78,30 @@ Die Aufgaben stehen in `.vscode/tasks.json`; sie rufen `.vscode/run.cmd` (Window
 macOS) auf, die auch ohne VS Code gehen: `sh .vscode/run.sh examples/common/hanoi.c`. Ein Programm in VS Code zu
 debuggen geht nicht: cBelle schreibt keine Debug-Informationen, die VS Code liest.
 
+## Auf dem Board: cbrun
+
+`cbrun` (in [`cbrun/`](cbrun)) bringt ein Programm über den USB-Anschluss des Boards auf das Board und startet es,
+unter Windows, Linux und macOS. Es ist im C von cBelle geschrieben und wird von cbelle übersetzt; weitere Werkzeuge
+sind nicht nötig.
+
+```sh
+bin/cbelle-linux-x64 cbrun/cbrun.c cbrun/cbrun --target linux-x64 -I lib/linux -I lib     # cbrun selbst, einmal
+cbrun/cbrun prepare /dev/ttyUSB0 esp32                                                      # einmal je Board
+bin/cbelle-linux-x64 examples/common/blink.c blink --map blink.map --target esp32 -I lib/esp32 -I lib
+cbrun/cbrun /dev/ttyUSB0 blink           # ins RAM und gestartet; die Ausgabe des Boards folgt
+cbrun/cbrun /dev/ttyUSB0 blink --boot    # in den Flash: das Programm startet nach jedem Reset
+```
+
+`cbrun prepare` schreibt die Konsole von Asmonite auf das Board (`esp32`, `esp32s3`, `esp32c3`, `esp32s31`, `pico`,
+`pico2`): bei den ESP-Boards über ihr Boot-ROM, bei den Picos als UF2-Datei auf das Laufwerk ihres USB-Boots. Die
+Konsole stellt `print`, `millis`, die Pins, Dateien und WiFi bereit. Ein Board mit der aktuellen Konsole behält sie
+und seine Dateien. Ein Pico ohne die Konsole wird mit gedrückter Taste BOOTSEL eingesteckt.
+
+Unter Windows heißt der Port etwa `COM14`, und cbrun entsteht mit `bin\cbelle.exe cbrun/cbrun.c cbrun/cbrun.exe
+-I lib/windows -I lib`. Unter macOS entsteht cbrun mit `--target macos-x64` oder `macos-arm64` und `-I lib/macos`
+und wird auf Apple Silicon mit `codesign -s - cbrun/cbrun` signiert; das Programm, das es startet (Terminal, VS Code),
+braucht für die Picos den Zugriff auf Wechselmedien, nach dem macOS einmal fragt.
+
 ## Eine lesbare Datei
 
 `cbelle.c` gliedert sich in vier Gruppen. Jeder Abschnitt darin beginnt mit einer Überschrift, die seinen Inhalt nennt:
@@ -153,4 +177,6 @@ Prüfungen laufen bei jeder Änderung in GitHub Actions.
 
 ## Lizenz
 
-MIT, siehe [LICENSE](LICENSE).
+MIT, siehe [LICENSE](LICENSE). Die Konsolen in `cbrun/consoles` stehen ebenfalls unter der MIT-Lizenz
+([cbrun/consoles/LICENSE](cbrun/consoles/LICENSE)); die Dateien des WiFi-Chips des Pico W in
+`cbrun/consoles/infineon` unter der Infineon Permissive Binary License.

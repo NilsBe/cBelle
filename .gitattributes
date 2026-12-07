@@ -12,3 +12,9 @@ bin/cbelle-macos-x64 binary
 bin/cbelle-macos-arm64 binary
 bin/cbelle.map -text
 bin/cbelle-linux-x64.map -text
+# what cbrun prepare puts onto a board: the consoles, the files of the WiFi chip and the help files (with CRLF, as the
+# board has them)
+cbrun/consoles/*.img binary
+cbrun/consoles/*.uf2 binary
+cbrun/consoles/*.help binary
+cbrun/consoles/infineon/*.bin binary

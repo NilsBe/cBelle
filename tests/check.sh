@@ -380,4 +380,44 @@ else
     echo "   (no g++ here)"
 fi
 
+echo "13. cbrun (the uploader, cbrun/cbrun.c): translated for Windows, Linux and macOS; on Linux x64 with python3 its"
+echo "    tests without a board: a console (fake_console.py: blink into the RAM and into the flash), the boot ROM of"
+echo "    the ESP boards and the Picos with their drive (fake_rom.py, fake_pico.py: cbrun prepare)"
+"$T/cbelle_a" cbrun/cbrun.c "$T/cbrun.exe" -I lib/windows/ -I lib/
+for t in linux-x86 linux-x64 linux-arm linux-arm64; do
+    "$T/cbelle_a" cbrun/cbrun.c "$T/cbrun_$t" --target $t -I lib/linux/ -I lib/
+done
+for t in macos-x64 macos-arm64; do "$T/cbelle_a" cbrun/cbrun.c "$T/cbrun_$t" --target $t -I lib/macos/ -I lib/; done
+L6="$(uname -s)/$(uname -m)"
+if command -v python3 > /dev/null && [ -e /lib64/ld-linux-x86-64.so.2 ] && [ "$L6" = "Linux/x86_64" ]; then
+    C="$T/cbrun_linux-x64"
+    chmod +x "$C"
+    for b in esp32 pico2; do
+        "$T/cbelle_a" $EX/common/blink.c "$T/blink_$b" --map "$T/blink_$b.map" --target $b -I lib/$b/ -I lib/
+    done
+    python3 cbrun/fake_console.py "$C" "$T/blink_esp32"
+    python3 cbrun/fake_console.py "$C" "$T/blink_pico2" --boot
+    while read -r board rest; do
+        python3 cbrun/fake_rom.py "$C" $board cbrun/consoles $rest
+    done << 'EOF'
+esp32 --console none --fs none
+esp32s3 --console old --refuse 5
+esp32c3 --console same --fs help
+esp32s31 --console same --force
+esp32 --console same --fs none
+esp32c3 --chip 9
+EOF
+    while read -r board rest; do
+        python3 cbrun/fake_pico.py "$C" $board cbrun/consoles $rest
+    done << 'EOF'
+pico --console none --fs none
+pico2 --console old --w
+pico --console same --fs help
+pico2 --console same --fs help --w --force
+pico --console old
+EOF
+else
+    echo "   (no Linux on x64 with python3 here: translated only)"
+fi
+
 echo "OK ($(wc -l < cbelle.c) lines, $(wc -c < "$T/b.exe") bytes)"

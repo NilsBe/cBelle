@@ -316,6 +316,16 @@ for %%p in (args bench blink hello runs) do (
 bin\cbelle.exe cbelle.c "%T%\cbelle_m8" --target macos-arm64 || goto failed
 bin\cbelle.exe tests\longlong_test.c "%T%\longlong_test_m8" --target macos-arm64 || goto failed
 
+echo 15d. cbrun (the uploader, cbrun\cbrun.c) translates for Windows, Linux and macOS (check.sh runs its tests without
+echo     a board)
+bin\cbelle.exe cbrun\cbrun.c "%T%\cbrun.exe" -I lib\windows -I lib || goto failed
+for %%t in (linux-x86 linux-x64 linux-arm linux-arm64) do (
+    bin\cbelle.exe cbrun\cbrun.c "%T%\cbrun_%%t" --target %%t -I lib\linux -I lib || goto failed
+)
+for %%t in (macos-x64 macos-arm64) do (
+    bin\cbelle.exe cbrun\cbrun.c "%T%\cbrun_%%t" --target %%t -I lib\macos -I lib || goto failed
+)
+
 if "%CC%"=="" goto done
 echo 16. stage A with %CC%: its translation of cbelle.c is the delivered cbelle.exe
 "%CC%" -std=c99 -pedantic -Wall -Wextra -Wno-strict-prototypes -funsigned-char -fwrapv -Dmain=cbelle_main -c cbelle.c -o "%T%\cbelle.o" || goto failed

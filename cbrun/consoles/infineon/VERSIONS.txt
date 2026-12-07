@@ -1,0 +1,25 @@
+The firmware of the WiFi chip of the Raspberry Pi Pico W and Pico 2 W (Infineon CYW43439), for the WiFi of the
+consoles of Asmonite on these boards. The files are unchanged, as their source has them.
+
+Source: https://github.com/embassy-rs/embassy, folder cyw43-firmware, commit
+f51a37a2fb4a9663b67e29086e77f855478ef9e0 (2026-04-21); Embassy took them from
+https://github.com/georgerobotics/cyw43-driver/tree/main/firmware (wb43439A0_7_95_49_00_combined.h).
+Downloaded 2026-11-15.
+
+License: the Infineon Permissive Binary License 1.0 (LICENSE-permissive-binary-license-1.0.txt): use and
+redistribution in binary form without modification, with the copyright notice and the disclaimer; no reverse
+engineering, decompilation or disassembly. README.md is the one of the source folder.
+
+File                  Bytes   SHA-256
+43439A0.bin          231077   5555e0261da2610a500d68c18d895cace0152bbefbf76f4aa683ebce77e3d7eb
+43439A0_clm.bin         984   e712b3d218e8b1e2747b092e03b8b0afcb8c8c8e355d2a4a0d47b493800f3f89
+nvram_rp2040.bin        742   4904bdbb0c937bd0ac2eb2a1d62f2da4dd90e32082384e02874e8d671b0f330d
+nvram_rp2040.txt        739   6c6fa729638b8ec80349c51ed4dd67a51d7b63688fdb60707455b7b3dfa53308
+
+nvram_rp2040.bin: the NVRAM of the board (the crystal 37.4 MHz, the power of the antenna, ccode=ALL ...), the text of
+nvram_rp2040.txt as the chip takes it (the lines with a 0 after each); the same folder and commit. Its macaddr is a
+placeholder of the driver: the chip takes its own MAC from its OTP.
+
+43439A0.bin: "43439a0-roml/sdio-g-pool-p2p-idsup-idauth-pktfilter-keepalive-aoe-lpc-swdiv-srfast-fuart-btcx-noclminc-
+clm_min-fbt-mfp-sae-wowlpf-tko-nvd-btsdio Version: 7.95.61 (abcd531 CY) CRC: 4528a809 Date: Wed 2023-01-11" (the
+text in the file). 43439A0_clm.bin: the CLM data (the channels and the power per country), it starts with "BLOB".
