@@ -654,7 +654,9 @@ void msg_number(int v) {
     msg_str(decimal_text((unsigned)v));
 }
 
+// the text of token k; a number (it keeps its value, not its text) in decimal
 void msg_token(int k) {
+    if (toks[k].kind == TK_NUMBER && !toks[k].wide) msg_str(decimal_text((unsigned)toks[k].value));
     for (int i = 0; i < toks[k].length; i++) msg_char(pool[toks[k].start + i]);
 }
 
@@ -846,8 +848,8 @@ void copy_name(char *dst, char *s) {
     str_copy(dst, s);
 }
 
-// the name of the program: the one of the source with .exe instead of its extension (exe 0, a board: without one)
-void exe_name(int exe) {
+// the name of the program: the one of the source with .exe instead of its extension (with_dot_exe 0: without one)
+void set_output_name(int with_dot_exe) {
     int i = 0, dot = -1;
     while (source_name[i] != 0) {
         if (source_name[i] == '.') dot = i;
@@ -857,7 +859,7 @@ void exe_name(int exe) {
     if (dot < 0) dot = i;
     if (dot + 5 > NAME_ROOM) file_error(source_name, "the name is too long");
     for (int j = 0; j < dot; j++) output_name[j] = source_name[j];
-    if (exe) str_copy(output_name + dot, ".exe");
+    if (with_dot_exe) str_copy(output_name + dot, ".exe");
     else output_name[dot] = 0;
 }
 
@@ -5807,6 +5809,7 @@ int emit_name(int k, int l, int s) {
 
 // "[i]" behind a pointer of type t (in eax): the pointer and the index onto the stack; the size of an element
 int index_of(int k, int t) {
+    if (!is_pointer(t) && tok_is(k, "(")) err_here("only a pointer or an array takes an index");
     if (!is_pointer(t)) err_name(k, " is no pointer: only a pointer or an array takes an index");
     token++;
     emit_push();
@@ -5935,6 +5938,16 @@ int postfix(int k, int t, int keep) {
     return t;
 }
 
+// "(e)" (the token at the "(") and the chain behind it: (p + 1)->field, (p + 1)[i], (q)->next; e is a value in eax,
+// the chain goes on from it as from the value of a call (keep as in postfix). The type.
+int paren_postfix(int keep) {
+    int k = token;
+    token++;
+    int t = expr();
+    expect(")");
+    return postfix(k, t, keep);
+}
+
 int primary() {
     if (is_word("sizeof")) {
         emit_number((unsigned)parse_sizeof());
@@ -5961,12 +5974,7 @@ int primary() {
         token++;
         return TY_PCHAR;
     }
-    if (is_op("(")) {
-        token++;
-        int t = expr();
-        expect(")");
-        return t;
-    }
+    if (is_op("(")) return paren_postfix(0);
     if (toks[token].kind != TK_NAME) err_here("a value expected");
     int k = expect_name(), l = find_local(k), s = -1;
     if (l < 0) {
@@ -5977,16 +5985,21 @@ int primary() {
     return postfix(k, emit_name(k, l, s), 0);
 }
 
-// &place: the address of an element, a field or a global struct (&buf[i], &p->n, &g, &a[i]); its pointer type
+// &place: the address of an element, a field or a global struct (&buf[i], &p->n, &g, &a[i], &(p + 1)->n); its
+// pointer type
 int address_of() {
     int op = token;
     token++;
-    int k = expect_name(), l = find_local(k), s = -1;
-    if (l < 0) {
-        s = lookup_declared(k);
-        if (s < 0) fail_name(toks[k].line, k, " is not known");
+    int t = TY_NONE;
+    if (is_op("(")) t = paren_postfix(1);
+    else {
+        int k = expect_name(), l = find_local(k), s = -1;
+        if (l < 0) {
+            s = lookup_declared(k);
+            if (s < 0) fail_name(toks[k].line, k, " is not known");
+        }
+        t = postfix(k, emit_name(k, l, s), 1);
     }
-    int t = postfix(k, emit_name(k, l, s), 1);
     if (chain_size == 0) err_here("& takes an element, a field or a global struct: &p[i], &p->field, &g");
     int p = TY_PINT;
     if (t >= TY_SVAL) p = TY_SPTR + t - TY_SVAL;
@@ -6556,6 +6569,15 @@ void simple_statement() {
         size = chain_size;
         fields = 1;
         end = token;
+        emit_push();
+    } else if (is_op("(")) {
+        // (p + 1)->f, (p + 1)[i]: the place of the chain behind a value in parentheses
+        t = paren_postfix(1);
+        size = chain_size;
+        fields = 1;
+        end = chain_end;
+        if (size == 0) err_here("a value in parentheses is assigned through its chain: (p + 1)->field, (p + 1)[i]");
+        if (t >= TY_SVAL) err_here("a struct or an array cannot be assigned: its fields or elements can");
         emit_push();
     } else {
         k = expect_name();
@@ -8353,7 +8375,7 @@ int main() {
     read_source();
     lex();
     if (gui && !windows()) fail(gui_line, "#pragma subsystem windows: only for a program for Windows");
-    if (output_name[0] == 0) exe_name(windows());
+    if (output_name[0] == 0) set_output_name(windows());
     first_pass();
     second_pass();
     write_output();

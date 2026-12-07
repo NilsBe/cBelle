@@ -72,8 +72,8 @@ cb() {
 for TG in $TARGETS; do
 L="-I lib/macos/ -I lib/"
 echo "$TG"
-echo "3. board_test.c, struct_test.c, console_test.c, longlong_test.c: their .out"
-for p in board_test struct_test; do
+echo "3. board_test.c, struct_test.c, stage_a_test.c, console_test.c, longlong_test.c: their .out"
+for p in board_test struct_test stage_a_test; do
     cb tests/$p.c "$T/$p" $L
     "$T/$p" > "$T/$p.txt"
     tr -d '\r' < tests/$p.out | cmp - "$T/$p.txt"

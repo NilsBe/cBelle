@@ -28,8 +28,9 @@ as on Windows.
   occupies whole 4-byte words, matching 32-bit C layout. `struct` variables (`struct node g;`) and `struct` arrays
   (`struct node nodes[10];`) exist only at file scope. Elsewhere, use a pointer (`struct node *p`), including for
   parameters and return values. Member access uses `g.value`, `nodes[i].name[j]`, `p->next->value`, or `p[i].value`,
-  including on the left-hand side of `=`. `&g`, `&nodes[i]`, `&p->value`, and `&text[i]` take addresses, and
-  `sizeof(struct node)` yields a constant byte size. Board registers can use a `struct` pointer such as
+  also behind a call or parentheses (`f()->value`, `(p + 1)->value`, `(p + 1)[i]`), including on the left-hand side
+  of `=`. `&g`, `&nodes[i]`, `&p->value`, and `&text[i]` take addresses, and `sizeof(struct node)` yields a
+  constant byte size. Board registers can use a `struct` pointer such as
   `struct uart *u = (struct uart *)0x60000000;`.
 - **`long long`** is available only on the 64-bit targets: `windows-x64`, `windows-arm64`, `linux-x64`,
   `linux-arm64`, `macos-x64`, and `macos-arm64`.
