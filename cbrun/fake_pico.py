@@ -4,7 +4,7 @@ of Asmonite and the drive of its USB boot (BOOTSEL).
 
 usage:
     python3 cbrun/fake_pico.py <cbrun> pico|pico2 <folder> [--console none|old|same] [--fs none|empty|help]
-                               [--w] [--force]
+                               [--w] [--force] [--no-port]
 
 <folder> is the one with <board>.uf2, <board>.help, consoles.txt and infineon/ (cbrun/consoles). cbrun prepare is
 started on the pseudo terminal with USER=../tmp/fakepico-<pid>: its path /media/$USER/RPI-RP2/ is then
@@ -89,11 +89,12 @@ def main():
     fs = option(args, "--fs", "empty")
     w = "--w" in args
     force = "--force" in args
-    for flag in ("--w", "--force"):
+    no_port = "--no-port" in args       # cbrun prepare - <board>: the Pico in its USB boot, only the console
+    for flag in ("--w", "--force", "--no-port"):
         if flag in args:
             args.remove(flag)
     if len(args) != 3 or args[1] not in FAMILY or start not in ("none", "old", "same") or \
-            fs not in ("none", "empty", "help"):
+            fs not in ("none", "empty", "help") or (no_port and start != "none"):
         raise SystemExit(__doc__)
     cbrun, board, folder = args
     family = FAMILY[board]
@@ -136,7 +137,8 @@ def main():
     tty.setraw(slave)
     port = os.ttyname(slave)
     env = dict(os.environ, USER="../" + base.lstrip("/"))
-    proc = subprocess.Popen([cbrun, "prepare", port, board, folder] + (["--force"] if force else []),
+    command = [cbrun, "prepare", "-" if no_port else port, board, folder] + (["--force"] if force else [])
+    proc = subprocess.Popen(command,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
     flashed = False
     speed = None
@@ -240,6 +242,11 @@ def main():
         fail("the console was %swritten: %s" % ("" if flashed else "not ", text))
     if flash != console_bytes:
         fail("the flash is not the console")
+    if no_port:
+        if seen != ["uf2"]:
+            fail("with the port -: only the UF2 file, not %s" % " ".join(seen))
+        print("OK: %s, port -: %s" % (board, " ".join(seen)))
+        return
     for name, data in want.items():
         if files is None or files.get(name) != data:
             fail("%s on the board is not the one wanted: %s" % (name.decode(), text))

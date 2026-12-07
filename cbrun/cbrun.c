@@ -44,8 +44,9 @@
 //
 // cbrun prepare, the Picos: the console as <folder>/<board>.uf2 onto the drive of the USB boot (BOOTSEL): a Pico with
 // the console gets there by 1200 baud at its port, one without it is plugged in with BOOTSEL held. A Pico W also gets
-// the files of its WiFi chip (<folder>/infineon). On macOS the program that runs cbrun (the Terminal, VS Code) needs
-// the access to removable volumes: macOS asks once.
+// the files of its WiFi chip (<folder>/infineon). The port - (cbrun prepare - pico) is for a Pico in its USB boot whose
+// port is not known yet: cbrun writes the console and ends; then cbrun prepare at the new port does the files. On
+// macOS the program that runs cbrun (the Terminal, VS Code) needs the access to removable volumes: macOS asks once.
 #include "console.c"
 
 #ifdef _WIN32
@@ -117,6 +118,7 @@ char program[FILE_ROOM];        // the file of cbelle
 char image[FILE_ROOM + 64];     // the program as a file for the console (--boot)
 char map_text[MAP_ROOM];        // its map
 char port_name[72];             // \\.\COM14, /dev/ttyACM0
+int no_port = 0;                // cbrun prepare - pico: a Pico in its USB boot, the port of its console not known yet
 char file_name[200];
 char map_name[204];
 char name_field[NAME_FIELD];    // the name of the file on the board
@@ -1504,6 +1506,7 @@ void prepare_pico(int rp2350) {
         println(")");
     } else {
         drive_hint();
+        if (no_port) fail("the drive of the USB boot is not there: hold BOOTSEL while you plug the Pico in");
         if (!try_open_port())
             fail("the port does not open. A Pico without the console: hold BOOTSEL while you plug it in, then again");
         data[0] = 3;
@@ -1539,6 +1542,11 @@ void prepare_pico(int rp2350) {
     int start = millis();
     while (is_boot_drive() && millis() - start < 10000) wait_ms(250);
     if (is_boot_drive()) fail("the drive took the UF2 file, but the Pico did not start it");
+    if (no_port) {
+        // the port of the console is a new one of the system: cbrun prepare at it does the rest
+        println("cbrun: the console runs; its files: cbrun prepare <its port> again");
+        return;
+    }
     print("cbrun: waiting for the console");
     if (!reconnect(20000)) {
         println("");
@@ -1628,6 +1636,7 @@ void usage() {
     println("  cbrun prepare <port> <board> [folder] [--force]   once per board: the console onto it (esp32,");
     println("                                    esp32s3, esp32c3, esp32s31, pico, pico2) from <folder> (else");
     println("                                    consoles or cbrun/consoles); the same console stays unless --force");
+    println("                                    (port - : a Pico in its USB boot, only the console)");
     exit(2);
 }
 
@@ -1654,6 +1663,9 @@ int main() {
         rest = next_word(rest, port_name + 4, 64);
         rest = next_word(rest, board_name, 24);
         if (port_name[4] == 0 || board_name[0] == 0) usage();
+        no_port = same_text(port_name + 4, "-");
+        if (no_port && !same_text(board_name, "pico") && !same_text(board_name, "pico2"))
+            fail("the port - (none yet) is for a Pico in its USB boot only");
         while (rest[0] != 0) {
             rest = next_word(rest, file_name, 200);
             if (same_text(file_name, "--force")) {

@@ -415,6 +415,7 @@ pico2 --console old --w
 pico --console same --fs help
 pico2 --console same --fs help --w --force
 pico --console old
+pico2 --console none --no-port
 EOF
 else
     echo "   (no Linux on x64 with python3 here: translated only)"
