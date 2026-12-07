@@ -397,6 +397,10 @@ if command -v python3 > /dev/null && [ -e /lib64/ld-linux-x86-64.so.2 ] && [ "$L
     done
     python3 cbrun/fake_console.py "$C" "$T/blink_esp32"
     python3 cbrun/fake_console.py "$C" "$T/blink_pico2" --boot
+    # --board: the console names its board (packet H); another one ends cbrun, no H (ESP32, S3) is no check
+    python3 cbrun/fake_console.py "$C" "$T/blink_pico2" --board pico2 "Raspberry Pi Pico 2 W"
+    python3 cbrun/fake_console.py "$C" "$T/blink_pico2" --board pico "Raspberry Pi Pico 2"
+    python3 cbrun/fake_console.py "$C" "$T/blink_esp32" --boot --board esp32 ""
     while read -r board rest; do
         python3 cbrun/fake_rom.py "$C" $board cbrun/consoles $rest
     done << 'EOF'

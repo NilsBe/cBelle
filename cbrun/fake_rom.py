@@ -171,6 +171,10 @@ class Board:
         self.note(c)
         if c == "P":
             return packet("k", b"Asmonite console 7")
+        if c == "H":
+            # the board: the consoles of the C3 and the S31 name theirs, the ESP32 and the S3 know no H
+            names = {5: b"ESP32-C3", 32: b"ESP32-S31"}
+            return packet("k", names[self.chip]) if self.chip in names else packet("e", b"Unknown packet.")
         if c == "K":
             at, count = struct.unpack("<II", data)
             if at != self.offset or count != len(self.image):

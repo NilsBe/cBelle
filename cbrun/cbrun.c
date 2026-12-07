@@ -17,6 +17,8 @@
 //   cbrun COM14 blink [args]       into the RAM and started (a reset of the board ends it), args for args()
 //   cbrun COM14 blink --boot       as a file into the flash of the board, the program after every reset, started
 //
+// With --board pico2 (cbrun --board pico2 COM5 blink) cbrun ends when the board at the port is another one: the consoles
+// of the Pico, the Pico 2, the ESP32-C3 and the ESP32-S31 name their board (packet H). cbrun prepare checks it too.
 // Then what the board writes comes here, until Ctrl+C (the program on the board goes on). The port: COM14 on
 // Windows, /dev/ttyUSB0 or /dev/ttyACM0 on Linux, /dev/cu.usbserial-0001 or /dev/cu.usbmodem1101 on macOS.
 //
@@ -47,6 +49,9 @@
 // the files of its WiFi chip (<folder>/infineon). The port - (cbrun prepare - pico) is for a Pico in its USB boot whose
 // port is not known yet: cbrun writes the console and ends; then cbrun prepare at the new port does the files. On
 // macOS the program that runs cbrun (the Terminal, VS Code) needs the access to removable volumes: macOS asks once.
+//
+// cbrun debug <port> <board> is a bridge for a debugger (the extension for VS Code): stdin to the port, the port to
+// stdout; the debugger loads the program and speaks with the debug monitor of the console itself.
 #include "console.c"
 
 #ifdef _WIN32
@@ -1074,11 +1079,67 @@ void load_help() {
 // the console answers P within ms: 1, else 0
 int console_answers(int ms) {
     int start = millis();
+    int sent = 0;
     while (millis() - start < ms) {
-        if (ask('P', 0, 300) == 'k') return 1;
+        sent++;
+        if (ask('P', 0, 300) == 'k') {
+            // a console that answered late (it had just started, as after prepare): the answers to the P before come
+            // after this one; read here, else the next packet takes one of them for its answer
+            if (sent > 1) {
+                while (read_packet(400) >= 0) wait_ms(1);
+            }
+            return 1;
+        }
         wait_ms(50);
     }
     return 0;
+}
+
+// the board a console names (packet H): "pico", "pico2", "esp32c3", "esp32s31"; "" when it does not say (the consoles of
+// the ESP32 and of the ESP32-S3 have no H, older consoles neither). Its text in board_said.
+char board_said[64];
+
+int starts_with(const char *s, const char *start) {
+    int i = 0;
+    while (start[i] != 0) {
+        if (s[i] != start[i]) return 0;
+        i++;
+    }
+    return 1;
+}
+
+char *board_answer() {
+    board_said[0] = 0;
+    if (ask('H', 0, 1000) != 'k') return "";
+    int n = answer_length;
+    if (n > 63) n = 63;
+    for (int i = 0; i < n; i++) board_said[i] = answer[3 + i];
+    board_said[n] = 0;
+    if (starts_with(board_said, "Raspberry Pi Pico 2")) return "pico2";
+    if (starts_with(board_said, "Raspberry Pi Pico")) return "pico";
+    if (starts_with(board_said, "ESP32-C3")) return "esp32c3";
+    if (starts_with(board_said, "ESP32-S31")) return "esp32s31";
+    return "";
+}
+
+// the board that was named (prepare, --board) is the one at the port, as far as its console says; else cbrun ends: a
+// program or a console of another board would not run there
+void check_board() {
+    if (board_name[0] == 0) return;
+    char *b = board_answer();
+    if (b[0] == 0 || same_text(b, board_name)) return;
+    print("cbrun: the board at this port is a ");
+    print(board_said);
+    print(", not a ");
+    if (same_text(board_name, "pico")) println("Raspberry Pi Pico");
+    else if (same_text(board_name, "pico2")) println("Raspberry Pi Pico 2");
+    else if (same_text(board_name, "esp32c3")) println("ESP32-C3");
+    else if (same_text(board_name, "esp32s31")) println("ESP32-S31");
+    else if (same_text(board_name, "esp32s3")) println("ESP32-S3");
+    else if (same_text(board_name, "esp32")) println("ESP32");
+    else println(board_name);
+    println("       (programs and consoles differ from board to board: translate the program for that board)");
+    exit(1);
 }
 
 // after the reset into the program: the port anew (a board at its own USB leaves the USB for a moment; under WSL some
@@ -1515,6 +1576,7 @@ void prepare_pico(int rp2350) {
         port_purge();
         if (!console_answers(1500))
             fail("no console answers on this port. A Pico without it: hold BOOTSEL while you plug it in, then again");
+        check_board();
         put32(data, 0);
         put32(data + 4, console_length);
         if (!force && ask('K', 8, 3000) == 'k' && answer_length == 4 && get32(answer + 3) == console_crc) {
@@ -1608,6 +1670,7 @@ void prepare() {
     wait_ms(300);
     port_purge();
     if (console_answers(1500)) {
+        check_board();
         put32(data, flash_offset);
         put32(data + 4, (unsigned)n);
         if (ask('K', 8, 3000) == 'k' && answer_length == 4 && get32(answer + 3) == crc32(image, n)) current = 1;
@@ -1628,15 +1691,84 @@ void prepare() {
 
 // ---------- the program ----------
 
+// ---------- debug: a bridge between a debugger (the extension for VS Code) and the console ----------
+
+// The bytes of stdin go to the port, the bytes of the port to stdout, as they are: the debugger speaks the packets of
+// the console and of its debug monitor itself. When stdin ends (the debugger is gone), a program that still runs
+// under the monitor stops (Ctrl+C) and ends (packet k): the console is at its prompt again.
+char bridge_in[1024];
+#ifdef _WIN32
+int PeekNamedPipe(unsigned h, char *buf, unsigned size, char *got, char *avail, char *left);
+char pipe_avail[4];
+char pipe_got[4];
+
+void bridge() {
+    unsigned in = GetStdHandle(-10);
+    unsigned out = GetStdHandle(-11);
+    timeouts[2] = 2;            // a read waits up to 2 ms for its first byte: then stdin is looked at
+    SetCommTimeouts(port, timeouts);
+    while (1) {
+        if (ReadFile(port, in_bytes, 256, done_count, 0) == 0) return;      // the board is gone
+        int n = (int)get32(done_count);
+        if (n > 0) WriteFile(out, in_bytes, (unsigned)n, done_count, 0);
+        if (PeekNamedPipe(in, 0, 0, 0, pipe_avail, 0) == 0) return;          // stdin has ended
+        int a = (int)get32(pipe_avail);
+        if (a > 0) {
+            if (a > 1024) a = 1024;
+            if (ReadFile(in, bridge_in, (unsigned)a, pipe_got, 0) == 0) return;
+            port_write(bridge_in, (int)get32(pipe_got));
+        }
+    }
+}
+#else
+int poll(char *fds, unsigned n, int ms);
+char poll_fds[16];              // two struct pollfd: the fd, the events (POLLIN 1), what came (at 6 and 14)
+
+void bridge() {
+    while (1) {
+        put32(poll_fds, 0);
+        put32(poll_fds + 4, 1);
+        put32(poll_fds + 8, port);
+        put32(poll_fds + 12, 1);
+        poll(poll_fds, 2, 1000);
+        if (poll_fds[14] & 0x38) return;                // POLLERR, POLLHUP, POLLNVAL: the board is gone
+        if (poll_fds[14] & 1) {
+            int n = read((int)port, in_bytes, 256);
+            if (n > 0) write(1, in_bytes, (unsigned)n);
+        }
+        if (poll_fds[6] & 0x39) {
+            int a = read(0, bridge_in, 1024);
+            if (a <= 0) return;                         // stdin has ended
+            port_write(bridge_in, a);
+        }
+    }
+}
+#endif
+
+void debug_bridge() {
+    open_port();
+    bridge();
+    data[0] = 3;
+    port_write(data, 1);
+    wait_ms(300);
+    send_packet('k', 0);
+    // what the console answers is read here (the next one to open the port would get it)
+    int start = millis();
+    while (millis() - start < 500) read_some();
+    close_port();
+}
+
 void usage() {
     println("cbrun: a program of cbelle onto the board (ESP32, ESP32-S3, ESP32-C3, ESP32-S31, Pico, Pico 2), started");
     println("  cbrun <port> <program> [args]     into the RAM: cbrun COM14 blink (blink.map next to it),");
     println("                                    cbrun /dev/ttyUSB0 blink, cbrun /dev/cu.usbmodem1101 blink");
     println("  cbrun <port> <program> --boot     into the flash: the program after every reset");
+    println("  cbrun --board <board> <port> ...  the same, when the board at the port is this one (its console says)");
     println("  cbrun prepare <port> <board> [folder] [--force]   once per board: the console onto it (esp32,");
     println("                                    esp32s3, esp32c3, esp32s31, pico, pico2) from <folder> (else");
     println("                                    consoles or cbrun/consoles); the same console stays unless --force");
     println("                                    (port - : a Pico in its USB boot, only the console)");
+    println("  cbrun debug <port> <board>        a bridge for a debugger: stdin to the port, the port to stdout");
     exit(2);
 }
 
@@ -1659,6 +1791,21 @@ void make_port_name() {
 
 int main() {
     char *rest = next_word(args(), port_name + 4, 64);
+    // --board pico2: the program is for this board (its console says which it is: packet H)
+    if (same_text(port_name + 4, "--board")) {
+        rest = next_word(rest, board_name, 24);
+        rest = next_word(rest, port_name + 4, 64);
+    }
+    if (same_text(port_name + 4, "debug")) {
+        rest = next_word(rest, port_name + 4, 64);
+        rest = next_word(rest, board_name, 24);
+        if (port_name[4] == 0 || board_name[0] == 0) usage();
+        pico = board_name[0] == 'p';
+        make_crc_table();
+        make_port_name();
+        debug_bridge();
+        return 0;
+    }
     if (same_text(port_name + 4, "prepare")) {
         rest = next_word(rest, port_name + 4, 64);
         rest = next_word(rest, board_name, 24);
@@ -1730,6 +1877,7 @@ int main() {
         if (!there) wait_ms(100);
     }
     if (!there) fail("no console of Asmonite answers on this port (Prepare Board in Asmonite, once)");
+    check_board();
 
     int bytes = 0;
     if (boot) bytes = run_from_flash();
