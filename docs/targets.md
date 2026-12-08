@@ -18,9 +18,10 @@
 | `pico`, `pico2` | RAM image starting at 0x20000000 | Thumb-1 | console functions at fixed addresses |
 | `esp32`, `esp32s3` | code in IRAM, data in DRAM | Xtensa (windowed calls) | same as above |
 | `esp32c3`, `esp32s31` | single image at 0x40380000 (C3) or 0x2F000000 (S31) | RISC-V (RV32IM) | same as above |
+| `wasm32-wasi` | WebAssembly module (`.wasm`) for WASI | wasm32 | imports of `wasi_snapshot_preview1` |
 
 Without a second path argument, output names follow the source file: `hello.c` produces `hello.exe` on Windows, and
-`hello` on Linux, macOS, and boards.
+`hello` on Linux, macOS, and boards, `hello.wasm` for WebAssembly.
 
 ## Memory model: 32-bit `int` and pointers across targets
 
@@ -92,6 +93,30 @@ directly. Values sign-extend when a system call expects 64 bits.
   bootstrap: on Apple Silicon for `macos-arm64` natively, and for `macos-x64` too if Rosetta 2 is installed.
 - Debugging on macOS is not there yet.
 
+## WebAssembly
+
+- `wasm32-wasi` emits a WebAssembly module that runs under WASI: in Node (`node tests/wasm_run.mjs hello.wasm`), in
+  wasmtime, or in a browser with a WASI layer. Bodyless function declarations are imports of
+  `wasi_snapshot_preview1` (or of the module named by `#pragma import <module>`), with their parameters as `i32`; the
+  64-bit parameters of WASI (`fd_seek`, `path_open`, `clock_time_get`, ...) are known by name and widened. Variadic
+  `...` is not possible there.
+- `-I lib/wasi -I lib` gives the console helpers: `print`, `put_char`, `get_char`, `args`, `millis`, the files
+  (`file_read`, `file_write`, `file_size`, in the folder the runtime gives as fd 3, in Node the current folder) and
+  `exit`; `#include "malloc.c"` gives `malloc` and `free`, which grow the memory with `memory.grow`. The builtins
+  `wasm_memory_size()` and `wasm_memory_grow(pages)` are those two instructions.
+- cBelle itself as a module: `bin/cbelle.wasm` (its system layer `OVER_WASI` in `cbelle.c`) translates `cbelle.c` in
+  Node into the same bytes as `cbelle.exe` (`node tests/wasm_run.mjs bin/cbelle.wasm cbelle.c c.exe`), also into
+  itself; `check.cmd` and `check.sh` check both fixed points.
+- [web/](../web/) is the page with the compiler in the browser: `python web/build.py` writes `web/out/`, a static page
+  (cbelle.wasm, the library, examples, its own WASI over a file system in memory, a worker); served from any web
+  server (`python -m http.server --directory web/out`). Tested in Chrome, Edge and Firefox (`web/test_browser.mjs`),
+  the WASI of the page in Node with `web/test_web.mjs`.
+- The code keeps the model of x86: the value of an expression in a local, the operands that wait and the arguments of a
+  call on a stack in the linear memory, each function of the program of type `() -> i32`. WebAssembly has no free
+  jumps, so each function is a loop around one block per label with a `br_table` at its start: a jump sets the number
+  of its label and branches back to the loop. The data starts at address 1024, the stack (1 MB) above it.
+- The plan: [plan_wasm.md](../plan_wasm.md) (stages 1 to 4 done; stage 5, structured blocks for speed, later).
+
 ## Boards
 
 Boards have no operating system or DLLs. Programs run on the [Asmonite](https://github.com/NilsBe/asmonite) console on
@@ -107,3 +132,4 @@ the board and call console routines at fixed addresses declared with `#pragma at
 | A64 | `windows-arm64`, `linux-arm64`, `macos-arm64` |
 | Xtensa | `esp32`, `esp32s3` |
 | RISC-V | `esp32c3`, `esp32s31` |
+| WebAssembly | `wasm32-wasi` |

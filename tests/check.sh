@@ -355,7 +355,8 @@ if command -v g++ > /dev/null; then
     B="-D__CBELLE__ -U__x86_64__ -U__linux__ -U__unix__ -Ulinux -Uunix"
     for t in windows:"-D_WIN32 -D__i386__ $B" linux:"-D__CBELLE__" macos:"-D__CBELLE__ -D__APPLE__ -U__linux__" \
              pico:"-D__arm__ $B" pico2:"-D__arm__ $B" \
-             esp32:"-D__xtensa__ $B" esp32s3:"-D__xtensa__ $B" esp32c3:"-D__riscv $B" esp32s31:"-D__riscv $B"; do
+             esp32:"-D__xtensa__ $B" esp32s3:"-D__xtensa__ $B" esp32c3:"-D__riscv $B" esp32s31:"-D__riscv $B" \
+             wasi:"-D__wasm__ $B"; do
         n=${t%%:*}
         D="${t#*:} -I lib/$n -I lib"
         for p in tests/board_test.c tests/struct_test.c examples/common/*.c; do g++ $X $E -fsyntax-only $D $p; done
@@ -423,6 +424,55 @@ pico2 --console none --no-port
 EOF
 else
     echo "   (no Linux on x64 with python3 here: translated only)"
+fi
+
+echo "14. wasm32-wasi: bin/cbelle.wasm is the one of cbelle.c; test.c (the output of gcc), hello.c, args.c (with two"
+echo "    arguments), board_test.c, struct_test.c, stage_a_test.c, console_test.c, malloc_test.c and heap_test.c in node"
+echo "    (node:wasi, tests/wasm_run.mjs); cbelle.wasm in node translates cbelle.c into the cbelle.exe of stage B and"
+echo "    into itself; the page of web/ (web/test_web.mjs: its examples and the same two fixed points)"
+"$T/cbelle_a" cbelle.c "$T/cbelle.wasm" --target wasm32-wasi
+cmp bin/cbelle.wasm "$T/cbelle.wasm" || { echo "bin/cbelle.wasm is not the one of cbelle.c"; exit 1; }
+EXC=../examples/common
+[ -f $EXC/hello.c ] || EXC=examples/common
+"$T/cbelle_a" tests/test.c "$T/test.wasm" --target wasm32-wasi
+for p in tests/board_test.c tests/struct_test.c tests/stage_a_test.c tests/console_test.c tests/malloc_test.c \
+         tests/heap_test.c $EXC/hello.c $EXC/args.c; do
+    "$T/cbelle_a" $p "$T/$(basename $p .c).wasm" --target wasm32-wasi -I lib/wasi -I lib
+done
+if command -v node > /dev/null && node -e "require('node:wasi')" 2> /dev/null; then
+    set +e
+    node tests/wasm_run.mjs "$T/test.wasm" > "$T/test.wasm.out"; G=$?
+    set -e
+    [ "$G" = "$TEST_RC" ] || { echo "test.wasm: exit code $G, $TEST_RC wanted"; exit 1; }
+    cmp "$T/gcc.out" "$T/test.wasm.out"
+    for b in board_test struct_test stage_a_test; do
+        node tests/wasm_run.mjs "$T/$b.wasm" > "$T/$b.wasm.out"
+        tr -d '\r' < tests/$b.out | cmp - "$T/$b.wasm.out"
+    done
+    R=$(pwd)/tests/wasm_run.mjs
+    set +e
+    (cd "$T" && node "$R" console_test.wasm one two > console_test.wasm.out); G=$?
+    set -e
+    [ "$G" = "3" ] || { echo "console_test.wasm: exit code $G, 3 wanted"; exit 1; }
+    tr -d '\r' < tests/console_test.out | cmp - "$T/console_test.wasm.out"
+    node tests/wasm_run.mjs "$T/malloc_test.wasm" | grep -qx "malloc: 6 of 6 ok"
+    node tests/wasm_run.mjs "$T/heap_test.wasm" | grep -qx "heap: 1 GB ok"
+    node tests/wasm_run.mjs "$T/hello.wasm" | grep -qx "Hello, world!"
+    node tests/wasm_run.mjs "$T/args.wasm" one two | grep -qx "2 words"
+    # cbelle.wasm sees the folder it runs in: cbelle.c copied there
+    cp cbelle.c "$T/cbelle.c"
+    (cd "$T" && node "$R" cbelle.wasm cbelle.c c_wasm.exe --map c_wasm.map)
+    cmp "$T/b.exe" "$T/c_wasm.exe"
+    cmp "$T/b.map" "$T/c_wasm.map"
+    (cd "$T" && node "$R" cbelle.wasm cbelle.c c_wasm.wasm --target wasm32-wasi)
+    cmp "$T/cbelle.wasm" "$T/c_wasm.wasm"
+    # the page of web/: its WASI (wasi.mjs) translates and runs its examples in node, and cbelle.c into the seeds
+    if command -v python3 > /dev/null; then
+        python3 web/build.py > /dev/null
+        node web/test_web.mjs > "$T/web.txt" || { cat "$T/web.txt"; echo "web/test_web.mjs failed"; exit 1; }
+    fi
+else
+    echo "   (no node with node:wasi here: translated only)"
 fi
 
 echo "OK ($(wc -l < cbelle.c) lines, $(wc -c < "$T/b.exe") bytes)"

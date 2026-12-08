@@ -4,13 +4,16 @@
 Assembler und ohne Linker.**
 
 cBelle übersetzt eine Teilmenge von C direkt in ein fertiges Programm: eine EXE für Windows, eine ELF-Datei für Linux,
-eine Mach-O-Datei für macOS oder ein RAM-Abbild für ein Mikrocontroller-Board. Der Compiler besteht aus einer einzigen
-C-Datei mit rund 8.400 Zeilen, geschrieben in genau der Teilmenge, die er selbst übersetzt. Er dient als C-Compiler für
-[Asmonite](https://github.com/NilsBe/asmonite) und lässt sich auch eigenständig nutzen.
+eine Mach-O-Datei für macOS, ein WebAssembly-Modul oder ein RAM-Abbild für ein Mikrocontroller-Board. Der Compiler
+besteht aus einer einzigen C-Datei mit rund 9.200 Zeilen, geschrieben in genau der Teilmenge, die er selbst übersetzt.
+Er dient als C-Compiler für [Asmonite](https://github.com/NilsBe/asmonite) und lässt sich auch eigenständig nutzen.
+
+**[Im Browser ausprobieren](https://nilsbe.github.io/cBelle/)**: cBelle als WebAssembly übersetzt C in der Seite und
+führt es dort aus, nichts geht an einen Server.
 
 [English](README.md) · Die Seiten in `docs/` sind auf Englisch verfasst.
 
-## Sechzehn Ziele
+## Siebzehn Ziele
 
 |  | x86 | x64 | ARM (32 Bit) | ARM64 |
 |---|---|---|---|---|
@@ -23,6 +26,8 @@ C-Datei mit rund 8.400 Zeilen, geschrieben in genau der Teilmenge, die er selbst
 | ESP32, ESP32-S3 | Xtensa | `esp32`, `esp32s3` |
 | ESP32-C3, ESP32-S31 | RISC-V (RV32IM) | `esp32c3`, `esp32s31` |
 | Raspberry Pi Pico, Pico 2 | Arm Cortex-M (Thumb-1) | `pico`, `pico2` |
+
+WebAssembly: `wasm32-wasi`, ein `.wasm`-Modul für WASI (Node, wasmtime, der Browser).
 
 Programme für Boards laufen auf der Asmonite-Konsole, die auf dem jeweiligen Board läuft. Mehr dazu steht unter
 [boards](docs/boards.md), und Aufrufkonventionen sowie Speicheraufteilung aller Ziele beschreibt
@@ -55,6 +60,7 @@ als einzelne Dateien mit ihren SHA-256-Summen, zum Gebrauch ohne git:
 | `bin/cbelle-linux-x64` | Linux x64 |
 | `bin/cbelle-macos-x64` | macOS auf Intel, und auf Apple Silicon unter Rosetta 2 |
 | `bin/cbelle-macos-arm64` | macOS auf Apple Silicon |
+| `bin/cbelle.wasm` | WebAssembly (WASI), etwa in Node: `node tests/wasm_run.mjs bin/cbelle.wasm cbelle.c c.exe`; der Compiler der Seite in `web/` |
 
 Auf Apple Silicon das Programm nach dem Klonen einmal signieren: `codesign -s - bin/cbelle-macos-arm64`. Die Dateien in
 `bin/` bleiben unsigniert, weil die Prüfungen sie Byte für Byte mit dem vergleichen, was aus `cbelle.c` entsteht; die im

@@ -11,6 +11,10 @@ char *HeapReAlloc(unsigned heap, unsigned flags, char *mem, unsigned bytes);
 #ifdef __cplusplus
 }
 #endif
+#ifdef __wasm__
+// WebAssembly: those five over WASI
+#include "wasm_kernel32.c"
+#endif
 
 enum { A, B, C = 10, D, E = C * 2 + (1 << 3), F = -5, G = ~0, H = 7 / 2, I2 = -7 / 2, J = -7 % 3, K = (3 < 4) + (3 == 4) };
 enum { SIZE = 8 };

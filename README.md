@@ -4,13 +4,16 @@
 boards without an assembler or a linker.**
 
 cBelle turns a subset of C directly into a finished executable: an EXE for Windows, an ELF for Linux, a Mach-O for
-macOS, or a RAM image for a microcontroller board. The compiler lives in one C file of roughly 8,400 lines, written in
-the subset it compiles. It serves as the C compiler for [Asmonite](https://github.com/NilsBe/asmonite) and also runs on
-its own.
+macOS, a WebAssembly module, or a RAM image for a microcontroller board. The compiler lives in one C file of roughly
+9,200 lines, written in the subset it compiles. It serves as the C compiler for
+[Asmonite](https://github.com/NilsBe/asmonite) and also runs on its own.
+
+**[Try it in the browser](https://nilsbe.github.io/cBelle/)**: cBelle as WebAssembly translates and runs C in the
+page, with nothing sent to a server.
 
 [Deutsch](README.de.md)
 
-## Sixteen targets
+## Seventeen targets
 
 |  | x86 | x64 | ARM (32 bits) | ARM64 |
 |---|---|---|---|---|
@@ -23,6 +26,8 @@ its own.
 | ESP32, ESP32-S3 | Xtensa | `esp32`, `esp32s3` |
 | ESP32-C3, ESP32-S31 | RISC-V (RV32IM) | `esp32c3`, `esp32s31` |
 | Raspberry Pi Pico, Pico 2 | Arm Cortex-M (Thumb-1) | `pico`, `pico2` |
+
+WebAssembly: `wasm32-wasi`, a `.wasm` module for WASI (Node, wasmtime, the browser).
 
 A program for a board runs on the Asmonite console on that board. See [boards](docs/boards.md) for board setup, and
 [targets](docs/targets.md) for calling conventions and memory layouts. macOS starts a program for Apple Silicon
@@ -54,6 +59,7 @@ files with their SHA-256 sums, for use without git:
 | `bin/cbelle-linux-x64` | Linux x64 |
 | `bin/cbelle-macos-x64` | macOS on Intel, and on Apple Silicon under Rosetta 2 |
 | `bin/cbelle-macos-arm64` | macOS on Apple Silicon |
+| `bin/cbelle.wasm` | WebAssembly (WASI), e.g. in Node: `node tests/wasm_run.mjs bin/cbelle.wasm cbelle.c c.exe`; the compiler of the page in `web/` |
 
 On Apple Silicon, sign the program once after the clone: `codesign -s - bin/cbelle-macos-arm64`. The files in `bin/`
 stay unsigned because the checks compare them byte for byte with what `cbelle.c` compiles to; the one in the release

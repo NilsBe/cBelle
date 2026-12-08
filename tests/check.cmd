@@ -326,6 +326,66 @@ for %%t in (macos-x64 macos-arm64) do (
     bin\cbelle.exe cbrun\cbrun.c "%T%\cbrun_%%t" --target %%t -I lib\macos -I lib || goto failed
 )
 
+echo 15e. wasm32-wasi: test.c, hello.c, args.c (with two arguments), board_test.c, struct_test.c, stage_a_test.c,
+echo     console_test.c (in the temporary folder: it writes a file), malloc_test.c and heap_test.c in node (node:wasi,
+echo     tests\wasm_run.mjs), each as on Windows; bin\cbelle.wasm in node translates cbelle.c into bin\cbelle.exe and
+echo     into itself; the page of web\ (web\test_web.mjs: its examples and the same two fixed points)
+"%T%\c.exe" cbelle.c "%T%\cbelle.wasm" --target wasm32-wasi || goto failed
+fc /b bin\cbelle.wasm "%T%\cbelle.wasm" > nul || (echo bin\cbelle.wasm is not the one of cbelle.c & goto failed)
+bin\cbelle.exe tests\test.c "%T%\test.wasm" --target wasm32-wasi || goto failed
+for %%p in (board_test struct_test stage_a_test console_test malloc_test heap_test) do (
+    bin\cbelle.exe tests\%%p.c "%T%\%%p.wasm" --target wasm32-wasi -I lib\wasi -I lib || goto failed
+)
+bin\cbelle.exe %EXC%\hello.c "%T%\hello.wasm" --target wasm32-wasi -I lib\wasi -I lib || goto failed
+bin\cbelle.exe %EXC%\args.c "%T%\args.wasm" --target wasm32-wasi -I lib\wasi -I lib || goto failed
+where node > nul 2>&1 || goto no_node
+node tests\wasm_run.mjs "%T%\test.wasm" > "%T%\test_wasm.txt"
+if not "%ERRORLEVEL%"=="42" (echo test.wasm: exit code %ERRORLEVEL%, 42 wanted & goto failed)
+fc /b "%T%\test.out" "%T%\test_wasm.txt" > nul || (echo test.wasm: not the output of test.exe & goto failed)
+for %%p in (board_test struct_test stage_a_test) do (
+    node tests\wasm_run.mjs "%T%\%%p.wasm" > "%T%\%%p_wasm.txt" || (echo %%p.wasm: exit code not 0 & goto failed)
+    powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\%%p_wasm.txt') @(Get-Content 'tests\%%p.out')) { exit 1 }" || (echo %%p.wasm: not %%p.out & goto failed)
+)
+set RUN=%CD%\tests\wasm_run.mjs
+set CBW=%CD%\bin\cbelle.wasm
+pushd "%T%"
+node "%RUN%" console_test.wasm one two > console_test_wasm.txt
+set RC=%ERRORLEVEL%
+popd
+if not "%RC%"=="3" (echo console_test.wasm: exit code %RC%, 3 wanted & goto failed)
+powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\console_test_wasm.txt') @(Get-Content 'tests\console_test.out')) { exit 1 }" || (echo console_test.wasm: not console_test.out & goto failed)
+node tests\wasm_run.mjs "%T%\malloc_test.wasm" > "%T%\malloc_test_wasm.txt" || (echo malloc_test.wasm: exit code not 0 & goto failed)
+"%SystemRoot%\System32\findstr.exe" /b /c:"malloc: 6 of 6 ok" "%T%\malloc_test_wasm.txt" > nul || (echo malloc_test.wasm: not "malloc: 6 of 6 ok" & goto failed)
+node tests\wasm_run.mjs "%T%\heap_test.wasm" > "%T%\heap_test_wasm.txt" || (echo heap_test.wasm: exit code not 0 & goto failed)
+"%SystemRoot%\System32\findstr.exe" /b /c:"heap: 1 GB ok" "%T%\heap_test_wasm.txt" > nul || (echo heap_test.wasm: not "heap: 1 GB ok" & goto failed)
+node tests\wasm_run.mjs "%T%\hello.wasm" > "%T%\hello_wasm.txt" || (echo hello.wasm: exit code not 0 & goto failed)
+powershell -NoProfile -Command "if ((Get-Content '%T%\hello_wasm.txt') -ne 'Hello, world!') { exit 1 }" || (echo hello.wasm: not "Hello, world!" & goto failed)
+node tests\wasm_run.mjs "%T%\args.wasm" one two > "%T%\args_wasm.txt" || (echo args.wasm: exit code not 0 & goto failed)
+powershell -NoProfile -Command "if (@(Get-Content '%T%\args_wasm.txt')[-1] -ne '2 words') { exit 1 }" || (echo args.wasm: not "2 words" & goto failed)
+rem cbelle.wasm sees the folder it runs in: cbelle.c copied there
+copy /y cbelle.c "%T%\cbelle.c" > nul
+pushd "%T%"
+node "%RUN%" "%CBW%" cbelle.c c_wasm.exe --map c_wasm.map
+set RC=%ERRORLEVEL%
+popd
+if not "%RC%"=="0" (echo cbelle.wasm: exit code %RC% & goto failed)
+fc /b bin\cbelle.exe "%T%\c_wasm.exe" > nul || (echo cbelle.wasm: not the bytes of bin\cbelle.exe & goto failed)
+fc /b bin\cbelle.map "%T%\c_wasm.map" > nul || (echo cbelle.wasm: not the map of bin\cbelle.exe & goto failed)
+pushd "%T%"
+node "%RUN%" "%CBW%" cbelle.c c_wasm.wasm --target wasm32-wasi
+set RC=%ERRORLEVEL%
+popd
+if not "%RC%"=="0" (echo cbelle.wasm for wasm32-wasi: exit code %RC% & goto failed)
+fc /b bin\cbelle.wasm "%T%\c_wasm.wasm" > nul || (echo cbelle.wasm: not the bytes of itself & goto failed)
+rem the page of web\: its WASI (wasi.mjs) translates and runs its examples in node, and cbelle.c into the seeds
+where python > nul 2>&1 || (echo   python is not there: the page of web\ not checked & goto wasm_done)
+python web\build.py > nul || goto failed
+node web\test_web.mjs > "%T%\web.txt" || (type "%T%\web.txt" & echo web\test_web.mjs failed & goto failed)
+goto wasm_done
+:no_node
+echo   node is not there: translated, not run
+:wasm_done
+
 if "%CC%"=="" goto done
 echo 16. stage A with %CC%: its translation of cbelle.c is the delivered cbelle.exe
 "%CC%" -std=c99 -pedantic -Wall -Wextra -Wno-strict-prototypes -funsigned-char -fwrapv -Dmain=cbelle_main -c cbelle.c -o "%T%\cbelle.o" || goto failed

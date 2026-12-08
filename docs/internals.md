@@ -1,6 +1,6 @@
 # Inside cbelle.c
 
-The compiler sits in one file, `cbelle.c`, at roughly 8,400 lines. Its top comment documents the supported C subset and
+The compiler sits in one file, `cbelle.c`, at roughly 9,200 lines. Its top comment documents the supported C subset and
 lists the file sections. Groups start with `// ========== NAME ==========`, and sections start with
 `// ---------- name ----------`.
 

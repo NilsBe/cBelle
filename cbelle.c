@@ -8,10 +8,10 @@
 //     cbelle <file.c> [<program>] [--map <file.map>] [-I <folder>] [--target <board>]
 //
 // Without the second name the program gets the name of the source with .exe (for a board, Linux and macOS without
-// an extension). --map writes the map for the debugger too (the lines, functions and variables; the format of
+// an extension; WebAssembly .wasm). --map writes the map for the debugger too (the lines, functions and variables; the format of
 // asmonite_cc). -I: a folder #include looks in too. --target: windows-x86 (the default), windows-x64, windows-arm,
 // windows-arm64, linux-x86, linux-x64, linux-arm, linux-arm64, macos-x64, macos-arm64, pico, pico2, esp32, esp32s3,
-// esp32c3 or esp32s31; as #pragma target. --help (-h): the options and the targets. --version: the version.
+// esp32c3, esp32s31 or wasm32-wasi (WebAssembly, a .wasm for WASI); as #pragma target. --help (-h): the options and the targets. --version: the version.
 //
 // Exit codes: 0 = ok, 1 = a compile error, 2 = a usage or file error, 3 = no memory.
 //
@@ -139,6 +139,9 @@
 // is a handle; INVALID_HANDLE: it could not be opened. path_slash: what goes between a folder of -I and a name.
 
 #ifdef __CBELLE__
+#ifdef __wasm__
+#define OVER_WASI
+#endif
 #ifdef __linux__
 #define OVER_LIBC
 #endif
@@ -149,6 +152,140 @@
 
 unsigned INVALID_HANDLE = 0xFFFFFFFF;
 
+#ifdef OVER_WASI
+// WebAssembly (this file translated with --target wasm32-wasi): the functions of WASI. A file is a name in the folder
+// WASI gives the program first (fd 3: the current folder of tests/wasm_run.mjs, the files of the page in the
+// browser); the memory grows with memory.grow (wasm_memory_grow, an instruction of cbelle).
+struct sys_iovec {
+    char *base;
+    int length;
+};
+int fd_write(int fd, struct sys_iovec *iovs, int count, char *done);
+int fd_read(int fd, struct sys_iovec *iovs, int count, char *done);
+int fd_close(int fd);
+int path_open(int fd, int dirflags, char *path, int path_length, int oflags, int rights, int inheriting, int fdflags,
+              char *opened);
+int args_sizes_get(char *count, char *size);
+int args_get(char *argv, char *buf);
+void proc_exit(int code);
+int wasm_memory_size();
+int wasm_memory_grow(int pages);
+
+int path_slash = '/';
+char sys_word[8];
+struct sys_iovec sys_iov;
+
+int sys_count() {
+    return sys_word[0] | (sys_word[1] << 8) | (sys_word[2] << 16) | (sys_word[3] << 24);
+}
+
+// n bytes at buf into the file h, all of them: 1 when they are written
+int sys_write(unsigned h, char *buf, int n) {
+    while (n > 0) {
+        sys_iov.base = buf;
+        sys_iov.length = n;
+        if (fd_write((int)h, &sys_iov, 1, sys_word) != 0 || sys_count() <= 0) return 0;
+        buf += sys_count();
+        n -= sys_count();
+    }
+    return 1;
+}
+
+void sys_put_console(char *buf, int n) {
+    sys_write(1, buf, n);
+}
+
+// the rights fd_read, fd_seek, fd_tell, fd_write, fd_filestat_get, fd_filestat_set_size (no more than the folder
+// gives on); a new file: O_CREAT | O_TRUNC
+unsigned sys_open(char *name, int writing) {
+    if (name[0] == '.' && name[1] == '/') name += 2;
+    int n = 0;
+    while (name[n] != 0) n++;
+    int oflags = 0;
+    if (writing) oflags = 9;
+    if (path_open(3, 1, name, n, oflags, 0x6000066, 0, 0, sys_word) != 0) return INVALID_HANDLE;
+    return (unsigned)sys_count();
+}
+
+int sys_read(unsigned h, char *buf, int n) {
+    sys_iov.base = buf;
+    sys_iov.length = n;
+    if (fd_read((int)h, &sys_iov, 1, sys_word) != 0) return -1;
+    return sys_count();
+}
+
+void sys_close(unsigned h) {
+    fd_close((int)h);
+}
+
+// The memory behind the data and the stack, handed out one block behind the other (16 bytes in front of each, its
+// size in them); it comes with zeros from memory.grow and is never given back. A bigger block for the last one
+// stays where it is; any other gets the bytes of the old one in a new one.
+unsigned sys_place = 0, sys_end = 0;
+char *sys_last = 0;
+
+char *sys_memory(char *p, int n) {
+    if (sys_place == 0) {
+        sys_place = (unsigned)wasm_memory_size() * 65536;
+        sys_end = sys_place;
+    }
+    unsigned size = (unsigned)(n + 16 + 15) / 16 * 16;
+    char *q = (char *)sys_place;
+    int keep = p != 0 && p == sys_last;
+    if (keep) q = p - 16;
+    while (sys_end < (unsigned)q + size) {
+        if (wasm_memory_grow(16) < 0) return 0;
+        sys_end += 0x100000;
+    }
+    int *head = (int *)q;
+    head[0] = n;
+    q += 16;
+    if (p != 0 && !keep) {
+        int *old_head = (int *)(p - 16);
+        int old = old_head[0];
+        for (int i = 0; i < old && i < n; i++) q[i] = p[i];
+    }
+    sys_last = q;
+    sys_place = (unsigned)q + size - 16;
+    return q;
+}
+
+// the arguments of WASI (each with a 0 behind it) as Windows gives its command line: each one in quotes, a blank
+// between them
+char sys_args[4096];
+char sys_argv[1024];
+char sys_line[12290];
+
+char *sys_command_line() {
+    int n = 0;
+    if (args_sizes_get(sys_word, sys_word + 4) == 0) {
+        int count = sys_count();
+        n = sys_word[4] | (sys_word[5] << 8) | (sys_word[6] << 16) | (sys_word[7] << 24);
+        if (count > 256 || n > 4095 || args_get(sys_argv, sys_args) != 0) n = 0;
+    }
+    int k = 0, first = 1;
+    for (int i = 0; i < n; i++) {
+        if (first) {
+            if (k > 0) {
+                sys_line[k] = ' ';
+                k++;
+            }
+            sys_line[k] = '"';
+            k++;
+            first = 0;
+        }
+        if (sys_args[i] == 0) first = 1;
+        sys_line[k] = sys_args[i] == 0 ? '"' : sys_args[i];
+        k++;
+    }
+    sys_line[k] = 0;
+    return sys_line;
+}
+
+void sys_exit(int code) {
+    proc_exit(code);
+}
+#else
 #ifndef OVER_LIBC
 // a C++ compiler (g++, clang++) takes them by their names of C, as boot.c and kernel32.dll give them
 #ifdef __cplusplus
@@ -399,6 +536,7 @@ char *sys_command_line() {
 void sys_exit(int code) {
     _exit(code);
 }
+#endif
 #endif
 
 // ---------- text helpers ----------
@@ -848,7 +986,8 @@ void copy_name(char *dst, char *s) {
     str_copy(dst, s);
 }
 
-// the name of the program: the one of the source with .exe instead of its extension (with_dot_exe 0: without one)
+// the name of the program: the one of the source with .exe instead of its extension (with_dot_exe 0: without one;
+// main puts .wasm behind it for WebAssembly)
 void set_output_name(int with_dot_exe) {
     int i = 0, dot = -1;
     while (source_name[i] != 0) {
@@ -857,7 +996,7 @@ void set_output_name(int with_dot_exe) {
         i++;
     }
     if (dot < 0) dot = i;
-    if (dot + 5 > NAME_ROOM) file_error(source_name, "the name is too long");
+    if (dot + 6 > NAME_ROOM) file_error(source_name, "the name is too long");
     for (int j = 0; j < dot; j++) output_name[j] = source_name[j];
     if (with_dot_exe) str_copy(output_name + dot, ".exe");
     else output_name[dot] = 0;
@@ -877,7 +1016,7 @@ void set_output_name(int with_dot_exe) {
 enum { TARGET_WINDOWS = 0, TARGET_PICO = 1, TARGET_PICO2 = 2, TARGET_ESP32 = 3, TARGET_ESP32S3 = 4, TARGET_ESP32C3 = 5,
        TARGET_ESP32S31 = 6, TARGET_ARM64 = 7, TARGET_X64 = 8, TARGET_LINUX_X86 = 9, TARGET_LINUX_ARM = 10,
        TARGET_LINUX_X64 = 11, TARGET_LINUX_ARM64 = 12, TARGET_WINDOWS_ARM = 13, TARGET_MACOS_X64 = 14,
-       TARGET_MACOS_ARM64 = 15 };
+       TARGET_MACOS_ARM64 = 15, TARGET_WASM = 16 };
 int target = TARGET_WINDOWS;
 int target_given = 0;       // --target named it
 int target_named = 0;       // #pragma target named it (once in a program)
@@ -901,6 +1040,7 @@ int target_number(char *s, int n) {
     if (n == 11 && same_chars(s, "windows-arm", 11)) return TARGET_WINDOWS_ARM;
     if (n == 9 && same_chars(s, "macos-x64", 9)) return TARGET_MACOS_X64;
     if (n == 11 && same_chars(s, "macos-arm64", 11)) return TARGET_MACOS_ARM64;
+    if (n == 11 && same_chars(s, "wasm32-wasi", 11)) return TARGET_WASM;
     return -1;
 }
 
@@ -965,9 +1105,15 @@ int arm32_os() {
     return elf_arm() || target == TARGET_WINDOWS_ARM;
 }
 
+// WebAssembly (a module of wasm32 for WASI): the model of x86 with 32 bits, the value in a local, the stack in the
+// linear memory; the functions without a body are imports of WASI
+int wasm() {
+    return target == TARGET_WASM;
+}
+
 // a board: no exe, no DLLs, the functions of its console at their addresses
 int board() {
-    return !windows() && !libc_os();
+    return !windows() && !libc_os() && !wasm();
 }
 
 // the Pico or the Pico 2 (Thumb-1, the console in the RAM from PICO_RAM)
@@ -992,7 +1138,7 @@ int riscv() {
 
 // the code of x86 and x64 (Windows and Linux on Intel)
 int intel() {
-    return !arm64() && !riscv() && !xtensa() && !thumb_code();
+    return !arm64() && !riscv() && !xtensa() && !thumb_code() && !wasm();
 }
 
 // a target with long long (its registers have 64 bits): x64 and ARM64
@@ -1018,6 +1164,7 @@ const char *target_name(int t) {
     case TARGET_WINDOWS_ARM: return "windows-arm";
     case TARGET_MACOS_X64: return "macos-x64";
     case TARGET_MACOS_ARM64: return "macos-arm64";
+    case TARGET_WASM: return "wasm32-wasi";
     }
     return "windows-x86";
 }
@@ -1040,7 +1187,7 @@ void help() {
         "usage: cbelle <file.c> [<program>] [options]\n"
         "\n"
         "<program> is the file to write; without it, the name of the source with .exe (no extension for\n"
-        "Linux, macOS and the boards).\n"
+        "Linux, macOS and the boards; .wasm for WebAssembly).\n"
         "\n"
         "options:\n"
         "  --target <target>   the system the program is for (the source can say it too: #pragma target pico)\n"
@@ -1067,6 +1214,7 @@ void help() {
         "  esp32s3             ESP32-S3, Xtensa LX7, the same way\n"
         "  esp32c3             ESP32-C3, RISC-V (RV32IM), from 0x40380000\n"
         "  esp32s31            ESP32-S31, RISC-V (RV32IM), from 0x2F000000\n"
+        "  wasm32-wasi         WebAssembly module for WASI (node, wasmtime, a browser with a WASI layer)\n"
         "A Windows program runs in the console; with #pragma subsystem windows it is one with windows.\n"
         "A program for a board gets the functions of its console with #include \"console.c\" and\n"
         "-I lib\\<target> -I lib (cBelle's lib folder).\n"
@@ -1106,8 +1254,8 @@ void get_args() {
                 target = target_number(value, str_len(value));
                 if (target < 0) {
                     out("--target: windows-x86, windows-x64, windows-arm, windows-arm64, linux-x86, linux-x64,\n"
-                        "linux-arm, linux-arm64, macos-x64, macos-arm64, pico, pico2, esp32, esp32s3, esp32c3 or\n"
-                        "esp32s31\n"
+                        "linux-arm, linux-arm64, macos-x64, macos-arm64, pico, pico2, esp32, esp32s3, esp32c3,\n"
+                        "esp32s31 or wasm32-wasi\n"
                         "(cbelle --help describes each one)\n");
                     flush();
                     sys_exit(2);
@@ -1466,8 +1614,8 @@ int lex_target(int i, int line) {
     int t = target_number(source + start, i - start);
     if (t < 0) {
         fail(line, "#pragma target windows-x86, windows-x64, windows-arm, windows-arm64, linux-x86, linux-x64, "
-                   "linux-arm, linux-arm64, macos-x64, macos-arm64, pico, pico2, esp32, esp32s3, esp32c3 "
-                   "or esp32s31");
+                   "linux-arm, linux-arm64, macos-x64, macos-arm64, pico, pico2, esp32, esp32s3, esp32c3, "
+                   "esp32s31 or wasm32-wasi");
     }
     if (target_named) fail(line, "#pragma target stands once in the program");
     if (target_asked && !target_given)
@@ -1546,6 +1694,7 @@ int predefined(char *s, int n) {
     if (name_is(s, n, "__arm__")) return target == TARGET_PICO || target == TARGET_PICO2 || arm32_os();
     if (name_is(s, n, "__xtensa__")) return xtensa();
     if (name_is(s, n, "__riscv")) return riscv();
+    if (name_is(s, n, "__wasm__") || name_is(s, n, "__wasm32__") || name_is(s, n, "__wasi__")) return wasm();
     const char *t = target_name(target);
     if (n != 7 + str_len(t) || !same_chars(s, "CBELLE_", 7)) return 0;
     for (int k = 0; t[k] != 0; k++) {
@@ -2252,6 +2401,7 @@ void skip_braced_block() {
 // the library of the functions without a body when no #pragma import names one: kernel32.dll, on Linux libc.so.6
 const char *default_dll() {
     if (elf()) return "libc.so.6";
+    if (wasm()) return "wasi_snapshot_preview1";
     if (macos()) return "/usr/lib/libSystem.B.dylib";
     return "kernel32.dll";
 }
@@ -2260,6 +2410,7 @@ const char *default_dll() {
 // libc (it writes what stdio still holds)
 const char *exit_name() {
     if (libc_os()) return "exit";
+    if (wasm()) return "proc_exit";
     return "ExitProcess";
 }
 
@@ -2655,6 +2806,8 @@ void first_pass() {
                                                   "(a function of a DLL is stdcall anyway)");
         if (syms[i].kind == SK_FUNC && syms[i].varargs)
             fail_name(syms[i].line, syms[i].name, " has a body: ... only for a function of a DLL (cdecl)");
+        if (syms[i].kind == SK_EXTERN && syms[i].varargs && wasm())
+            fail_name(syms[i].line, syms[i].name, ": ... not for an import of WebAssembly (its type is fixed)");
         if (syms[i].kind == SK_EXTERN && syms[i].varargs && !syms[i].is_cdecl && !libc_os())
             fail_name(syms[i].line, syms[i].name, ": ... only with cdecl (#pragma import <file> cdecl)");
         // Windows has DLLs, a board has the functions of its console at their addresses
@@ -2723,7 +2876,9 @@ enum {
                     // 14 of its second halfword)
     FX_FADDR = 10,  // windows-x86: the address of the function of symbol target as a value (a __stdcall function;
                     // windows-x64: lea with FX_FUNC; windows-arm64: adrp and add; windows-arm: a word, + 1 for Thumb)
-    FX_BASE = 11    // ARM64 with based(): the start of the program (adrp and add into x28)
+    FX_BASE = 11,   // ARM64 with based(): the start of the program (adrp and add into x28)
+    FX_DEPTH = 12   // WebAssembly: the depth of the br to the loop of the dispatch (target: the piece of the function
+                    // the br stands in, less the ifs around it); put in at the end of the function
 };
 struct fixup {
     int offset, kind, target;
@@ -2782,7 +2937,20 @@ int new_label() {
 
 int label_last = -1;        // the place of the label put last (emit_jump_unless looks at it)
 
+// WebAssembly: the labels put in the function so far (each one ends a block of the dispatch: the pieces of the
+// function are counted from 0), and the number of the piece of each label (by the number of the label)
+int wasm_pieces = 0, *wasm_label_piece = 0, wasm_label_room = 0;
+
 void emit_label(int lab) {
+    if (wasm()) {
+        emit_byte(0x0B);            // end (of the block whose br goes here)
+        wasm_pieces++;
+        while (wasm_label_room <= lab) {
+            wasm_label_piece = ensure_room_int(wasm_label_piece, wasm_label_room);
+            wasm_label_room++;
+        }
+        wasm_label_piece[lab] = wasm_pieces;
+    }
     label_offset[lab] = code_length;
     label_last = code_length;
 }
@@ -3791,6 +3959,274 @@ void rv_program_start(int m, int no_value) {
     rv_i(0, RV_RA, 0, RV_ZERO, 0x67);               // ret
 }
 
+// ---------- back end WebAssembly: wasm32-wasi ----------
+// The model of x86 with 32 bits in a module of wasm32: the value in the local $a (eax), the second one of an
+// operation in $b (ecx), $c for a moment, the frame of a function in $fp (its locals from $fp + 0 up, 8 bytes free,
+// then the parameters, as on Thumb from r7), the stack in the linear memory with its pointer in the global $sp (a
+// value that waits for its operator, the arguments of a call). Each function of the program has the type () -> i32:
+// its arguments are on the stack in the memory, its value is the value of the function (void: what $a has). A
+// function without a body is an import of WASI (wasi_snapshot_preview1, or the module of #pragma import above it):
+// its arguments from the stack onto the stack of wasm, its type (i32, ...) -> i32 (void: no value).
+// WebAssembly has no free jumps: a function is one loop around blocks, one block per label; a br_table at the start
+// goes by the local $pc to the end of a block, where the code of its label goes on. A jump puts the number of the
+// label into $pc and goes back to the loop (br): every label has the stack of wasm empty, as the code of each
+// operation leaves it. The numbers that are known only later (a label, a function, an address) are LEB128 of 5 bytes
+// (fixups); the head of a function (its locals, the loop, the blocks, the br_table) goes in front of it at its end.
+
+enum { WA_PC = 0, WA_A = 1, WA_B = 2, WA_C = 3, WA_FP = 4 };
+// where the data begins in the memory, the room of the stack above it
+enum { WASM_DATA = 1024, WASM_STACK = 1048576 };
+
+// the functions of the module in the code: their start (the first one _start) and their symbol (-1: _start)
+int *wasm_func_start = 0, *wasm_func_sym = 0, wasm_func_count = 0;
+
+void wasm_add_func(int s, int start) {
+    wasm_func_start = ensure_room_int(wasm_func_start, wasm_func_count);
+    wasm_func_sym = ensure_room_int(wasm_func_sym, wasm_func_count);
+    wasm_func_start[wasm_func_count] = start;
+    wasm_func_sym[wasm_func_count] = s;
+    wasm_func_count++;
+}
+
+// a number as LEB128 without and with a sign
+void wasm_uleb(unsigned v) {
+    while (v >= 128) {
+        emit_byte((int)(v & 127) | 128);
+        v >>= 7;
+    }
+    emit_byte((int)v);
+}
+
+void wasm_sleb(int v) {
+    while (1) {
+        int b = v & 127;
+        v >>= 7;
+        if ((v == 0 && (b & 64) == 0) || (v == -1 && (b & 64) != 0)) {
+            emit_byte(b);
+            return;
+        }
+        emit_byte(b | 128);
+    }
+}
+
+// a number of 5 bytes that layout (or the end of the function) puts in
+void wasm_fixup(int kind, int val) {
+    add_fixup(kind, val);
+    emit_hex_bytes("80 80 80 80 00");
+}
+
+// v as LEB128 of 5 bytes at p of buf (as a number with a sign: the bits above 31 as bit 31)
+void wasm_put_leb5(char *buf, int p, unsigned v) {
+    for (int i = 0; i < 4; i++) {
+        buf[p + i] = (int)(v & 127) | 128;
+        v >>= 7;
+    }
+    buf[p + 4] = (int)(v & 15) | (((int)(v >> 3) & 1) * 0x70);
+}
+
+// i32.const v
+void wasm_const(int v) {
+    emit_byte(0x41);
+    wasm_sleb(v);
+}
+
+// $sp += n
+void wasm_move_sp(int n) {
+    emit_hex_bytes("23 00");                        // global.get $sp
+    wasm_const(n);
+    emit_hex_bytes("6A 24 00");                     // i32.add; global.set $sp
+}
+
+// the jump to label lab: $pc = its number, br to the loop (inner: the ifs around it)
+void wasm_br(int lab, int inner) {
+    emit_byte(0x41);                                // i32.const the number of the label
+    wasm_fixup(FX_LABEL, lab);
+    emit_hex_bytes("21 00 0C");                     // local.set $pc; br the loop
+    wasm_fixup(FX_DEPTH, wasm_pieces - inner);
+}
+
+// a jump of kind k: if $a is 0 (or is not) an if around it
+void wasm_jump(int k, int lab) {
+    if (k == JUMP) {
+        wasm_br(lab, 0);
+        return;
+    }
+    emit_hex_bytes("20 01");                        // local.get $a
+    if (k == JUMP_ZERO) emit_byte(0x45);            // i32.eqz
+    emit_hex_bytes("04 40");                        // if
+    wasm_br(lab, 1);
+    emit_byte(0x0B);                                // end
+}
+
+// the instruction of operator c of i32 (sign: of signed numbers)
+int wasm_op(int c, int sign) {
+    switch (c) {
+    case '+': return 0x6A;
+    case '-': return 0x6B;
+    case '*': return 0x6C;
+    case '/': return 0x6E - sign;                   // i32.div_s, i32.div_u
+    case '%': return 0x70 - sign;                   // i32.rem_s, i32.rem_u
+    case '&': return 0x71;
+    case '|': return 0x72;
+    case '^': return 0x73;
+    case '<': return 0x74;                          // i32.shl (the count modulo 32, as x86 takes it)
+    }
+    return 0x76 - sign;                             // i32.shr_s, i32.shr_u
+}
+
+// the comparison of condition cc
+int wasm_compare_op(int cc) {
+    switch (cc) {
+    case CC_EQUAL: return 0x46;
+    case CC_NOT_EQUAL: return 0x47;
+    case CC_LESS: return 0x48;
+    case CC_BELOW: return 0x49;
+    case CC_GREATER: return 0x4A;
+    case CC_ABOVE: return 0x4B;
+    case CC_LESS_EQUAL: return 0x4C;
+    case CC_BELOW_EQUAL: return 0x4D;
+    case CC_GREATER_EQUAL: return 0x4E;
+    }
+    return 0x4F;                                    // i32.ge_u (above or equal)
+}
+
+// $a = $a <op> the right side (b 1: $b; else the number v)
+void wasm_operate(int op, int b, unsigned v) {
+    emit_hex_bytes("20 01");                        // local.get $a
+    if (b) emit_hex_bytes("20 02");                 // local.get $b
+    else wasm_const((int)v);
+    emit_byte(op);
+    emit_hex_bytes("21 01");                        // local.set $a
+}
+
+// $a = $a <cc> the right side as 1 or 0; a condition right behind it takes the comparison itself
+void wasm_compare(int cc, int b, unsigned v) {
+    compare_mark = code_length;
+    wasm_operate(wasm_compare_op(cc), b, v);
+    compare_end = code_length;
+}
+
+// The condition just read: a jump to label lab if it is 0. A comparison right before it (no label in it) leaves its
+// 1 or 0 on the stack of wasm instead of $a.
+void wasm_jump_unless(int lab) {
+    if (compare_end == code_length && label_last <= compare_mark) {
+        code_length -= 2;                           // (the local.set $a)
+        emit_hex_bytes("45 04 40");                 // i32.eqz; if
+        wasm_br(lab, 1);
+        emit_byte(0x0B);
+    } else wasm_jump(JUMP_ZERO, lab);
+    compare_end = -1;
+}
+
+// the address of an element: the pointer from the stack (at sp + at), the index in $a (or on the stack at sp: index_sp)
+void wasm_element_address(int size, int at, int index_sp) {
+    emit_hex_bytes("23 00 28 02");                  // global.get $sp; i32.load (the pointer)
+    wasm_uleb((unsigned)at);
+    if (index_sp) emit_hex_bytes("23 00 28 02 00"); // the index from the stack
+    else emit_hex_bytes("20 01");                   // local.get $a
+    if (size == 4) emit_hex_bytes("41 02 74");      // i32.const 2; i32.shl
+    emit_byte(0x6A);                                // i32.add
+}
+
+void wasm_element_load(int size) {
+    wasm_element_address(size, 0, 0);
+    if (size == 1) emit_hex_bytes("2D 00 00");      // i32.load8_u
+    else emit_hex_bytes("28 02 00");                // i32.load
+    emit_hex_bytes("21 01");
+    wasm_move_sp(4);
+}
+
+// p[i] += e: [sp] = the index, [sp + 4] = the pointer (they stay); the element into $a
+void wasm_element_peek(int size) {
+    wasm_element_address(size, 4, 1);
+    if (size == 1) emit_hex_bytes("2D 00 00");
+    else emit_hex_bytes("28 02 00");
+    emit_hex_bytes("21 01");
+}
+
+// p[i] = e: $a into the element; the index and the pointer from the stack
+void wasm_element_store(int size) {
+    wasm_element_address(size, 4, 1);
+    emit_hex_bytes("20 01");
+    if (size == 1) emit_hex_bytes("3A 00 00");      // i32.store8
+    else emit_hex_bytes("36 02 00");                // i32.store
+    wasm_move_sp(8);
+}
+
+// The parameters of 64 bits of a function of WASI (bit i: parameter i is an i64): a position in a file, the rights
+// of path_open, the precision of the clock. The program passes an int, widened with its sign (-1: all bits).
+int wasm_i64_params(int s) {
+    int k = syms[s].name;
+    if (tok_is(k, "path_open")) return 0x60;                // rights_base, rights_inheriting
+    if (tok_is(k, "fd_seek") || tok_is(k, "clock_time_get") || tok_is(k, "fd_filestat_set_size")) return 2;
+    if (tok_is(k, "fd_pread") || tok_is(k, "fd_pwrite")) return 8;
+    return 0;
+}
+
+// the type of import s: 2 n + value, its parameters of 64 bits from bit 8 on
+int wasm_import_key(int s) {
+    return (wasm_i64_params(s) << 8) + 2 * syms[s].param_count + (syms[s].type != TY_NONE);
+}
+
+// a call of function s, its n arguments on the stack (the first one deepest); its value into $a. An import of WASI
+// takes them on the stack of wasm, the first one first. Two functions without a body are instructions, no imports:
+// wasm_memory_size() (the pages of 64 KB of the memory) and wasm_memory_grow(pages) (the number before, -1: none).
+void wasm_call(int s, int n) {
+    if (syms[s].kind == SK_EXTERN && tok_is(syms[s].name, "wasm_memory_size")) {
+        emit_hex_bytes("3F 00 21 01");              // memory.size; local.set $a
+        if (n > 0) wasm_move_sp(4 * n);
+        return;
+    }
+    if (syms[s].kind == SK_EXTERN && tok_is(syms[s].name, "wasm_memory_grow")) {
+        emit_hex_bytes("23 00 28 02 00 40 00 21 01");   // the pages from the stack; memory.grow; local.set $a
+        wasm_move_sp(4 * n);
+        return;
+    }
+    if (syms[s].kind == SK_EXTERN) {
+        int wide_params = wasm_i64_params(s);
+        for (int i = 0; i < n; i++) {
+            emit_hex_bytes("23 00 28 02");          // global.get $sp; i32.load (argument i)
+            wasm_uleb((unsigned)(4 * (n - 1 - i)));
+            if ((wide_params >> i) & 1) emit_byte(0xAC);    // i64.extend_i32_s
+        }
+        emit_byte(0x10);                            // call
+        wasm_fixup(FX_EXT, s);
+        if (syms[s].type != TY_NONE) emit_hex_bytes("21 01");
+    } else {
+        emit_byte(0x10);
+        wasm_fixup(FX_FUNC, s);
+        emit_hex_bytes("21 01");
+    }
+    if (n > 0) wasm_move_sp(4 * n);
+}
+
+// the frame: $sp below 8 bytes and the most locals of the function, $fp = $sp
+void wasm_frame(int most) {
+    frame_slots = most;
+    wasm_pieces = 0;
+    emit_hex_bytes("23 00");                        // global.get $sp
+    wasm_const(8 + 4 * most);
+    emit_hex_bytes("6B 22 04 24 00");               // i32.sub; local.tee $fp; global.set $sp
+}
+
+// return: $sp behind the frame, the value $a
+void wasm_epilogue() {
+    emit_hex_bytes("20 04");                        // local.get $fp
+    wasm_const(8 + 4 * frame_slots);
+    emit_hex_bytes("6A 24 00 20 01 0F");            // i32.add; global.set $sp; local.get $a; return
+}
+
+// _start, the first function of the module: main, then proc_exit of WASI with its value (void main: 0)
+void wasm_program_start(int m, int no_value) {
+    wasm_add_func(-1, code_length);
+    emit_hex_bytes("00 10");                        // no locals; call main
+    wasm_fixup(FX_FUNC, m);
+    if (no_value) emit_hex_bytes("1A 41 00");       // drop; i32.const 0
+    emit_byte(0x10);                                // call proc_exit
+    wasm_fixup(FX_EXIT, 0);
+    emit_byte(0x0B);                                // end
+}
+
 // ---------- back end A64: Windows on ARM64, Linux ARM64 (the same code in an ELF) ----------
 // The value in w0 (eax of x86), w1 and w2 for a moment, x16 and x17 for an address, the stack in sp, the frame of a
 // function in x29 (its locals from x29 + 0 up, then the saved x29 and x30, then the parameters, as on Thumb from r7).
@@ -4339,6 +4775,10 @@ void sysv_call(int s, int n) {
 
 // a jump of kind k to label lab, always with 32 bits
 void emit_jump(int k, int lab) {
+    if (wasm()) {
+        wasm_jump(k, lab);
+        return;
+    }
     if (arm64()) {
         a64_jump(k, lab);
         return;
@@ -4364,6 +4804,11 @@ void emit_jump(int k, int lab) {
 // the right operand (in eax) into ecx, the left one from the stack back into eax: every binary operator finds
 // its left value in eax and its right one in ecx
 void emit_right_operand() {
+    if (wasm()) {
+        emit_hex_bytes("20 01 21 02 23 00 28 02 00 21 01");     // $b = $a; $a = [$sp]
+        wasm_move_sp(4);
+        return;
+    }
     if (arm64()) {
         a64w(0x2A0003E1);          // mov w1, w0 (a long long: x1, x0)
         a64_pop(0);
@@ -4468,7 +4913,10 @@ void emit_wide_number(unsigned v, unsigned high) {
 // mov eax, v (Thumb: movs r0 or a word); 0 is xor eax, eax (2 bytes instead of 5: no flags are read behind a number)
 void emit_number(unsigned v) {
     number_start = code_length;
-    if (arm64()) a64_number_to(0, v);
+    if (wasm()) {
+        wasm_const((int)v);
+        emit_hex_bytes("21 01");                  // local.set $a
+    } else if (arm64()) a64_number_to(0, v);
     else if (riscv()) rv_number_to(RV_A0, v);
     else if (xtensa()) xtensa_number_to(2, v);
     else if (thumb_code()) thumb_number_to(0, v);
@@ -4483,6 +4931,11 @@ void emit_number(unsigned v) {
 
 // the value (eax) onto the stack
 void emit_push() {
+    if (wasm()) {
+        wasm_move_sp(-4);
+        emit_hex_bytes("23 00 20 01 36 02 00");     // i32.store [$sp], $a
+        return;
+    }
     if (arm64()) {
         a64_push();
         return;
@@ -4511,6 +4964,12 @@ void emit_test() {
 
 // mov eax, the address of the variable of symbol s
 void emit_address(int s) {
+    if (wasm()) {
+        emit_byte(0x41);                          // i32.const the address
+        wasm_fixup(FX_SYM, s);
+        emit_hex_bytes("21 01");
+        return;
+    }
     if (arm64()) {
         a64_pointer(0, FX_SYM, s);
         return;
@@ -4533,6 +4992,13 @@ void emit_address(int s) {
 
 // load (store 0) or store the global variable s
 void emit_global(int s, int store) {
+    if (wasm()) {
+        emit_byte(0x41);
+        wasm_fixup(FX_SYM, s);
+        if (store) emit_hex_bytes("20 01 36 02 00");     // i32.store
+        else emit_hex_bytes("28 02 00 21 01");      // i32.load
+        return;
+    }
     if (arm64()) {
         a64_global(s, store);
         return;
@@ -4568,6 +5034,12 @@ void emit_global(int s, int store) {
 // the local or parameter at off in the frame (a parameter above the saved frame pointer and the return address, a
 // local below it) into eax, or eax into it
 void emit_load_local(int off) {
+    if (wasm()) {
+        emit_hex_bytes("20 04 28 02");             // local.get $fp; i32.load offset
+        wasm_uleb((unsigned)thumb_place(off));
+        emit_hex_bytes("21 01");
+        return;
+    }
     if (arm64()) {
         a64_frame_access(0, off);
         return;
@@ -4589,6 +5061,11 @@ void emit_load_local(int off) {
 }
 
 void emit_store_local(int off) {
+    if (wasm()) {
+        emit_hex_bytes("20 04 20 01 36 02");       // local.get $fp; local.get $a; i32.store offset
+        wasm_uleb((unsigned)thumb_place(off));
+        return;
+    }
     if (arm64()) {
         a64_frame_access(1, off);
         return;
@@ -4611,6 +5088,12 @@ void emit_store_local(int off) {
 
 // the address of the string number n of the program into eax (the file puts the strings behind the data)
 void emit_string_address(int n) {
+    if (wasm()) {
+        emit_byte(0x41);
+        wasm_fixup(FX_STR, n);
+        emit_hex_bytes("21 01");
+        return;
+    }
     if (arm64()) {
         a64_pointer(0, FX_STR, n);
         return;
@@ -4637,6 +5120,10 @@ void emit_string_address(int n) {
 
 // -x, ~x, !x (1 or 0), x + 1, x - 1 of the value
 void emit_negate() {
+    if (wasm()) {
+        emit_hex_bytes("41 00 20 01 6B 21 01");     // $a = 0 - $a
+        return;
+    }
     if (arm64()) {
         a64w(0x4B0003E0);          // neg w0, w0
         return;
@@ -4658,6 +5145,10 @@ void emit_negate() {
 }
 
 void emit_invert() {
+    if (wasm()) {
+        emit_hex_bytes("20 01 41 7F 73 21 01");     // $a = $a ^ -1
+        return;
+    }
     if (arm64()) {
         a64w(0x2A2003E0);          // mvn w0, w0
         return;
@@ -4679,6 +5170,10 @@ void emit_invert() {
 }
 
 void emit_logical_not() {
+    if (wasm()) {
+        emit_hex_bytes("20 01 45 21 01");           // $a = $a == 0
+        return;
+    }
     if (arm64()) {
         a64(0x7100001F);           // cmp w0, #0
         a64(0x1A9F17E0);           // cset w0, eq
@@ -4706,6 +5201,10 @@ void emit_logical_not() {
 }
 
 void emit_increment() {
+    if (wasm()) {
+        emit_hex_bytes("20 01 41 01 6A 21 01");
+        return;
+    }
     if (arm64()) {
         a64w(0x11000400);          // add w0, w0, #1
         return;
@@ -4727,6 +5226,10 @@ void emit_increment() {
 }
 
 void emit_decrement() {
+    if (wasm()) {
+        emit_hex_bytes("20 01 41 01 6B 21 01");
+        return;
+    }
     if (arm64()) {
         a64w(0x51000400);          // sub w0, w0, #1
         return;
@@ -4757,6 +5260,10 @@ void emit_div(int sign) {
 
 // eax <c> ecx into eax for the operator character c: + - * / % & | ^, < for <<, > for >> (sign: of signed numbers)
 void emit_operator(int c, int sign) {
+    if (wasm()) {
+        wasm_operate(wasm_op(c, sign), 1, 0);
+        return;
+    }
     if (arm64()) {
         a64_operator(c, sign);
         return;
@@ -4807,6 +5314,10 @@ void emit_set_cc(int cc) {
 // eax <c> v for a number v on the right: + - & | ^ (the short forms of eax: 8 bits, else 05/0D/25/2D/35 with 32),
 // << and >> (shl, sar, shr eax, v), * (imul eax, eax, v). / and % need a register: emit_operator.
 void emit_operator_number(int c, int sign, unsigned v) {
+    if (wasm()) {
+        wasm_operate(wasm_op(c, sign), 0, v);
+        return;
+    }
     if (arm64()) {
         a64_operator_number(c, sign, v);
         return;
@@ -4866,6 +5377,10 @@ void emit_operator_number(int c, int sign, unsigned v) {
 // the same after a bias of 2^k - 1 for a negative eax (C rounds towards 0: -7 / 2 is -3). Any other number goes
 // into ecx directly (mov ecx, v), then the division as in emit_operator.
 void emit_divide_number(int c, int sign, unsigned v) {
+    if (wasm()) {
+        wasm_operate(wasm_op(c, sign), 0, v);
+        return;
+    }
     if (arm64()) {
         a64_number_to(1, v);       // sdiv and udiv are fast: the number into w1
         if (wide) a64(0x93407C21);                                      // sxtw x1, w1
@@ -4927,6 +5442,10 @@ void emit_divide_number(int c, int sign, unsigned v) {
 
 // the comparison of eax and ecx: 1 or 0 into eax by the condition code cc
 void emit_compare(int cc) {
+    if (wasm()) {
+        wasm_compare(cc, 1, 0);
+        return;
+    }
     if (arm64()) {
         a64w(0x6B01001F);          // cmp w0, w1
         a64_cset(cc);
@@ -4951,6 +5470,10 @@ void emit_compare(int cc) {
 
 // the comparison of eax and the number v: cmp eax, v (8 bits from -128 to 127, else 32), then as emit_compare
 void emit_compare_number(int cc, unsigned v) {
+    if (wasm()) {
+        wasm_compare(cc, 0, v);
+        return;
+    }
     if (arm64()) {
         a64_compare_number(cc, v);
         return;
@@ -4989,6 +5512,10 @@ void emit_compare_number(int cc, unsigned v) {
 // it (no other code, no label), the jump goes by the flags of its cmp: j<not cc> (0F 80 + (cc - 0x90) xor 1) instead
 // of set<cc>, movzx, test, jz; the 6 bytes of set<cc> and movzx are taken back.
 void emit_jump_unless(int lab) {
+    if (wasm()) {
+        wasm_jump_unless(lab);
+        return;
+    }
     if (arm64()) {
         a64_jump_unless(lab);
         return;
@@ -5031,6 +5558,10 @@ void emit_add_esp(int n) {
 
 // An element behind a pointer: the pointer is on the stack, the index in eax; size is 1 (a char) or 4 (an int).
 void emit_element_load(int size) {
+    if (wasm()) {
+        wasm_element_load(size);
+        return;
+    }
     if (arm64()) {
         a64_element_load(size);
         return;
@@ -5056,6 +5587,10 @@ void emit_element_load(int size) {
 
 // p[i] += e: [esp] = index, [esp+4] = pointer (they stay); the element into eax
 void emit_element_peek(int size) {
+    if (wasm()) {
+        wasm_element_peek(size);
+        return;
+    }
     if (arm64()) {
         a64_element_peek(size);
         return;
@@ -5081,6 +5616,10 @@ void emit_element_peek(int size) {
 
 // p[i] = e: the value in eax into the element; the index and the pointer from the stack
 void emit_element_store(int size) {
+    if (wasm()) {
+        wasm_element_store(size);
+        return;
+    }
     if (arm64()) {
         a64_element_store(size);
         return;
@@ -5141,6 +5680,10 @@ void elf_call(int s, int n) {
 // right: they are turned round in place first, then call [f]. A stdcall function takes them off itself; after a
 // cdecl one the caller does it (add esp, 4n). A function of the program: call rel32, then add esp, 4n.
 void emit_call(int s, int n) {
+    if (wasm()) {
+        wasm_call(s, n);
+        return;
+    }
     if (arm64()) {
         a64_call(s, n);
         return;
@@ -5202,6 +5745,10 @@ int frame_bytes(int slots) {
 // push ebp; mov ebp, esp; then the room for most locals at most (the real number is known at the end: patch_frame):
 // none without a sub, up to 31 in 8 bits
 void emit_frame(int most) {
+    if (wasm()) {
+        wasm_frame(most);
+        return;
+    }
     if (arm64()) {
         a64_frame(most);
         return;
@@ -5248,7 +5795,7 @@ void patch_word(int pos, unsigned v) {
 int frame_place(int off) {
     if (arm64()) return a64_place(off);
     if (x64()) return x64_place(off);
-    if (board() || arm32_os()) return thumb_place(off);
+    if (board() || arm32_os() || wasm()) return thumb_place(off);
     return off;
 }
 
@@ -5313,6 +5860,10 @@ int ret_pop = 0;
 int callback_x64 = 0;
 
 void epilogue() {
+    if (wasm()) {
+        wasm_epilogue();
+        return;
+    }
     if (arm64()) {
         a64_epilogue();
         return;
@@ -5344,6 +5895,10 @@ void epilogue() {
 // the start of the program, in front of the functions: call main (the symbol m), then ExitProcess with its value
 // (no_value: void main(), the exit code 0)
 void emit_program_start(int m, int no_value) {
+    if (wasm()) {
+        wasm_program_start(m, no_value);
+        return;
+    }
     if (arm64()) {
         a64_program_start(m, no_value);
         return;
@@ -6949,6 +7504,54 @@ void statement() {
 // A function: its frame, its parameters, its body. The second pass translates the functions in their order.
 // A parameter has a positive place in the frame (8 + 4n behind ebp, the last one nearest), a local a negative one.
 
+// the head of a function as bytes, while its end is made
+char *wasm_head = 0;
+
+// The end of function s (its code from start on): the end of the loop, then its head in front of it: the locals $pc,
+// $a, $b, $c, $fp, the loop, a block for the start and one for each label, the br_table by $pc. The labels and the
+// depths of the brs in it are known now: put in.
+void wasm_function_end(int s, int start) {
+    int k = wasm_pieces;
+    emit_hex_bytes("0B 00 0B");                     // end (of the loop); unreachable; end (of the function)
+    int at = code_length;
+    emit_hex_bytes("01 05 7F 03 40");               // 5 locals of i32; loop
+    for (int i = 0; i <= k; i++) emit_hex_bytes("02 40");     // block
+    emit_hex_bytes("20 00 0E");                     // local.get $pc; br_table 0 1 .. k, k
+    wasm_uleb((unsigned)(k + 1));
+    for (int i = 0; i <= k; i++) wasm_uleb((unsigned)i);
+    wasm_uleb((unsigned)k);
+    emit_byte(0x0B);                                // end (the block of the start)
+    int shift = code_length - at;
+    wasm_head = grow_bytes(wasm_head, shift);
+    for (int i = 0; i < shift; i++) wasm_head[i] = program_code[at + i];
+    code_length = at;
+    for (int i = code_length - 1; i >= start; i--) program_code[i + shift] = program_code[i];
+    for (int i = 0; i < shift; i++) program_code[start + i] = wasm_head[i];
+    code_length += shift;
+    for (int i = 0; i < label_count; i++) {
+        if (label_offset[i] >= start) label_offset[i] += shift;
+    }
+    for (int i = 0; i < map_count; i++) map_entries[i].offset += shift;
+    // the labels and the depths into the code, the other fixups stay for layout_wasm
+    int kept = 0;
+    for (int i = 0; i < fixup_count; i++) {
+        if (fixups[i].offset >= start) fixups[i].offset += shift;
+        int p = fixups[i].offset;
+        if (p >= start && fixups[i].kind == FX_LABEL)
+            wasm_put_leb5(program_code, p, (unsigned)wasm_label_piece[fixups[i].target]);
+        else if (p >= start && fixups[i].kind == FX_DEPTH)
+            wasm_put_leb5(program_code, p, (unsigned)(k - fixups[i].target));
+        else {
+            fixups[kept].offset = p;
+            fixups[kept].kind = fixups[i].kind;
+            fixups[kept].target = fixups[i].target;
+            kept++;
+        }
+    }
+    fixup_count = kept;
+    wasm_add_func(s, start);
+}
+
 // The end of function s (it starts at start): its literals in front of it, at a multiple of 4 (the function then
 // too, as call0 wants it); its code, its labels, its fixups and its lines move behind them; each l32r gets the
 // offset of its literal (back from its place rounded up to a multiple of 4, in words).
@@ -7058,6 +7661,7 @@ void compile_function() {
     if (local_slots > most) fail(line, "cbelle: more locals than its frame has room for (an error of cbelle)");
     patch_frame(local_slots);
     if (xtensa()) xtensa_function_end(s, start);
+    if (wasm()) wasm_function_end(s, start);
     // the map: the function, its parameters and locals, the first instruction of each of its lines; "in 2" before the
     // records of a function of another file than the one before; the lines without the number of the file
     if ((line >> LINE_BITS) != map_file) {
@@ -8315,6 +8919,252 @@ void layout_riscv() {
     map_newline();
 }
 
+// ---------- the module of WebAssembly (wasm32-wasi) ----------
+// The sections: the types (() -> i32 of the functions of the program, () -> () of _start, those of the imports), the
+// imports (proc_exit first: _start calls it), the functions, the memory, the global $sp, the exports (memory, _start),
+// the code, the data. The data in the memory from WASM_DATA on: the globals, the strings, then the arrays (0, not in
+// the file); the stack above them. A size in front of a section or a function is a LEB128 of 5 bytes, put in behind
+// it.
+
+char *wasm_file = 0;
+int wasm_length = 0;
+// the number of each symbol in the module: an import, a function (by the number of the symbol)
+int *wasm_index = 0;
+// the types: n parameters, with a value or not, as 2 n + value (+ 256 << i: parameter i an i64)
+int *wasm_types = 0, wasm_type_count = 0;
+// the imports: their symbol (-1: proc_exit, which the program does not declare)
+int *wasm_imports = 0, wasm_import_count = 0;
+
+void wasm_out(int c) {
+    wasm_file = ensure_room_byte(wasm_file, wasm_length);
+    wasm_file[wasm_length] = c;
+    wasm_length++;
+}
+
+void wasm_out_uleb(unsigned v) {
+    while (v >= 128) {
+        wasm_out((int)(v & 127) | 128);
+        v >>= 7;
+    }
+    wasm_out((int)v);
+}
+
+// n bytes at s with their length in front of them (a name)
+void wasm_out_name(char *s, int n) {
+    wasm_out_uleb((unsigned)n);
+    for (int i = 0; i < n; i++) wasm_out(s[i]);
+}
+
+// the place of a size of 5 bytes, put in by wasm_size_end
+int wasm_size_start() {
+    for (int i = 0; i < 5; i++) wasm_out(0);
+    return wasm_length;
+}
+
+void wasm_size_end(int at) {
+    wasm_put_leb5(wasm_file, at - 5, (unsigned)(wasm_length - at));
+}
+
+// the number of the type 2 n + value (new behind the others)
+int wasm_type(int key) {
+    for (int i = 0; i < wasm_type_count; i++) {
+        if (wasm_types[i] == key) return i;
+    }
+    wasm_types = ensure_room_int(wasm_types, wasm_type_count);
+    wasm_types[wasm_type_count] = key;
+    wasm_type_count++;
+    return wasm_type_count - 1;
+}
+
+void wasm_add_import(int s) {
+    wasm_imports = ensure_room_int(wasm_imports, wasm_import_count);
+    wasm_imports[wasm_import_count] = s;
+    if (s >= 0) wasm_index[s] = wasm_import_count;
+    wasm_import_count++;
+}
+
+void layout_wasm() {
+    // the data: as on RISC-V
+    int dsize = 0;
+    for (int i = 0; i < sym_total; i++) {
+        if (syms[i].kind == SK_GLOBAL) {
+            syms[i].offset = dsize;
+            dsize += 4;
+        }
+    }
+    for (int i = 0; i < string_count; i++) {
+        strs[i].offset = dsize;
+        dsize += toks[strs[i].token].length + 1;
+    }
+    dsize = align(dsize, 4);
+    int init = dsize;
+    for (int i = 0; i < sym_total; i++) {
+        if (syms[i].kind == SK_ARRAY && syms[i].type != TY_PCHAR) {
+            syms[i].offset = dsize;
+            dsize += 4 * syms[i].count;
+        }
+    }
+    for (int i = 0; i < sym_total; i++) {
+        if (syms[i].kind == SK_ARRAY && syms[i].type == TY_PCHAR) {
+            syms[i].offset = dsize;
+            dsize += syms[i].count;
+        }
+    }
+    data_rva = WASM_DATA;
+    int stack_top = align(WASM_DATA + dsize, 16) + WASM_STACK;
+    image_length = init;
+    image = grow_bytes(0, init + 1);
+    for (int i = 0; i < sym_total; i++) {
+        if (syms[i].kind == SK_GLOBAL) put32(syms[i].offset, (unsigned)syms[i].value);
+    }
+    for (int i = 0; i < string_count; i++) put_text(strs[i].offset, strs[i].token);
+    // the numbers of the symbols: proc_exit the import 0 (the one of the program if it declares it), the functions
+    // without a body that the program calls behind it, then _start and the functions of the program
+    for (int i = 0; i < sym_total; i++) {
+        wasm_index = ensure_room_int(wasm_index, i);
+        wasm_index[i] = -1;
+    }
+    int exit_sym = -1;
+    for (int i = 0; i < sym_total; i++) {
+        if (syms[i].kind == SK_EXTERN && tok_is(syms[i].name, exit_name())) exit_sym = i;
+    }
+    wasm_add_import(exit_sym);
+    for (int i = 0; i < fixup_count; i++) {
+        int v = fixups[i].target;
+        if (fixups[i].kind == FX_EXT && wasm_index[v] < 0) wasm_add_import(v);
+    }
+    for (int f = 0; f < wasm_func_count; f++) {
+        if (wasm_func_sym[f] >= 0) wasm_index[wasm_func_sym[f]] = wasm_import_count + f;
+    }
+    // the numbers and addresses into the code
+    for (int i = 0; i < fixup_count; i++) {
+        int p = fixups[i].offset, k = fixups[i].kind, v = fixups[i].target;
+        unsigned a = 0;
+        if (k == FX_FUNC || k == FX_EXT) a = (unsigned)wasm_index[v];
+        else if (k == FX_SYM) a = (unsigned)(WASM_DATA + syms[v].offset);
+        else if (k == FX_STR) a = (unsigned)(WASM_DATA + strs[v].offset);
+        wasm_put_leb5(program_code, p, a);
+    }
+    // the types: of the functions of the program, of _start, of the imports
+    wasm_type(1);
+    wasm_type(0);
+    for (int i = 0; i < wasm_import_count; i++) {
+        int s = wasm_imports[i];
+        if (s < 0) wasm_type(2);
+        else wasm_type(wasm_import_key(s));
+    }
+    // the magic number and the version 1
+    wasm_length = 0;
+    wasm_out(0);
+    wasm_out('a');
+    wasm_out('s');
+    wasm_out('m');
+    wasm_out(1);
+    wasm_out(0);
+    wasm_out(0);
+    wasm_out(0);
+    // 1: the types (60, the parameters, the values)
+    wasm_out(1);
+    int at = wasm_size_start();
+    wasm_out_uleb((unsigned)wasm_type_count);
+    for (int i = 0; i < wasm_type_count; i++) {
+        int n = (wasm_types[i] & 255) / 2;
+        wasm_out(0x60);
+        wasm_out_uleb((unsigned)n);
+        for (int j = 0; j < n; j++) {
+            if ((wasm_types[i] >> (8 + j)) & 1) wasm_out(0x7E);       // i64
+            else wasm_out(0x7F);
+        }
+        if (wasm_types[i] & 1) {
+            wasm_out(1);
+            wasm_out(0x7F);
+        } else wasm_out(0);
+    }
+    wasm_size_end(at);
+    // 2: the imports (the module, the name, a function of its type)
+    wasm_out(2);
+    at = wasm_size_start();
+    wasm_out_uleb((unsigned)wasm_import_count);
+    for (int i = 0; i < wasm_import_count; i++) {
+        int s = wasm_imports[i], d = -1;
+        if (s >= 0) d = syms[s].dll;
+        if (d >= 0 && !is_kernel32(d)) wasm_out_name(tok_text(d), toks[d].length);
+        else wasm_out_name((char *)default_dll(), str_len(default_dll()));
+        if (s >= 0) {
+            wasm_out_name(tok_text(syms[s].name), toks[syms[s].name].length);
+            wasm_out(0);
+            wasm_out_uleb((unsigned)wasm_type(wasm_import_key(s)));
+        } else {
+            wasm_out_name((char *)exit_name(), str_len(exit_name()));
+            wasm_out(0);
+            wasm_out_uleb((unsigned)wasm_type(2));
+        }
+    }
+    wasm_size_end(at);
+    // 3: the functions (their types)
+    wasm_out(3);
+    at = wasm_size_start();
+    wasm_out_uleb((unsigned)wasm_func_count);
+    for (int f = 0; f < wasm_func_count; f++) {
+        if (wasm_func_sym[f] < 0) wasm_out(1);
+        else wasm_out(0);
+    }
+    wasm_size_end(at);
+    // 5: the memory (its pages of 64 KB at the start)
+    wasm_out(5);
+    at = wasm_size_start();
+    wasm_out(1);
+    wasm_out(0);
+    wasm_out_uleb((unsigned)((stack_top + 65535) / 65536));
+    wasm_size_end(at);
+    // 6: the global $sp (i32, mutable, the top of the stack)
+    wasm_out(6);
+    at = wasm_size_start();
+    wasm_out(1);
+    wasm_out(0x7F);
+    wasm_out(1);
+    wasm_out(0x41);                                 // i32.const the top (5 bytes)
+    for (int i = 0; i < 5; i++) wasm_out(0);
+    wasm_put_leb5(wasm_file, wasm_length - 5, (unsigned)stack_top);
+    wasm_out(0x0B);
+    wasm_size_end(at);
+    // 7: the exports: memory, _start
+    wasm_out(7);
+    at = wasm_size_start();
+    wasm_out(2);
+    wasm_out_name("memory", 6);
+    wasm_out(2);
+    wasm_out(0);
+    wasm_out_name("_start", 6);
+    wasm_out(0);
+    wasm_out_uleb((unsigned)wasm_import_count);
+    wasm_size_end(at);
+    // 10: the code of each function, its size in front of it
+    wasm_out(10);
+    at = wasm_size_start();
+    wasm_out_uleb((unsigned)wasm_func_count);
+    for (int f = 0; f < wasm_func_count; f++) {
+        int end = code_length;
+        if (f + 1 < wasm_func_count) end = wasm_func_start[f + 1];
+        int body = wasm_size_start();
+        for (int i = wasm_func_start[f]; i < end; i++) wasm_out(program_code[i]);
+        wasm_size_end(body);
+    }
+    wasm_size_end(at);
+    // 11: the data (one piece at WASM_DATA)
+    wasm_out(11);
+    at = wasm_size_start();
+    wasm_out(1);
+    wasm_out(0);
+    wasm_out(0x41);
+    for (int i = 0; i < 5; i++) wasm_out(0);
+    wasm_put_leb5(wasm_file, wasm_length - 5, (unsigned)WASM_DATA);
+    wasm_out(0x0B);
+    wasm_out_uleb((unsigned)init);
+    for (int i = 0; i < init; i++) wasm_out(image[i]);
+    wasm_size_end(at);
+}
+
 // ---------- writing the output, main ----------
 
 // n bytes at data into the file name (all or nothing: else the file is not whole, a full disk)
@@ -8326,6 +9176,13 @@ void write_file(char *name, char *data, int n) {
 }
 
 void write_output() {
+    if (wasm()) {
+        layout_wasm();
+        map_globals();
+        write_file(output_name, wasm_file, wasm_length);
+        if (map_name[0] != 0) write_file(map_name, map_text, map_length);
+        return;
+    }
     if (riscv()) {
         layout_riscv();
         map_globals();
@@ -8375,7 +9232,10 @@ int main() {
     read_source();
     lex();
     if (gui && !windows()) fail(gui_line, "#pragma subsystem windows: only for a program for Windows");
-    if (output_name[0] == 0) set_output_name(windows());
+    if (output_name[0] == 0) {
+        set_output_name(windows());
+        if (wasm()) str_copy(output_name + str_len(output_name), ".wasm");
+    }
     first_pass();
     second_pass();
     write_output();
