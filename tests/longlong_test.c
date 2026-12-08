@@ -32,6 +32,7 @@ long long from_int = -7;
 unsigned long long ubig = 0xFFFFFFFFFFFFFFFF;
 long long arr[4];
 unsigned long long uarr[3];
+long long gvalues[] = {-1, 0x7FFFFFFFFFFFFFFF, -0x7FFFFFFFFFFFFFFF, 3};
 int after = 99;
 
 long long add3(long long a, int b, long long c) {
@@ -148,5 +149,10 @@ int main() {
 
     printf("calls: %lld %lld %lld %llu\n", add3(big, -1, 5), twice(twice(3)), add3(1, 2, 3), umax());
     printf("mixed arguments: %lld %d %lld %d\n", big, 7, neg, k);
+    long long lv[] = {1, -2, 0x100000000, -0x7FFFFFFFFFFFFFFF};
+    unsigned long long lu[3] = {5};
+    long long lx[3] = {big, neg * 2};
+    printf("values: %lld %lld %lld %lld %llu %llu %d %d %lld\n", lv[0], lv[1], lv[2], lv[3], lu[0], lu[2],
+           (int)sizeof lv, (int)sizeof gvalues, gvalues[1] + gvalues[2] + lx[0] + lx[1] + lx[2]);
     return 42;
 }

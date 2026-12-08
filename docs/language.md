@@ -157,11 +157,17 @@ as on Windows.
 - **Omitted features:** preprocessor directives other than `#include`, `#define`, conditionals, and `#pragma import`,
   `target`, `at`, and `subsystem`; function-like macros, `#undef`, `#if`, `#elif`; typedefs for arrays or functions;
   function-local `static`; `goto`; comma expressions outside `for`; `sizeof` on expressions like `sizeof(a + 1)`;
-  floating point; passing, copying, or returning `struct` values; 1-byte `char` `struct` fields; initialized arrays.
+  floating point; passing, copying, or returning `struct` values; 1-byte `char` `struct` fields; `= { ... }` for a
+  `struct`.
 - **Local arrays and structs, `&x`:** a function can have `char buf[80]`, `int a[n]`, `long long a[n]`,
   `struct node s` and `struct node a[n]` (`n` a constant). The name of an array is the address of its first element,
-  as in C; a local `struct` takes `.` and `&s`. Their values come one by one (no `= { ... }` yet), and an array or a
-  `struct` is not assigned as a whole. `&x` gives the address of a local, a parameter or a global variable
+  as in C; a local `struct` takes `.` and `&s`. A `struct` gets its values one by one (no `= { ... }` for it yet),
+  and an array or a `struct` is not assigned as a whole.
+- **Arrays with values:** `int t[] = {1, 2, 3};` (the size from the values), `unsigned m[4] = {0xFF};` (the rest is
+  0), `char s[] = "abc";` (4 elements with the 0), `char s[3] = "abc";` (without the 0, as in C),
+  `char d[] = {'a', 'b', 0};`, `long long v[] = {1, -2};`; a trailing comma is allowed. A global array takes
+  constants; its values lie in the data of the file. A local array gets its values each time its declaration runs;
+  `int`, `unsigned` and `long long` take any expressions (`int p[2] = {a, b + 1};`), `char` constants and strings. `&x` gives the address of a local, a parameter or a global variable
   (`swap(&a, &b)`); `&p` of a pointer is an error (there is no pointer to a pointer). On Windows a frame larger than a
   page is touched page by page at the start of the function, as `__chkstk` does.
 - **`int` with `unsigned`:** they mix as in C: the `int` becomes an `unsigned` (the same 32 bits), in an operation,

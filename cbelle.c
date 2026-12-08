@@ -82,7 +82,7 @@
 //                pointer
 //   statements   { }  if else  while  do while  for  switch case default  break  continue  return  x = e;
 //                int x = e, *q;  x += e;  x++;  ++x;  p[i] = e;  p->value = e;  g.counts[2] += e;  *p = e;  (*p)++;
-//                *p++ = e;  f(x);
+//                *p++ = e;  f(x);  arrays with values: int t[] = {1, 2};  char s[] = "abc";
 //   expressions  ?:  || && | ^ & == != < <= > >= << >> + - * / %   - ~ !   (int)x (unsigned)x (char *)x (int *)x
 //                (unsigned *)x (struct name *)x   *p (the same as p[0]: not of a struct name *, which takes ->)
 //                f(x)  p[i]  p->next->value  g.name  nodes[i].value  &g  &x  &nodes[i]  &p->value  &text[i]
@@ -2041,8 +2041,10 @@ struct sym {
     int kind;
     int name;           // its token, where the name is declared first
     int type;
-    int value;          // a constant: its value; a global: its first value
-    int high;           // a global long long: the high word of its first value
+    int value;          // a constant: its value; a global: its first value; an array with values: their place in
+                        // array_bytes
+    int high;           // a global long long: the high word of its first value; an array: the bytes of its values
+                        // (0: none, all 0 at the start)
     int count;         // an array: the number of its elements
     int first_param, param_count, line;
     int offset;         // a function: its place in the code; a variable of the top level: its place in the data
@@ -2260,6 +2262,10 @@ const char *operators_at(int level) {
 int const_expr();
 
 int sizeof_operand();
+
+int is_op_at(int k, const char *s);
+
+int values_count(int k);
 
 // sizeof(type) at token: 4 for int, unsigned and each pointer, 8 for long long, 1 for char, the bytes of a struct
 // (struct name); without a type word in the parentheses the size of an expression (sizeof_operand: sizeof x,
@@ -2587,7 +2593,8 @@ int block_slots_beyond(int k) {
             int count = 0;
             if (is_op("[")) {
                 token++;
-                count = const_expr();
+                if (is_op("]") && is_op_at(token + 1, "=")) count = values_count(token + 1);
+                else count = const_expr();
                 if (count < 1) count = 1;
             }
             n += block_slots(base, count) - 1 + eight_byte_base(base);
@@ -2733,15 +2740,11 @@ void parse_typedef() {
     expect(";");
 }
 
-// "[n]" of the array of symbol s
-void parse_array_size(int s) {
-    syms[s].kind = SK_ARRAY;
-    syms[s].count = array_size();
-}
+// a value of a long long (a global's first one, an element of an array): a number of 64 bits, also with - in front,
+// else a constant (an int) widened with its sign; its low word into wide_low, its high word into wide_high
+unsigned wide_low = 0, wide_high = 0;
 
-// the first value of the global long long s (behind its "="): a number of 64 bits, also with - in front, else a
-// constant (an int) widened with its sign; its low word into value, its high word into high
-void wide_global_value(int s) {
+void wide_value() {
     int neg = is_op("-") && toks[token + 1].kind == TK_NUMBER && toks[token + 1].wide;
     if (neg) token++;
     if (toks[token].kind == TK_NUMBER && toks[token].wide) {
@@ -2753,12 +2756,121 @@ void wide_global_value(int s) {
             if (v == 0) high++;
             v = ~v + 1;
         }
-        syms[s].value = (int)v;
-        syms[s].high = (int)high;
+        wide_low = v;
+        wide_high = high;
         return;
     }
-    syms[s].value = const_expr();
-    if (syms[s].value < 0) syms[s].high = -1;
+    int v = const_expr();
+    wide_low = (unsigned)v;
+    wide_high = 0;
+    if (v < 0) wide_high = 0xFFFFFFFF;
+}
+
+// the first value of the global long long s (behind its "="): its low word into value, its high word into high
+void wide_global_value(int s) {
+    wide_value();
+    syms[s].value = (int)wide_low;
+    syms[s].high = (int)wide_high;
+}
+
+// The values of the arrays with values (int t[] = {1, 2, 3}; char s[] = "abc";), their bytes one behind the other
+// (little endian, as every target stores them): those of a global array go into the data of the file, those of a
+// local one into the code that stores them at its declaration.
+char *array_bytes = 0;
+int array_bytes_length = 0;
+
+void array_byte(int b) {
+    array_bytes = ensure_room_byte(array_bytes, array_bytes_length);
+    array_bytes[array_bytes_length] = b;
+    array_bytes_length++;
+}
+
+// the n bytes of value v
+void array_value(unsigned v, int n) {
+    for (int i = 0; i < n; i++) {
+        array_byte((int)(v & 255));
+        v >>= 8;
+    }
+}
+
+// the token k is the operator s (not a string or a character with its text)
+int is_op_at(int k, const char *s) {
+    return toks[k].kind == TK_OP && tok_is(k, s);
+}
+
+// the number of the values behind the "=" at token k: the elements of { ... }, the characters of a string and its 0
+// (int t[] = {...}: the size of the array; the first pass needs it for the frame before the values are read)
+int values_count(int k) {
+    k++;
+    if (toks[k].kind == TK_STRING) return toks[k].length + 1;
+    if (!is_op_at(k, "{")) return 0;
+    int n = 0, item = 0, depth = 0;
+    k++;
+    while (toks[k].kind != TK_EOF && !(depth == 0 && is_op_at(k, "}"))) {
+        if (is_op_at(k, "(") || is_op_at(k, "[") || is_op_at(k, "{")) depth++;
+        else if (is_op_at(k, ")") || is_op_at(k, "]") || is_op_at(k, "}")) depth--;
+        if (depth == 0 && is_op_at(k, ",")) {
+            n++;
+            item = 0;
+        } else item = 1;
+        k++;
+    }
+    return n + item;
+}
+
+// the values of array k (its name token) of type t (TY_PCHAR, TY_PINT, TY_PU32, TY_PI64, TY_PU64) with count
+// elements behind its "=" (count 0: as many as there are): their bytes behind array_bytes, the rest of the array 0;
+// its count. A value is a constant, as at the top level of C (also in a local char array; a local array of int,
+// unsigned or long long takes any expression: local_block); a char array also takes a string (char s[] = "abc": 4
+// elements; char s[3] = "abc": without the 0, as in C).
+int array_values(int k, int t, int count) {
+    expect("=");
+    if (t >= TY_SPTR) err_name(k, ": a struct gets its values one by one (there is no = { ... } for it yet)");
+    int size = 4, n = 0, start = array_bytes_length;
+    if (t == TY_PCHAR) size = 1;
+    if (t == TY_PI64 || t == TY_PU64) size = 8;
+    if (toks[token].kind == TK_STRING) {
+        if (t != TY_PCHAR) err_name(k, ": a string is the value of a char array only: char s[] = \"abc\"");
+        int s = token, length = toks[s].length;
+        token++;
+        if (count > 0 && length > count) err_name(k, ": the string is longer than the array");
+        for (int i = 0; i < length; i++) array_byte(pool[toks[s].start + i]);
+        n = length;
+    } else {
+        if (!is_op("{")) err_name(k, ": the values of an array stand in { }: int t[] = {1, 2, 3}");
+        token++;
+        while (!is_op("}")) {
+            if (count > 0 && n >= count) err_name(k, ": more values than elements");
+            if (size == 8) {
+                wide_value();
+                array_value(wide_low, 4);
+                array_value(wide_high, 4);
+            } else array_value((unsigned)const_expr(), size);
+            n++;
+            if (!is_op(",")) break;
+            token++;
+        }
+        expect("}");
+    }
+    if (count == 0) count = n + (t == TY_PCHAR && toks[token - 1].kind == TK_STRING);
+    if (count == 0) err_name(k, ": an array has at least one element");
+    while (array_bytes_length < start + count * size) array_byte(0);
+    return count;
+}
+
+// "[n]" of the array of symbol s, or "[]" with values behind it; its values behind "=": their place in array_bytes
+// (value) and the number of their bytes (high; 0: an array without values, all 0 at the start)
+void parse_array_size(int s) {
+    syms[s].kind = SK_ARRAY;
+    if (is_op_at(token + 1, "]") && is_op_at(token + 2, "=")) {
+        token += 2;
+        syms[s].count = 0;
+    } else syms[s].count = array_size();
+    if (is_op("=")) {
+        syms[s].value = array_bytes_length;
+        syms[s].count = array_values(syms[s].name, syms[s].type, syms[s].count);
+        syms[s].high = array_bytes_length - syms[s].value;
+    }
 }
 
 // one declarator of a variable of the top level behind the words base of its type (in line): int x = 5, char *p,
@@ -7265,14 +7377,26 @@ int reuse_local_slot(int k, int t) {
     return 0;
 }
 
+// the slot of word w (bytes 4w .. 4w + 3) of the array of local l, as emit_store_local takes it: on x86 and x64 the
+// slots of a block go up with the address, on the others down (local_place)
+int block_word(int l, int w) {
+    if (intel()) return locals[l].offset + 4 * w;
+    return locals[l].offset + 4 * (locals[l].slots - 1 - w);
+}
+
 // a local array or struct (char buf[80], int a[n], long long a[n], struct node s, struct node a[n]; n a constant):
 // its slots one behind the other in the frame (a long long, a struct with one: from a multiple of 8), not reused by
-// another block. Its values come one by one: there is no = { ... } yet.
+// another block. An array with values (int t[] = {1, 2, 3}, char s[] = "abc") gets them at its declaration, each
+// time the code comes there: a store of each element (int, unsigned, long long: any expression), of each word of a
+// char array (its constants packed as a number). A struct gets its values one by one.
 void local_block(int base) {
     int k = expect_name();
     int t = base, count = 0;
     if (is_op("[")) {
-        count = array_size();
+        if (is_op_at(token + 1, "]") && is_op_at(token + 2, "=")) {
+            count = values_count(token + 2);
+            token += 2;
+        } else count = array_size();
         if (base >= TY_SVAL) t = TY_SPTR + base - TY_SVAL;
         else if (base != TY_PCHAR) t = array_type(base);
     } else if (base == TY_PCHAR) err_here("char alone is the element of an array: char *p, char text[80]");
@@ -7282,7 +7406,50 @@ void local_block(int base) {
     int l = add_local(k, t, -4 * local_slots);
     locals[l].slots = slots;
     locals[l].count = count;
-    if (is_op("=")) err_name(k, ": an array or struct gets its values one by one (there is no = { ... } yet)");
+    if (!is_op("=")) return;
+    if (count == 0) err_name(k, ": a struct gets its values one by one (there is no = { ... } for it yet)");
+    if (t != TY_PCHAR && t < TY_SPTR && is_op_at(token + 1, "{")) {
+        // int, unsigned, long long: any expressions, as in C (int t[2] = {a, b + 1}), each stored into its element,
+        // the rest 0
+        int size = 4, n = 0;
+        if (t == TY_PI64 || t == TY_PU64) size = 8;
+        token += 2;
+        while (!is_op("}")) {
+            if (n >= count) err_name(k, ": more values than elements");
+            int r = expr();
+            msg_token_start(k);
+            check_assign(element_type(t), r);
+            // a long long: x64 stores it at its first word, ARM64 4 below the place of its second (a64_frame_access)
+            int w = n;
+            if (size == 8 && intel()) w = 2 * n;
+            else if (size == 8) w = 2 * n + 1;
+            wide = size == 8;
+            emit_store_local(block_word(l, w));
+            wide = 0;
+            n++;
+            if (!is_op(",")) break;
+            token++;
+        }
+        expect("}");
+        for (int w = n * size / 4; w < slots; w++) {
+            emit_number(0);
+            emit_store_local(block_word(l, w));
+        }
+        return;
+    }
+    int start = array_bytes_length;
+    array_values(k, t, count);
+    for (int w = 0; w < slots; w++) {
+        unsigned v = 0;
+        for (int b = 3; b >= 0; b--) {
+            int i = start + 4 * w + b;
+            v = v << 8;
+            if (i < array_bytes_length) v = v | (unsigned)(array_bytes[i] & 255);
+        }
+        emit_number(v);
+        emit_store_local(block_word(l, w));
+    }
+    array_bytes_length = start;
 }
 
 // "int x" or "int x = e" (without its ";"), also several (int x = 1, *p;): new locals, one after the other. A name
@@ -8229,10 +8396,38 @@ void put_text(int off, int k) {
 
 // The data of an exe of Windows or an ELF of Linux: the places of the globals, the strings and the arrays in it, its
 // size (data_size) and the size of its part in the file (data_file):
-//          4 zero bytes | globals | string literals |
+//          4 zero bytes | globals | string literals | arrays with values |
 //          -- the file ends here, the rest is memory only (all 0) --
 //          arrays of int | arrays of char
 int data_size = 0, data_file = 0;
+
+// symbol i is an array without values: behind the data of the file, 0 at the start
+int zero_array(int i) {
+    return syms[i].kind == SK_ARRAY && syms[i].high == 0;
+}
+
+// the arrays with values (int t[] = {1, 2, 3}) from dsize on, in the data of the file, each on a multiple of 4 (of 8
+// with elements of 8 bytes); the size behind them (dsize itself without such arrays)
+int place_valued_arrays(int dsize) {
+    for (int i = 0; i < sym_total; i++) {
+        if (syms[i].kind == SK_ARRAY && syms[i].high > 0) {
+            dsize = align(dsize, 4);
+            if (syms[i].type == TY_PI64 || syms[i].type == TY_PU64) dsize = align(dsize, 8);
+            syms[i].offset = dsize;
+            dsize += syms[i].high;
+        }
+    }
+    return dsize;
+}
+
+// their bytes into the data at dptr of the image
+void put_valued_arrays(int dptr) {
+    for (int i = 0; i < sym_total; i++) {
+        if (syms[i].kind == SK_ARRAY && syms[i].high > 0) {
+            for (int j = 0; j < syms[i].high; j++) image[dptr + syms[i].offset + j] = array_bytes[syms[i].value + j];
+        }
+    }
+}
 
 void data_layout() {
     int dsize = 4;
@@ -8251,11 +8446,11 @@ void data_layout() {
         strs[i].offset = dsize;
         dsize += toks[strs[i].token].length + 1;
     }
-    dsize = align(dsize, 4);
+    dsize = align(place_valued_arrays(align(dsize, 4)), 4);
     data_file = dsize;
     for (int i = 0; i < sym_total; i++) {
         int t = syms[i].type;
-        if (syms[i].kind == SK_ARRAY && t != TY_PCHAR) {
+        if (zero_array(i) && t != TY_PCHAR) {
             // an array of long long, a struct with one: on a multiple of 8, 8 bytes each element
             int size = 4;
             if (t == TY_PI64 || t == TY_PU64) size = 8;
@@ -8266,7 +8461,7 @@ void data_layout() {
         }
     }
     for (int i = 0; i < sym_total; i++) {
-        if (syms[i].kind == SK_ARRAY && syms[i].type == TY_PCHAR) {
+        if (zero_array(i) && syms[i].type == TY_PCHAR) {
             syms[i].offset = dsize;
             dsize += syms[i].count;
         }
@@ -8282,6 +8477,7 @@ void put_program(int cptr, int dptr) {
             put32(dptr + syms[i].offset + 4, (unsigned)syms[i].high);
     }
     for (int i = 0; i < string_count; i++) put_text(dptr + strs[i].offset, strs[i].token);
+    put_valued_arrays(dptr);
     for (int i = 0; i < code_length; i++) image[cptr + i] = program_code[i];
 }
 
@@ -9008,9 +9204,9 @@ void layout_macho() {
 // ---------- the file: the boards (the Picos, the ESP32 and the ESP32-S3, RISC-V) ----------
 
 // The bytes for the RAM of the programs of the console of the Pico or the Pico 2: the code from 0x20000000, the data
-// behind it (from a multiple of 4): the globals with their values, the strings, one piece; the arrays behind them are
-// not in the file (they would be zeros only): the start of the program sets them to 0. The console (and F9 of
-// Asmonite) puts them there; the stack of the program comes down from the end of that RAM (the Pico: 0x20030000,
+// behind it (from a multiple of 4): the globals with their values, the strings, the arrays with values, one piece;
+// the other arrays behind them are not in the file (they would be zeros only): the start of the program sets them to
+// 0. The console (and F9 of Asmonite) puts them there; the stack of the program comes down from the end of that RAM (the Pico: 0x20030000,
 // the Pico 2: 0x20070000): 16 KB of it stay free for the stack.
 void layout_pico() {
     int csize = align(code_length, 4), dsize = 0;
@@ -9024,24 +9220,24 @@ void layout_pico() {
         strs[i].offset = dsize;
         dsize += toks[strs[i].token].length + 1;
     }
-    dsize = align(dsize, 4);
+    dsize = align(place_valued_arrays(dsize), 4);
     for (int i = 0; i < sym_total; i++) {
-        if (syms[i].kind == SK_ARRAY && syms[i].type != TY_PCHAR) {
+        if (zero_array(i) && syms[i].type != TY_PCHAR) {
             syms[i].offset = dsize;
             dsize += 4 * syms[i].count;
         }
     }
     for (int i = 0; i < sym_total; i++) {
-        if (syms[i].kind == SK_ARRAY && syms[i].type == TY_PCHAR) {
+        if (zero_array(i) && syms[i].type == TY_PCHAR) {
             syms[i].offset = dsize;
             dsize += syms[i].count;
         }
     }
     dsize = align(dsize, 4);
-    // the arrays are not in the file: the start of the program sets them to 0 (thumb_program_start)
+    // the arrays without values are not in the file: the start of the program sets them to 0 (thumb_program_start)
     int init = dsize;
     for (int i = 0; i < sym_total; i++) {
-        if (syms[i].kind == SK_ARRAY && syms[i].offset < init) init = syms[i].offset;
+        if (zero_array(i) && syms[i].offset < init) init = syms[i].offset;
     }
     int room = 0x2C000;                 // the Pico: 192 KB less 16 KB for the stack
     if (target == TARGET_PICO2) room = 0x6C000;     // the Pico 2: 448 KB less 16 KB
@@ -9066,6 +9262,7 @@ void layout_pico() {
         if (syms[i].kind == SK_GLOBAL) put32(csize + syms[i].offset, (unsigned)syms[i].value);
     }
     for (int i = 0; i < string_count; i++) put_text(csize + strs[i].offset, strs[i].token);
+    put_valued_arrays(csize);
     // the jumps (b: from the instruction + 4, +-2 KB), the calls (bl), the addresses in the words of the code
     for (int i = 0; i < fixup_count; i++) {
         int p = fixups[i].offset, k = fixups[i].kind, v = fixups[i].target;
@@ -9095,7 +9292,7 @@ void layout_pico() {
 }
 
 // ESP32: the code for the IRAM from 0x40080000 (76 KB: from 0x40093000 the WiFi service and the console), the data
-// for the DRAM from 0x3FFB0000 (60 KB, up to the stack): the globals with their values, the strings, the arrays (0:
+// for the DRAM from 0x3FFB0000 (60 KB): the globals, the strings, the arrays with values, the others (0:
 // not in the file, the start of the program sets them to 0). The file has both, the code first (at a multiple of 4); the map says where each one goes (two lines load). The
 // console (and F9 of Asmonite) puts them there, as abelle_esp32 makes them. The ESP32-S3 the same: the code from
 // 0x40378000 (96 KB), the data from 0x3FCA0000 (60 KB; below 0x3FCB0000 the stack, above it the WiFi service).
@@ -9111,19 +9308,19 @@ void layout_esp32() {
         strs[i].offset = dsize;
         dsize += toks[strs[i].token].length + 1;
     }
-    dsize = align(dsize, 4);
+    dsize = align(place_valued_arrays(dsize), 4);
     // the arrays are not in the file: the start of the program sets them to 0 (xtensa_program_start); the file has
     // the data up to them, at least a word
     int init = dsize;
     if (init == 0) init = 4;
     for (int i = 0; i < sym_total; i++) {
-        if (syms[i].kind == SK_ARRAY && syms[i].type != TY_PCHAR) {
+        if (zero_array(i) && syms[i].type != TY_PCHAR) {
             syms[i].offset = dsize;
             dsize += 4 * syms[i].count;
         }
     }
     for (int i = 0; i < sym_total; i++) {
-        if (syms[i].kind == SK_ARRAY && syms[i].type == TY_PCHAR) {
+        if (zero_array(i) && syms[i].type == TY_PCHAR) {
             syms[i].offset = dsize;
             dsize += syms[i].count;
         }
@@ -9155,6 +9352,7 @@ void layout_esp32() {
         if (syms[i].kind == SK_GLOBAL) put32(csize + syms[i].offset, (unsigned)syms[i].value);
     }
     for (int i = 0; i < string_count; i++) put_text(csize + strs[i].offset, strs[i].token);
+    put_valued_arrays(csize);
     // the jumps (j: from the instruction + 4), the calls (call0: from its word + 4, in words), the literals that are
     // addresses in the data
     for (int i = 0; i < fixup_count; i++) {
@@ -9211,8 +9409,8 @@ void put_address(int off, unsigned v) {
 
 // The bytes for the RAM of the programs of the console of the ESP32-C3 (from 0x40380000) or the ESP32-S31 (from
 // 0x2F000000), as abelle_riscv makes them: the code, the data behind it (from a multiple of 4): the globals with
-// their values, the strings, one piece; the arrays behind them are not in the file: the start of the program sets
-// them to 0. The console (and F9 of Asmonite) puts them there; the stack of the program comes down from the end of
+// their values, the strings, the arrays with values, one piece; the others behind them are not in the file: the
+// start sets them to 0. The console (and F9 of Asmonite) puts them there; the stack of the program comes down from the end of
 // that RAM.
 void layout_riscv() {
     int csize = align(code_length, 4), dsize = 0;
@@ -9226,16 +9424,16 @@ void layout_riscv() {
         strs[i].offset = dsize;
         dsize += toks[strs[i].token].length + 1;
     }
-    dsize = align(dsize, 4);
+    dsize = align(place_valued_arrays(dsize), 4);
     int init = dsize;
     for (int i = 0; i < sym_total; i++) {
-        if (syms[i].kind == SK_ARRAY && syms[i].type != TY_PCHAR) {
+        if (zero_array(i) && syms[i].type != TY_PCHAR) {
             syms[i].offset = dsize;
             dsize += 4 * syms[i].count;
         }
     }
     for (int i = 0; i < sym_total; i++) {
-        if (syms[i].kind == SK_ARRAY && syms[i].type == TY_PCHAR) {
+        if (zero_array(i) && syms[i].type == TY_PCHAR) {
             syms[i].offset = dsize;
             dsize += syms[i].count;
         }
@@ -9262,6 +9460,7 @@ void layout_riscv() {
         if (syms[i].kind == SK_GLOBAL) put32(csize + syms[i].offset, (unsigned)syms[i].value);
     }
     for (int i = 0; i < string_count; i++) put_text(csize + strs[i].offset, strs[i].token);
+    put_valued_arrays(csize);
     // the jumps and calls (jal), the addresses in the data (lui and addi)
     unsigned data = (unsigned)(rv_base() + csize);
     for (int i = 0; i < fixup_count; i++) {
@@ -9362,16 +9561,16 @@ void layout_wasm() {
         strs[i].offset = dsize;
         dsize += toks[strs[i].token].length + 1;
     }
-    dsize = align(dsize, 4);
+    dsize = align(place_valued_arrays(dsize), 4);
     int init = dsize;
     for (int i = 0; i < sym_total; i++) {
-        if (syms[i].kind == SK_ARRAY && syms[i].type != TY_PCHAR) {
+        if (zero_array(i) && syms[i].type != TY_PCHAR) {
             syms[i].offset = dsize;
             dsize += 4 * syms[i].count;
         }
     }
     for (int i = 0; i < sym_total; i++) {
-        if (syms[i].kind == SK_ARRAY && syms[i].type == TY_PCHAR) {
+        if (zero_array(i) && syms[i].type == TY_PCHAR) {
             syms[i].offset = dsize;
             dsize += syms[i].count;
         }
@@ -9384,6 +9583,7 @@ void layout_wasm() {
         if (syms[i].kind == SK_GLOBAL) put32(syms[i].offset, (unsigned)syms[i].value);
     }
     for (int i = 0; i < string_count; i++) put_text(strs[i].offset, strs[i].token);
+    put_valued_arrays(0);
     // the numbers of the symbols: proc_exit the import 0 (the one of the program if it declares it), the functions
     // without a body that the program calls behind it, then _start and the functions of the program
     for (int i = 0; i < sym_total; i++) {
