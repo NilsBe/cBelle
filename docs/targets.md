@@ -32,7 +32,7 @@ heap stay below 2 GB, or, on Apple Silicon, within 1.5 GB of the start of the pr
   GB. Map addresses are offsets from the EXE start because Windows can load the image at a varying base.
 - **Linux x64 and ARM64:** The image loads at fixed address 0x400000. Startup calls `mallopt(M_MMAP_MAX, 0)` so `malloc`
   allocates from the heap after the image, staying below 2 GB with about 1 GB of space. Stack and libc addresses sit
-  above 4 GB, and cBelle never takes the address of a local. libc calls returning pointers into library storage or the
+  above 4 GB, so cBelle takes no address of a local there (no local arrays or structs, no `&x` of a local yet). libc calls returning pointers into library storage or the
   stack (such as `getenv` or `strerror`) do not fit this layout.
 - **macOS on Intel:** The image loads at fixed address 0x400000 with a 4 MB `__PAGEZERO` and without PIE, so macOS
   leaves it there. libSystem routines like `malloc`, `fopen`, and `getenv` return pointers above 4 GB and do not fit.
@@ -43,7 +43,8 @@ heap stay below 2 GB, or, on Apple Silicon, within 1.5 GB of the start of the pr
   instruction), `&g` and a string are their address minus `x28`, a pointer passed to a libSystem function becomes its
   address (`NULL` stays `NULL`), and a pointer it returns becomes an offset again. The heap is the zero-fill segment
   `__HEAP` of the program, from 256 MB to 1.5 GB above its start, clear of the shared cache of macOS about 2 GB
-  above it. Locals stay on the stack of the system: cBelle never takes the address of a local. As on Intel,
+  above it. Locals stay on the stack of the system, so cBelle takes no address of a local there (no local arrays or
+  structs, no `&x` of a local yet). As on Intel,
   libSystem routines that return pointers of their own (`malloc`, `fopen`, `getenv`) do not fit.
 
 `#include "malloc.c"` with `-I lib/<system> -I lib` gives `malloc`, `calloc`, `realloc`, and `free` on every system
@@ -114,6 +115,16 @@ directly. Values sign-extend when a system call expects 64 bits.
   every other target the page offers the program (and its map) to download. The example `cbelle.c` is the compiler
   itself: in the browser it translates into the same bytes as the files of `bin/`. Tested in Chrome, Edge and Firefox
   (`web/test_browser.mjs`), the WASI of the page in Node with `web/test_web.mjs` (also `hello.c` for every target).
+- **Onto a board from the page** (Chrome and Edge on a desktop: Web Serial): for a board as the target the page
+  connects to the USB port of the board, puts the program into its RAM or its flash and shows what the board writes
+  (a line typed there goes to the board), and Prepare Board writes the console of Asmonite onto it (the ESP32 family
+  over its boot ROM, the Picos as a UF2 file onto the drive of their USB boot, which the user chooses on the page).
+  That is the work of `cbrun`: `cbrun/cbrun.c` translated for `wasm32-wasi` as `cbrun.wasm`, its port the imports
+  `serial_*` (`#pragma import serial`), which `web/serial.mjs` serves with Web Serial; JSPI (`WebAssembly.Suspending`,
+  `WebAssembly.promising`) lets the C of cbrun wait for the port. `web/test_board.mjs` checks the page in Chrome or
+  Edge with a console made in JavaScript in place of the port; `check.sh` runs `cbrun.wasm` in Node
+  (`cbrun/wasm_host.mjs`) against `fake_console.py` and `fake_rom.py`. Firefox and Safari have no Web Serial: there
+  the page offers the download as before.
 - The code keeps the model of x86: the value of an expression in a local, the operands that wait and the arguments of a
   call on a stack in the linear memory, each function of the program of type `() -> i32`. WebAssembly has no free
   jumps, so each function is a loop around one block per label with a `br_table` at its start: a jump sets the number

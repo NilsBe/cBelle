@@ -54,6 +54,18 @@
 // stdout; the debugger loads the program and speaks with the debug monitor of the console itself.
 #include "console.c"
 
+#ifdef __wasm__
+// In the browser (cbrun.wasm, the page of web/): the page serves the port with Web Serial (web/serial.mjs). Each of
+// these may wait for the port (the page lets cbrun wait with JSPI); Stop on the page ends cbrun in serial_read.
+#pragma import serial
+int serial_open(int baud);                  // the port the user chose, opened at baud: 1, else 0
+void serial_close();
+int serial_read(char *buf, int n, int ms);  // the bytes that came (up to n), waits up to ms for the first one
+void serial_write(char *buf, int n);
+void serial_lines(int dtr, int rts);        // DTR and RTS at the same moment; -1: as it is
+void serial_purge();                        // what came and was not read yet is left out
+void serial_sleep(int ms);
+#else
 #ifdef _WIN32
 #pragma import kernel32.dll
 int GetCommState(unsigned h, char *dcb);
@@ -79,6 +91,7 @@ int ioctl(int fd, unsigned long long request, ...);
 int ioctl(int fd, unsigned request, ...);
 #endif
 int usleep(unsigned us);
+#endif
 #endif
 
 // the numbers of the libc for the port: open (O_RDWR | O_NOCTTY | O_NONBLOCK), the speed (115200, 9600, 1200), where
@@ -343,6 +356,66 @@ int make_image() {
 
 // ---------- the serial port ----------
 
+#ifdef __wasm__
+// DTR and RTS both on, as on Linux: no reset of an ESP32 (EN and GPIO 0 stay high), and a Pico sends only with DTR
+int try_open_port() {
+    if (!serial_open(115200)) return 0;
+    line_dtr = 1;
+    serial_lines(1, 1);
+    serial_purge();
+    in_pos = 0;
+    in_count = 0;
+    port_is_open = 1;
+    return 1;
+}
+
+void close_port() {
+    if (port_is_open) serial_close();
+    port_is_open = 0;
+}
+
+// open at 1200 baud and closed: the console of a Pico takes it as the sign to restart in its USB boot
+void close_port_boot() {
+    close_port();
+    if (serial_open(1200)) serial_close();
+}
+
+int read_some() {
+    return serial_read(in_bytes, 256, 20);
+}
+
+void port_write(char *p, int n) {
+    serial_write(p, n);
+}
+
+void port_purge() {
+    serial_purge();
+    in_pos = 0;
+    in_count = 0;
+}
+
+void wait_ms(int ms) {
+    serial_sleep(ms);
+}
+
+void set_dtr(int on) {
+    line_dtr = on;
+    serial_lines(on, -1);
+}
+
+void set_rts(int on) {
+    serial_lines(-1, on);
+}
+
+void set_rts_only(int on) {
+    serial_lines(-1, on);
+}
+
+void set_lines(int dtr, int rts) {
+    line_dtr = dtr;
+    serial_lines(dtr, rts);
+}
+#else
 #ifdef _WIN32
 // the port opened: 1, or 0 when it does not open (not there, or another program has it)
 int try_open_port() {
@@ -536,6 +609,7 @@ void set_lines(int dtr, int rts) {
     put32(lines, (unsigned)(2 * dtr + 4 * rts));
     ioctl((int)port, TTY_LINES_SET, lines);
 }
+#endif
 #endif
 
 void open_port() {
@@ -1398,6 +1472,17 @@ int find_drive() {
 }
 #endif
 
+#ifdef __wasm__
+// in the browser the drive the user chose is the folder drive/ of the files the page gives cbrun
+int find_drive() {
+    drive[0] = 0;
+    append(drive, "drive/");
+    if (is_boot_drive()) return 1;
+    drive[0] = 0;
+    return 0;
+}
+#endif
+
 #ifdef __APPLE__
 // /Volumes/RPI-RP2, /Volumes/RP2350
 int find_drive() {
@@ -1586,7 +1671,13 @@ void prepare_pico(int rp2350) {
         }
         println("cbrun: the Pico into its USB boot (1200 baud)");
         close_port_boot();
-        if (!wait_drive(10000)) {
+        int drive_ms = 10000;
+#ifdef __wasm__
+        // in the browser the user chooses the drive (a button of the page): time for that
+        println("cbrun: choose its drive on the page (RPI-RP2 or RP2350)");
+        drive_ms = 120000;
+#endif
+        if (!wait_drive(drive_ms)) {
             drive_hint();
             fail("the drive of the USB boot did not come (else: hold BOOTSEL while you plug the Pico in)");
         }
@@ -1697,6 +1788,11 @@ void prepare() {
 // the console and of its debug monitor itself. When stdin ends (the debugger is gone), a program that still runs
 // under the monitor stops (Ctrl+C) and ends (packet k): the console is at its prompt again.
 char bridge_in[1024];
+#ifdef __wasm__
+void bridge() {
+    fail("cbrun debug is not there in the browser");
+}
+#else
 #ifdef _WIN32
 int PeekNamedPipe(unsigned h, char *buf, unsigned size, char *got, char *avail, char *left);
 char pipe_avail[4];
@@ -1743,6 +1839,7 @@ void bridge() {
         }
     }
 }
+#endif
 #endif
 
 void debug_bridge() {

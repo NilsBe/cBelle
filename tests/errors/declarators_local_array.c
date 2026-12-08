@@ -1,5 +1,5 @@
 int main() {
-    int n = 1, a[3];
+    int n = 1, a[n];
     return n;
 }
-// expect: (2): an array stands at the top level
+// expect: (2): n is no constant (a constant stands above its use)

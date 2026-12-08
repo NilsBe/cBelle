@@ -162,7 +162,8 @@ Gemessen wurde mit gcc 13.3, clang 18.1 und tcc 0.9.27. Alle sieben Programme un
 
 Unterstützt wird eine Teilmenge von C99 mit 32-Bit-`int`: `int`, `unsigned`, `char`, Zeiger, `struct`, `typedef`,
 `enum`, Arrays, `long long` auf 64-Bit-Zielen, `#define`, `#ifdef` sowie die Anweisungen und Operatoren von C. Es fehlen
-Gleitkommazahlen, `goto`, lokale Arrays und Makros mit Parametern. Jedes cBelle-Programm entspricht in seiner Bedeutung
+Gleitkommazahlen, `goto` und Makros mit Parametern; lokale Arrays und Structs und `&x` eines Locals gibt es überall,
+wo der Stack unter 4 GB liegt (noch nicht auf linux-x64, linux-arm64 und macOS). Jedes cBelle-Programm entspricht in seiner Bedeutung
 Standard-C mit `char` ohne Vorzeichen (wie `-funsigned-char`). Manche Regeln sind strenger als in C, etwa dass `int` und
 `unsigned` nur über einen Cast gemischt werden dürfen. Die vollständige Beschreibung steht unter
 [language](docs/language.md).

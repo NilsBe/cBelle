@@ -26,7 +26,8 @@
     button { cursor: pointer; }
     button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
     button:disabled { opacity: .5; cursor: default; }
-    #args { flex: 1; min-width: 160px; }
+    #args, #send { flex: 1; min-width: 160px; }
+    #port-name, #no-serial { color: var(--muted); }
     textarea, pre { width: 100%; font: 14px/1.45 ui-monospace, Consolas, monospace; }
     #source { height: 420px; padding: 10px; resize: vertical; tab-size: 4; white-space: pre; }
     #stdin { height: 60px; padding: 6px 10px; resize: vertical; }
@@ -93,6 +94,20 @@
         <summary>Input (what get_char() reads)</summary>
         <textarea id="stdin" spellcheck="false" aria-label="input of the program"></textarea>
     </details>
+    <div class="bar" id="board" hidden>
+        <button id="connect">Connect the board</button>
+        <span id="port-name">no port chosen</span>
+        <button id="ram" disabled>Run on the board</button>
+        <button id="flash" disabled title="the program after every reset of the board">Into its flash</button>
+        <button id="prepare" disabled title="the console of Asmonite onto the board (once per board)">Prepare
+            board</button>
+        <button id="drive" hidden>Choose the drive of the Pico</button>
+    </div>
+    <div class="bar" id="board-input" hidden>
+        <input id="send" spellcheck="false" placeholder="a line to the board (Enter sends it)">
+    </div>
+    <p id="no-serial" hidden>Onto a board from this page: Chrome or Edge on a desktop (Web Serial). Here the program
+        comes to download; Asmonite or cbrun loads it.</p>
     <div class="bar" id="downloads" hidden></div>
     <pre id="output" aria-live="polite"></pre>
 </main>

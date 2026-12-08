@@ -84,13 +84,14 @@
 //                int x = e, *q;  x += e;  x++;  p[i] = e;  p->value = e;  g.counts[2] += e;  *p = e;  (*p)++;  f(x);
 //   expressions  ?:  || && | ^ & == != < <= > >= << >> + - * / %   - ~ !   (int)x (unsigned)x (char *)x (int *)x
 //                (unsigned *)x (struct name *)x   *p (the same as p[0]: not of a struct name *, which takes ->)
-//                f(x)  p[i]  p->next->value  g.name  nodes[i].value  &g  &nodes[i]  &p->value  &text[i]
+//                f(x)  p[i]  p->next->value  g.name  nodes[i].value  &g  &x  &nodes[i]  &p->value  &text[i]
 //                sizeof(int) sizeof x sizeof *p  12  0x1F  'c'  "text" ("abc" "def" is one string, as in C: a long
 //                text over lines); an assignment is a statement, not an expression
 //   not there    the preprocessor (but #include "...", #define, the switches and #pragma import, target, at), macros
 //                with parameters, #if, #elif, goto, static in a function,
-//                floats, & of a variable, local arrays and structs, a struct as a value (copied, passed,
-//                returned), a field of one char, the comma operator (but in the init and step of for)
+//                floats, a struct as a value (copied, passed, returned), a field of one char, the comma operator
+//                (but in the init and step of for), local arrays and structs and & of a local on linux-x64,
+//                linux-arm64 and macOS (their stack lies above 4 GB; elsewhere: char buf[80], struct node s, &x)
 //   stricter     int and unsigned do not mix without a cast, nor long long with them; a local has no name of the
 //                top level and none of another local that lives; p + n with the pointer first, the n an int (not
 //                n + p); a struct is declared above its use (a field may point to its own struct); escapes \n \r \t
@@ -1082,6 +1083,11 @@ int macos() {
 // a system with a libc (Linux, macOS): the functions without a body from it, called as its ABI wants, exit at the end
 int libc_os() {
     return elf() || macos();
+}
+
+// the stack lies above 4 GB (linux-x64, linux-arm64, macOS): a local has no address of 32 bits
+int high_stack() {
+    return (x64() || arm64()) && libc_os();
 }
 
 // a program for Windows (an exe)
@@ -2522,6 +2528,66 @@ int eight_byte_struct(int n) {
         if (eight_byte_field(f)) return 1;
     }
     return 0;
+}
+
+// a local of base (long long, a struct with one of 8 bytes) lies on a multiple of 8 in the frame
+int eight_byte_base(int base) {
+    return wide_type(base) || (base >= TY_SVAL && eight_byte_struct(base - TY_SVAL));
+}
+
+// the slots of 4 bytes of a local array of count elements of base (int, unsigned, long long, char, struct name), of
+// a struct (count 0)
+int block_slots(int base, int count) {
+    if (base >= TY_SVAL && count == 0) return sdefs[base - TY_SVAL].words;
+    if (base >= TY_SVAL) return count * sdefs[base - TY_SVAL].words;
+    if (base == TY_PCHAR) return (count + 3) / 4;
+    if (wide_type(base)) return 2 * count;
+    return count;
+}
+
+// The slots the arrays and structs of the declaration from token k on have beyond the one type_words_in_body counts
+// for each declarator (and one to align one of 8 bytes); 0 for a declaration without them, so the frame of such a
+// function stays as it was. A declaration that is wrong gets its message later.
+int block_slots_beyond(int k) {
+    int keep = token, n = 0;
+    token = k;
+    if (is_word("struct") && find_struct(token + 1) < 0) {
+        token = keep;
+        return 0;
+    }
+    int base = parse_base(0);
+    while (1) {
+        int stars = 0;
+        while (is_op("*")) {
+            stars++;
+            token++;
+        }
+        if (toks[token].kind != TK_NAME) break;
+        token++;
+        if (stars == 0 && (is_op("[") || base >= TY_SVAL)) {
+            int count = 0;
+            if (is_op("[")) {
+                token++;
+                count = const_expr();
+                if (count < 1) count = 1;
+            }
+            n += block_slots(base, count) - 1 + eight_byte_base(base);
+        }
+        // on to the "," or ";" behind the declarator
+        int depth = 0;
+        while (toks[token].kind != TK_EOF) {
+            if (is_op("(") || is_op("[") || is_op("{")) depth++;
+            else if (is_op(")") || is_op("]") || is_op("}")) {
+                if (depth == 0) break;
+                depth--;
+            } else if (depth == 0 && (is_op(",") || is_op(";"))) break;
+            token++;
+        }
+        if (!is_op(",")) break;
+        token++;
+    }
+    token = keep;
+    return n;
 }
 
 // field f of type t (its count elements, words words) into struct n
@@ -5782,6 +5848,27 @@ void emit_frame(int most) {
     if (frame_short == 0) frame_at = code_length - 4;
 }
 
+// Windows: a frame of more than a page (a local array) is read once in each page of it, from the top down, right
+// behind emit_frame: Windows gives the stack a page at a time, at the page below the last one (its guard page), as
+// the __chkstk of C does. The places from the frame register (Thumb: r7, ARM64: x29, from the top of the frame).
+void probe_stack(int most) {
+    int bytes = 4 * most;
+    if (arm64()) bytes = a64_locals();
+    if (!windows() || bytes <= 4096) return;
+    for (int down = 4096; down < bytes + 4096; down += 4096) {
+        int d = down;
+        if (d > bytes) d = bytes;
+        if (intel()) emit_mem_ebp("85", -d);                    // test [ebp - d], eax
+        else if (arm64()) {
+            a64_number_to(17, (unsigned)(bytes - d));
+            a64(0xB8716BB1);                                    // ldr w17, [x29, x17]
+        } else {
+            thumb_number_to(3, (unsigned)(bytes - d));
+            thumb(0x58FB);                                      // ldr r3, [r7, r3]
+        }
+    }
+}
+
 // the 4 bytes at pos of the code become v
 void patch_word(int pos, unsigned v) {
     for (int i = 0; i < 4; i++) {
@@ -5808,7 +5895,7 @@ void patch_frame(int slots) {
 
 // The number of locals a body can have at most: the words int, unsigned, char, struct and the names of typedef in it
 // (each declaration has one; not those of a cast or of sizeof(type)), the commas of its declarations between
-// declarators (int a, b;)
+// declarators (int a, b;), the slots of its arrays and structs (block_slots_beyond)
 // and the word switch (its hidden local), from the first "{" from token k to its "}". The first pass has checked the
 // braces.
 int type_words_in_body(int k) {
@@ -5834,6 +5921,7 @@ int type_words_in_body(int k) {
                 declaring = 1;
                 parens = 0;
                 two = 0;
+                n += block_slots_beyond(k);
             }
             // (a typedef of long long counts as the word long)
             int d = find_typedef(k);
@@ -6111,8 +6199,10 @@ int string_count = 0;
 struct local {
     int name;           // its token
     int type;
-    int offset;         // its place in the frame
+    int offset;         // its place in the frame (an array, a struct: its slot with the highest number, as x86 has it)
     int live;
+    int slots;          // an array, a struct: its slots of 4 bytes one behind the other (else 0)
+    int count;          // an array: its elements (its type is that of a pointer to them: char buf[80] TY_PCHAR)
 };
 struct local *locals = 0;
 int local_count = 0, local_slots = 0;
@@ -6179,6 +6269,54 @@ int find_local(int k) {
         if (locals[i].live && toks_same(locals[i].name, k)) return i;
     }
     return -1;
+}
+
+// the place of the first byte of local l from the frame register (as the map gives it): an array or a struct on
+// Thumb, Xtensa, RISC-V, ARM64 and WebAssembly from its slot with the lowest number (their slots go up from the
+// register), a long long on ARM64 4 below the place of its slot
+int local_place(int l) {
+    int off = locals[l].offset;
+    if (locals[l].slots > 1 && !intel()) off += 4 * (locals[l].slots - 1);
+    int p = frame_place(off);
+    if (arm64() && wide_type(locals[l].type) && off < 0 && locals[l].slots == 0) p -= 4;
+    return p;
+}
+
+// the address of local or parameter l into eax: the frame register + its place
+void emit_frame_address(int l) {
+    if (intel()) {
+        emit_mem_ebp("8D", locals[l].offset);                       // lea eax, [ebp + off] (x64: rbp)
+        return;
+    }
+    int p = local_place(l);
+    if (wasm()) {
+        emit_hex_bytes("20 04");                                    // local.get $fp
+        wasm_const(p);
+        emit_hex_bytes("6A 21 01");                                 // i32.add; local.set $a
+    } else if (arm64()) {
+        if (p <= 4095) a64(0x910003A0 | ((unsigned)p << 10));       // add x0, x29, #p
+        else {
+            a64_number_to(17, (unsigned)p);
+            a64(0x8B1103A0);                                        // add x0, x29, x17
+        }
+    } else if (riscv()) {
+        if (p <= 2047) rv_addi(RV_A0, RV_S0, p);                    // addi a0, s0, p
+        else {
+            rv_number_to(RV_A0, (unsigned)p);
+            rv_op(0, 0, RV_A0, RV_A0, RV_S0);                       // add a0, a0, s0
+        }
+    } else if (xtensa()) {
+        if (p <= 127) {
+            emit_hex_bytes("22 CF");                                // addi a2, a15, p
+            emit_byte(p);
+        } else {
+            xtensa_number_to(2, (unsigned)p);
+            emit_hex_bytes("FA 22");                                // add.n a2, a2, a15
+        }
+    } else {
+        thumb_number_to(0, (unsigned)p);
+        thumb(0x19C0);                                              // adds r0, r0, r7
+    }
 }
 
 // the symbol named by token k for the code at k, or -1; it is declared above k (as C wants it)
@@ -6328,6 +6466,12 @@ int emit_name(int k, int l, int s) {
     var_fixups = fixup_count;
     var_local = l;
     var_sym = s;
+    if (l >= 0 && locals[l].slots > 0) {
+        // a local array: its address, a pointer to its first element; a local struct: its address (as a global one)
+        var_end = -1;
+        emit_frame_address(l);
+        return locals[l].type;
+    }
     if (l >= 0) {
         wide = wide_type(locals[l].type);
         emit_load_local(locals[l].offset);
@@ -6540,8 +6684,8 @@ int primary() {
     return postfix(k, emit_name(k, l, s), 0);
 }
 
-// &place: the address of an element, a field or a global struct (&buf[i], &p->n, &g, &a[i], &(p + 1)->n); its
-// pointer type
+// &place: the address of a local or parameter, an element, a field or a struct (&x, &buf[i], &p->n, &g, &a[i],
+// &(p + 1)->n); its pointer type
 int address_of() {
     int op = token;
     token++;
@@ -6553,9 +6697,28 @@ int address_of() {
             s = lookup_declared(k);
             if (s < 0) fail_name(toks[k].line, k, " is not known");
         }
+        int alone = !is_op("[") && !is_op(".") && !is_op("->");
+        if (alone && ((l >= 0 && locals[l].count > 0) || (l < 0 && syms[s].kind == SK_ARRAY && syms[s].type < TY_SVAL)))
+            err_name(k, " is an array: its name is the address already (a, &a[i])");
+        if ((l >= 0 && locals[l].slots == 0 && alone) || (l < 0 && syms[s].kind == SK_GLOBAL && alone)) {
+            // &x of a local or parameter (its place in the frame), of a global variable (its address)
+            if (l >= 0) t = locals[l].type;
+            else t = syms[s].type;
+            if (l >= 0 && high_stack())
+                err_name(k, ": & of a local is not there yet on this target (its stack lies above 4 GB): a global or "
+                            "malloc");
+            int p = TY_PINT;
+            if (t == TY_U32) p = TY_PU32;
+            else if (t == TY_I64) p = TY_PI64;
+            else if (t == TY_U64) p = TY_PU64;
+            else if (t != TY_I32) err_optype(op, ": not for ", t, " (there is no pointer to a pointer)");
+            if (l >= 0) emit_frame_address(l);
+            else emit_address(s);
+            return p;
+        }
         t = postfix(k, emit_name(k, l, s), 1);
     }
-    if (chain_size == 0) err_here("& takes an element, a field or a global struct: &p[i], &p->field, &g");
+    if (chain_size == 0) err_here("& takes a variable, an element, a field or a struct: &x, &p[i], &p->field, &g");
     int p = TY_PINT;
     if (t >= TY_SVAL) p = TY_SPTR + t - TY_SVAL;
     else if (chain_size == 1) p = TY_PCHAR;
@@ -6722,6 +6885,7 @@ int sizeof_operand() {
     if (l >= 0) {
         t = locals[l].type;
         n = value_size(t);
+        if (locals[l].count > 0) n = locals[l].count * element_size(t);      // an array: all its elements
     } else {
         int s = lookup_declared(k);
         if (s < 0) fail_name(toks[k].line, k, " is not known");
@@ -7009,6 +7173,8 @@ int add_local(int k, int t, int off) {
     locals[local_count].type = t;
     locals[local_count].offset = off;
     locals[local_count].live = 1;
+    locals[local_count].slots = 0;
+    locals[local_count].count = 0;
     local_count++;
     return local_count - 1;
 }
@@ -7021,9 +7187,33 @@ void end_locals(int first) {
 // the slot of a local of the same name and type earlier in this function (its block has ended), 0 if there is none
 int reuse_local_slot(int k, int t) {
     for (int i = 0; i < local_count; i++) {
-        if (locals[i].offset < 0 && locals[i].type == t && toks_same(locals[i].name, k)) return locals[i].offset;
+        if (locals[i].offset < 0 && locals[i].slots == 0 && locals[i].type == t && toks_same(locals[i].name, k))
+            return locals[i].offset;
     }
     return 0;
+}
+
+// a local array or struct (char buf[80], int a[n], long long a[n], struct node s, struct node a[n]; n a constant):
+// its slots one behind the other in the frame (a long long, a struct with one: from a multiple of 8), not reused by
+// another block. Its values come one by one: there is no = { ... } yet. Where the stack lies above 4 GB (linux-x64,
+// linux-arm64, macOS) its address has no 32 bits: not there yet.
+void local_block(int base) {
+    int k = expect_name();
+    if (high_stack()) err_name(k, ": a local array or struct is not there yet on this target (its stack lies above "
+                                  "4 GB): a global or malloc");
+    int t = base, count = 0;
+    if (is_op("[")) {
+        count = array_size();
+        if (base >= TY_SVAL) t = TY_SPTR + base - TY_SVAL;
+        else if (base != TY_PCHAR) t = array_type(base);
+    } else if (base == TY_PCHAR) err_here("char alone is the element of an array: char *p, char text[80]");
+    int slots = block_slots(base, count);
+    if (eight_byte_base(base)) local_slots += local_slots % 2;
+    local_slots += slots;
+    int l = add_local(k, t, -4 * local_slots);
+    locals[l].slots = slots;
+    locals[l].count = count;
+    if (is_op("=")) err_name(k, ": an array or struct gets its values one by one (there is no = { ... } yet)");
 }
 
 // "int x" or "int x = e" (without its ";"), also several (int x = 1, *p;): new locals, one after the other. A name
@@ -7032,8 +7222,14 @@ int reuse_local_slot(int k, int t) {
 void declaration() {
     int base = parse_base(0);
     while (1) {
+        if (!is_op("*") && (base >= TY_SVAL || base == TY_PCHAR || (array_type(base) != 0 && tok_is(token + 1, "[")))) {
+            local_block(base);
+            if (!is_op(",")) return;
+            token++;
+            continue;
+        }
         int t = declarator_type(base), k = expect_name();
-        if (is_op("[")) err_here("an array stands at the top level");
+        if (is_op("[")) err_here("an array holds int, unsigned, long long, char or structs, no pointers");
         int has_value = is_op("=");
         if (has_value) {
             token++;
@@ -7154,7 +7350,9 @@ void simple_statement() {
             if (size == 0 || t >= TY_SVAL)
                 err_here("a struct or an array cannot be assigned: its fields or elements can");
             emit_push();
-        } else if (l >= 0) t = locals[l].type;
+        } else if (l >= 0 && locals[l].slots > 0)
+            err_here("a struct or an array cannot be assigned: its fields or elements can");
+        else if (l >= 0) t = locals[l].type;
         else if (syms[s].kind == SK_GLOBAL) t = syms[s].type;
         else err_name(k, " cannot be assigned (a constant, an array or a function)");
     }
@@ -7629,6 +7827,7 @@ void compile_function() {
         local_slots = 2;
     }
     emit_frame(most);
+    probe_stack(most);
     if (thumb_callback) thumb(0x603D);                  // str r5, [r7, #0]
     if (callback_x64) {
         // the first four arguments come in rcx, rdx, r8, r9: into the 32 bytes Windows leaves for them above the
@@ -7687,12 +7886,21 @@ void compile_function() {
         map_str(" ");
         map_token(locals[i].name);
         map_str(" ");
-        // (a long long on ARM64: its two slots from 4 below the place of the first one)
-        int place = frame_place(locals[i].offset);
-        if (arm64() && wide_type(locals[i].type) && locals[i].offset < 0) place -= 4;
-        map_int(place);
+        map_int(local_place(i));
         map_str(" ");
-        map_type(locals[i].type);
+        int t = locals[i].type;
+        if (locals[i].count > 0 && t >= TY_SPTR) {
+            // an array of structs: the number of them
+            map_str("s:");
+            map_token(sdefs[t - TY_SPTR].name);
+            map_str("[");
+            map_int(locals[i].count);
+            map_str("]");
+        } else if (locals[i].count > 0) {
+            map_array(t);
+            map_int(locals[i].count);
+            map_str("]");
+        } else map_type(t);
         map_newline();
     }
     for (int i = 0; i < map_count; i++) {

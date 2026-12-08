@@ -155,8 +155,15 @@ as on Windows.
 - **Omitted features:** preprocessor directives other than `#include`, `#define`, conditionals, and `#pragma import`,
   `target`, `at`, and `subsystem`; function-like macros, `#undef`, `#if`, `#elif`; typedefs for arrays or functions;
   function-local `static`; `goto`; comma expressions outside `for`; `sizeof` on expressions like `sizeof(a + 1)`;
-  floating point; `&` on variables; local arrays and local `struct` variables; passing, copying, or returning `struct`
-  values; 1-byte `char` `struct` fields; initialized arrays; assignment expressions.
+  floating point; passing, copying, or returning `struct` values; 1-byte `char` `struct` fields; initialized arrays;
+  assignment expressions; local arrays, local `struct` variables and `&` of a local on linux-x64, linux-arm64 and
+  macOS (their stack lies above 4 GB, out of reach of a 32-bit pointer).
+- **Local arrays and structs, `&x`:** a function can have `char buf[80]`, `int a[n]`, `long long a[n]`,
+  `struct node s` and `struct node a[n]` (`n` a constant). The name of an array is the address of its first element,
+  as in C; a local `struct` takes `.` and `&s`. Their values come one by one (no `= { ... }` yet), and an array or a
+  `struct` is not assigned as a whole. `&x` gives the address of a local, a parameter or a global variable
+  (`swap(&a, &b)`); `&p` of a pointer is an error (there is no pointer to a pointer). On Windows a frame larger than a
+  page is touched page by page at the start of the function, as `__chkstk` does.
 - **Stricter rules than C:**
   - `int` and `unsigned` require a cast to mix, as does `long long` with `int`, `unsigned`, or `unsigned long long`.
     Bare `long` is an error because it differs between Windows (32-bit) and Linux (64-bit); write `int` or `long long`.

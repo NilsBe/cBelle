@@ -180,6 +180,28 @@ export class MemWasi {
         return true;
     }
 
+    // the same with imports of other modules whose functions may wait ({ serial: { name: async function } }): each
+    // one in WebAssembly.Suspending, _start in WebAssembly.promising (JSPI), so the C of the program waits for them;
+    // a promise of the exit code. An exception of an import (Stop) ends the program: it comes out of the promise.
+    async runAsync(module, more) {
+        const imports = this.imports(module);
+        for (const [name, functions] of Object.entries(more)) {
+            imports[name] = {};
+            for (const [f, body] of Object.entries(functions)) imports[name][f] = new WebAssembly.Suspending(body);
+        }
+        const instance = new WebAssembly.Instance(module, imports);
+        this.memory = instance.exports.memory;
+        try {
+            await WebAssembly.promising(instance.exports._start)();
+        } catch (e) {
+            if (e instanceof ProcExit) return e.code;
+            throw e;
+        } finally {
+            for (const fd of [...this.open.keys()]) this.close(fd);
+        }
+        return 0;
+    }
+
     // the program of module: _start; its exit code (0 when _start returns)
     run(module) {
         const instance = new WebAssembly.Instance(module, this.imports(module));

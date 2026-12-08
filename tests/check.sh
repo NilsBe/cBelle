@@ -120,11 +120,14 @@ cmp "$T/cbelle_m8a" "$T/cbelle_m8c"
 cmp "$T/console_test_m8a" "$T/console_test_m8c"
 
 # The programs of Linux for target $1 into $T/<name>_$2 (from the gcc build); with $3 they run, through $4 (an
-# emulator, or nothing): board_test, struct_test, stage_a_test, console_test give their .out, the tests of the libraries the text
-# of their line "// output:", the examples hello, args, runs their "// expect-output:" lines.
+# emulator, or nothing): board_test, struct_test, stage_a_test, console_test (and locals_test where the stack lies
+# below 4 GB: linux-x86, linux-arm) give their .out, the tests of the libraries the text of their line "// output:",
+# the examples hello, args, runs their "// expect-output:" lines.
 linux_check() {
     L="-I lib/linux/ -I lib/"  # with the / at the end: else cbelle puts a \ between a folder and a name
-    for p in board_test struct_test stage_a_test console_test; do
+    P="board_test struct_test stage_a_test"
+    case $1 in linux-x86|linux-arm) P="$P locals_test";; esac
+    for p in $P console_test; do
         "$T/cbelle_a" tests/$p.c "$T/${p}_$2" --target $1 $L
     done
     for p in tests/lib/*_test.c; do b=$(basename $p .c); "$T/cbelle_a" $p "$T/${b}_$2" --target $1 $L; done
@@ -132,7 +135,7 @@ linux_check() {
     "$T/cbelle_a" tests/malloc_test.c "$T/malloc_test_$2" --target $1 $L
     [ "$3" = "run" ] || return 0
     chmod +x "$T"/*_$2
-    for p in board_test struct_test stage_a_test; do
+    for p in $P; do
         $4 "$T/${p}_$2" | tr -d '\r' > "$T/$p.$2"
         tr -d '\r' < tests/$p.out | cmp - "$T/$p.$2"
     done
@@ -159,9 +162,9 @@ linux_check() {
     done
 }
 
-echo "8. linux-x86 and linux-x64: board_test.c, struct_test.c, stage_a_test.c, console_test.c, the tests of the libraries, malloc_test.c"
-echo "   and the examples hello, args, runs of $EX/common as ELF programs, linked against the 32-bit libc"
-echo "   (/lib/ld-linux.so.2)"
+echo "8. linux-x86 and linux-x64: board_test.c, struct_test.c, stage_a_test.c, locals_test.c (linux-x86),"
+echo "   console_test.c, the tests of the libraries, malloc_test.c and the examples hello, args, runs of $EX/common as"
+echo "   ELF programs, linked against the 32-bit libc (/lib/ld-linux.so.2)"
 if [ -e /lib/ld-linux.so.2 ] && [ "$(uname -m)" = "x86_64" -o "$(uname -m)" = "i686" ]; then
     linux_check linux-x86 lx run
 else
@@ -381,9 +384,10 @@ else
     echo "   (no g++ here)"
 fi
 
-echo "13. cbrun (the uploader, cbrun/cbrun.c): translated for Windows, Linux and macOS; on Linux x64 with python3 its"
-echo "    tests without a board: a console (fake_console.py: blink into the RAM and into the flash), the boot ROM of"
-echo "    the ESP boards and the Picos with their drive (fake_rom.py, fake_pico.py: cbrun prepare)"
+echo "13. cbrun (the uploader, cbrun/cbrun.c): translated for Windows, Linux, macOS and wasm; on Linux x64 with python3"
+echo "    its tests without a board: a console (fake_console.py: blink into the RAM and into the flash), the boot ROM"
+echo "    of the ESP boards and the Picos with their drive (fake_rom.py, fake_pico.py: cbrun prepare); cbrun.wasm in"
+echo "    node (cbrun/wasm_host.mjs) with the console and the boot ROM"
 "$T/cbelle_a" cbrun/cbrun.c "$T/cbrun.exe" -I lib/windows/ -I lib/
 for t in linux-x86 linux-x64 linux-arm linux-arm64; do
     "$T/cbelle_a" cbrun/cbrun.c "$T/cbrun_$t" --target $t -I lib/linux/ -I lib/
@@ -422,12 +426,35 @@ pico2 --console same --fs help --w --force
 pico --console old
 pico2 --console none --no-port
 EOF
+    # cbrun.wasm, the cbrun of the page (web/), in node with the port of the fakes (cbrun/wasm_host.mjs): the same
+    # tests of the console and of the boot ROM (the Picos need the drive and 1200 baud of the page: not here)
+    if command -v node > /dev/null && node -e "process.exit(typeof WebAssembly.Suspending === 'function' ? 0 : 1)"; then
+        "$T/cbelle_a" cbrun/cbrun.c "$T/cbrun.wasm" --target wasm32-wasi -I lib/wasi/ -I lib/
+        W="$T/cbrun_wasm.sh"
+        printf '#!/bin/sh\nexec node "%s/cbrun/wasm_host.mjs" "%s" "$@"\n' "$(pwd)" "$T/cbrun.wasm" > "$W"
+        chmod +x "$W"
+        python3 cbrun/fake_console.py "$W" "$T/blink_esp32"
+        python3 cbrun/fake_console.py "$W" "$T/blink_pico2" --boot
+        python3 cbrun/fake_console.py "$W" "$T/blink_pico2" --board pico "Raspberry Pi Pico 2"
+        while read -r board rest; do
+            python3 cbrun/fake_rom.py "$W" $board cbrun/consoles $rest
+        done << 'EOF'
+esp32 --console none --fs none
+esp32s3 --console old --refuse 5
+esp32c3 --console same --fs help
+esp32c3 --chip 9
+EOF
+    else
+        echo "   (no node with JSPI here: cbrun.wasm translated only)"
+        "$T/cbelle_a" cbrun/cbrun.c "$T/cbrun.wasm" --target wasm32-wasi -I lib/wasi/ -I lib/
+    fi
 else
     echo "   (no Linux on x64 with python3 here: translated only)"
 fi
 
 echo "14. wasm32-wasi: bin/cbelle.wasm is the one of cbelle.c; test.c (the output of gcc), hello.c, args.c (with two"
-echo "    arguments), board_test.c, struct_test.c, stage_a_test.c, console_test.c, malloc_test.c and heap_test.c in node"
+echo "    arguments), board_test.c, struct_test.c, stage_a_test.c, locals_test.c, console_test.c, malloc_test.c and"
+echo "    heap_test.c in node"
 echo "    (node:wasi, tests/wasm_run.mjs); cbelle.wasm in node translates cbelle.c into the cbelle.exe of stage B and"
 echo "    into itself; the page of web/ (web/test_web.mjs: its examples and the same two fixed points)"
 "$T/cbelle_a" cbelle.c "$T/cbelle.wasm" --target wasm32-wasi
@@ -435,8 +462,8 @@ cmp bin/cbelle.wasm "$T/cbelle.wasm" || { echo "bin/cbelle.wasm is not the one o
 EXC=../examples/common
 [ -f $EXC/hello.c ] || EXC=examples/common
 "$T/cbelle_a" tests/test.c "$T/test.wasm" --target wasm32-wasi
-for p in tests/board_test.c tests/struct_test.c tests/stage_a_test.c tests/console_test.c tests/malloc_test.c \
-         tests/heap_test.c $EXC/hello.c $EXC/args.c; do
+for p in tests/board_test.c tests/struct_test.c tests/stage_a_test.c tests/locals_test.c tests/console_test.c \
+         tests/malloc_test.c tests/heap_test.c $EXC/hello.c $EXC/args.c; do
     # (with the / at the end, as in step 7b: else cbelle_a puts a \ between a folder and a name)
     "$T/cbelle_a" $p "$T/$(basename $p .c).wasm" --target wasm32-wasi -I lib/wasi/ -I lib/
 done
@@ -448,7 +475,7 @@ if command -v node > /dev/null && node -e "$NODE_OK" 2> /dev/null; then
     set -e
     [ "$G" = "$TEST_RC" ] || { echo "test.wasm: exit code $G, $TEST_RC wanted"; exit 1; }
     cmp "$T/gcc.out" "$T/test.wasm.out"
-    for b in board_test struct_test stage_a_test; do
+    for b in board_test struct_test stage_a_test locals_test; do
         node tests/wasm_run.mjs "$T/$b.wasm" > "$T/$b.wasm.out"
         tr -d '\r' < tests/$b.out | cmp - "$T/$b.wasm.out"
     done

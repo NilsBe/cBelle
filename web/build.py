@@ -1,7 +1,9 @@
 """The page "cBelle in the browser" into web/out/ (or the folder given): the page itself (index.html, app.mjs,
-worker.mjs, wasi.mjs, there with the extension .js: every web server sends .js as JavaScript, which a module needs),
-bin/cbelle.wasm, cbelle.c (the example of the compiler itself, fetched when it is chosen), and files.json with the
-library (lib/*.c and the folder of every system) and the examples. The page translates and
+worker.mjs, wasi.mjs, board.mjs, serial.mjs, there with the extension .js: every web server sends .js as JavaScript,
+which a module needs), bin/cbelle.wasm, cbelle.c (the example of the compiler itself, fetched when it is chosen),
+files.json with the library (lib/*.c and the folder of every system) and the examples, and for the boards cbrun.wasm
+(cbrun/cbrun.c, translated here by the cbelle of bin/ for this system) with the consoles of cbrun/consoles and their
+list consoles/consoles.json. The page translates and
 runs in the browser; it needs a web server (fetch, a module worker), for a test on this computer:
 
     python web/build.py [folder]
@@ -10,6 +12,7 @@ runs in the browser; it needs a web server (fetch, a module worker), for a test 
 import json
 import os
 import shutil
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -40,12 +43,26 @@ def main():
         sys.exit(__doc__)
     out = os.path.abspath(sys.argv[1]) if len(sys.argv) == 2 else OUT
     os.makedirs(out, exist_ok=True)
-    for name in ('index.html', 'app.mjs', 'worker.mjs', 'wasi.mjs'):
+    for name in ('index.html', 'app.mjs', 'worker.mjs', 'wasi.mjs', 'board.mjs', 'serial.mjs'):
         page = text(os.path.join(HERE, name)).replace('.mjs', '.js')
         with open(os.path.join(out, name.replace('.mjs', '.js')), 'w', encoding='utf-8', newline='\n') as f:
             f.write(page)
     shutil.copyfile(os.path.join(ROOT, 'bin', 'cbelle.wasm'), os.path.join(out, 'cbelle.wasm'))
     shutil.copyfile(os.path.join(ROOT, 'cbelle.c'), os.path.join(out, 'cbelle.c'))
+    # cbrun.wasm (the uploader of the boards) and the consoles it writes onto them
+    cbelle = ['sh', os.path.join(ROOT, 'bin', 'cbelle')]
+    if os.name == 'nt':
+        cbelle = [os.path.join(ROOT, 'bin', 'cbelle.exe')]
+    subprocess.run(cbelle + [os.path.join('cbrun', 'cbrun.c'), os.path.join(out, 'cbrun.wasm'), '--target',
+                             'wasm32-wasi', '-I', os.path.join('lib', 'wasi'), '-I', 'lib'], cwd=ROOT, check=True)
+    consoles = os.path.join(out, 'consoles')
+    if os.path.exists(consoles):
+        shutil.rmtree(consoles)
+    shutil.copytree(os.path.join(ROOT, 'cbrun', 'consoles'), consoles)
+    names = sorted(os.path.relpath(os.path.join(d, n), consoles).replace(os.sep, '/')
+                   for d, _, ns in os.walk(consoles) for n in ns)
+    with open(os.path.join(consoles, 'consoles.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(names, f)
     lib = {}
     folders = ['lib'] + ['lib/' + d for d in sorted(os.listdir(os.path.join(ROOT, 'lib')))
                          if os.path.isdir(os.path.join(ROOT, 'lib', d)) and d != 'delphi']
@@ -57,7 +74,7 @@ def main():
     examples.append({'name': 'cbelle', 'file': 'cbelle.c', 'note': 'the compiler itself'})
     with open(os.path.join(out, 'files.json'), 'w', encoding='utf-8', newline='\n') as f:
         json.dump({'lib': lib, 'examples': examples}, f, ensure_ascii=False)
-    size = sum(os.path.getsize(os.path.join(out, n)) for n in os.listdir(out))
+    size = sum(os.path.getsize(os.path.join(d, n)) for d, _, ns in os.walk(out) for n in ns)
     print(f'{os.path.relpath(out)}: {len(os.listdir(out))} files, {size // 1024} KB ({len(lib)} library files, '
           f'{len(examples)} examples)')
 

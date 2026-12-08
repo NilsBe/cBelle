@@ -1,6 +1,8 @@
 // The page: loads cbelle.wasm and files.json (the library and the examples), gives them to the worker, sends the
 // source on "Compile and run" with the target chosen and shows what comes back: the output of a WebAssembly program
 // that ran here, or the files of a program for another target to download. Stop ends the worker and starts a new one.
+import * as board from './board.mjs';
+
 const $ = id => document.getElementById(id);
 const source = $('source'), output = $('output'), status = $('status'), downloads = $('downloads');
 const runButton = $('run'), stopButton = $('stop'), example = $('example'), target = $('target');
@@ -32,6 +34,7 @@ function finish() {
     busy = false;
     runButton.disabled = false;
     stopButton.disabled = true;
+    boardButtons(true);
 }
 
 const ms = t => (t < 10 ? t.toFixed(1) : Math.round(t)) + ' ms';
@@ -73,6 +76,7 @@ function receive(m) {
         break;
     case 'compiled':
         if (m.code !== 0) {
+            boardAction = null;
             status.textContent = `Not translated (exit code ${m.code}), ${ms(m.ms)}`;
             finish();
         } else if (runsHere()) status.textContent = `Translated in ${ms(m.ms)} (${m.size} bytes); running …`;
@@ -81,7 +85,11 @@ function receive(m) {
     case 'files':
         built = m.files;
         offer(m.files);
-        finish();
+        if (boardAction) {
+            const flash = boardAction === 'flash';
+            boardAction = null;
+            onBoard(() => board.runProgram(target.value, m.files, flash, text => show(text)));
+        } else finish();
         break;
     case 'output':
         show(m.text);
@@ -105,14 +113,89 @@ function run() {
     built = null;
     runButton.disabled = true;
     stopButton.disabled = false;
+    boardButtons(false);
     output.textContent = '';
     downloads.hidden = true;
     status.textContent = 'Translating …';
     worker.postMessage({ source: source.value, args: $('args').value, stdin: $('stdin').value,
-                         target: target.value, name: current, map: $('map').checked });
+                         target: target.value, name: current, map: $('map').checked || boardAction !== null });
 }
 
+// ---------- the board (board.mjs) ----------
+
+let boardAction = null;         // 'ram' or 'flash': the program goes onto the board when it is translated
+
+function boardButtons(on) {
+    const ready = on && board.connected();
+    for (const id of ['ram', 'flash', 'prepare']) $(id).disabled = !ready;
+    $('connect').disabled = !on;
+}
+
+// work on the board (cbrun): Stop ends it; its end in the status
+async function onBoard(work) {
+    busy = true;
+    runButton.disabled = true;
+    stopButton.disabled = false;
+    boardButtons(false);
+    $('board-input').hidden = false;
+    status.textContent = `On the board (${target.value}) …`;
+    try {
+        const code = await work();
+        if (code === 'stopped') status.textContent = 'Stopped (the program on the board goes on)';
+        else status.textContent = code === 0 ? 'Done' : `cbrun ended with exit code ${code}`;
+    } catch (e) {
+        show(`${e.message}\n`, 'error');
+        status.textContent = 'Stopped with an error';
+    }
+    $('board-input').hidden = true;
+    $('drive').hidden = true;
+    finish();
+    boardButtons(true);
+}
+
+$('connect').onclick = async () => {
+    try {
+        $('port-name').textContent = await board.connect();
+    } catch (e) {
+        if (e.name !== 'NotFoundError') show(`${e.message}\n`, 'error');     // NotFoundError: no port chosen
+        return;
+    }
+    boardButtons(true);
+};
+$('ram').onclick = () => {
+    boardAction = 'ram';
+    run();
+};
+$('flash').onclick = () => {
+    boardAction = 'flash';
+    run();
+};
+$('prepare').onclick = () => {
+    const what = `Prepare the board: the console of Asmonite for the ${target.value} goes into its flash. Go on?`;
+    if (!confirm(what)) return;
+    output.textContent = '';
+    if (target.value.startsWith('pico')) $('drive').hidden = false;
+    onBoard(() => board.prepare(target.value, false, text => show(text)));
+};
+$('drive').onclick = async () => {
+    try {
+        const name = await board.chooseDrive();          // the root of a drive is named "\" in Chrome
+        show(name.length > 1 ? `[the drive ${name}]\n` : '[the drive is chosen]\n');
+    } catch (e) {
+        show(`${e.message}\n`, 'error');
+    }
+};
+$('send').addEventListener('keydown', event => {
+    if (event.key !== 'Enter') return;
+    board.send($('send').value + '\r');
+    $('send').value = '';
+});
+
 function stop() {
+    if (board.busy()) {
+        board.stop();
+        return;
+    }
     if (!busy) return;
     worker.terminate();
     show('\n[stopped]\n', 'error');
@@ -141,6 +224,10 @@ function targetChanged() {
     runButton.textContent = runsHere() ? 'Compile and run' : 'Compile';
     $('map-label').hidden = runsHere();
     downloads.hidden = true;
+    const b = board.isBoard(target.value);
+    $('board').hidden = !b || !board.hasSerial();
+    $('no-serial').hidden = !b || board.hasSerial();
+    $('drive').hidden = true;
 }
 
 // Tab inserts four blanks, Ctrl+Enter runs
