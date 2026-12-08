@@ -8950,7 +8950,7 @@ void wasm_out_uleb(unsigned v) {
 }
 
 // n bytes at s with their length in front of them (a name)
-void wasm_out_name(char *s, int n) {
+void wasm_out_name(const char *s, int n) {
     wasm_out_uleb((unsigned)n);
     for (int i = 0; i < n; i++) wasm_out(s[i]);
 }

@@ -339,6 +339,8 @@ for %%p in (board_test struct_test stage_a_test console_test malloc_test heap_te
 bin\cbelle.exe %EXC%\hello.c "%T%\hello.wasm" --target wasm32-wasi -I lib\wasi -I lib || goto failed
 bin\cbelle.exe %EXC%\args.c "%T%\args.wasm" --target wasm32-wasi -I lib\wasi -I lib || goto failed
 where node > nul 2>&1 || goto no_node
+rem node 22 or later: node 20 aborts in its WASI when a program grows its memory (malloc_test)
+node -e "process.exit(+process.versions.node.split('.')[0] < 22 ? 1 : 0)" || goto no_node
 node tests\wasm_run.mjs "%T%\test.wasm" > "%T%\test_wasm.txt"
 if not "%ERRORLEVEL%"=="42" (echo test.wasm: exit code %ERRORLEVEL%, 42 wanted & goto failed)
 fc /b "%T%\test.out" "%T%\test_wasm.txt" > nul || (echo test.wasm: not the output of test.exe & goto failed)
@@ -383,7 +385,7 @@ python web\build.py > nul || goto failed
 node web\test_web.mjs > "%T%\web.txt" || (type "%T%\web.txt" & echo web\test_web.mjs failed & goto failed)
 goto wasm_done
 :no_node
-echo   node is not there: translated, not run
+echo   no node 22 or later here: translated, not run
 :wasm_done
 
 if "%CC%"=="" goto done

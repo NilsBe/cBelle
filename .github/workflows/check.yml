@@ -1,7 +1,8 @@
 # The whole check of cBelle on every push and pull request: tests/check.sh on Linux (with tcc and clang for the bootstrap,
 # qemu-user and the libc of ARM for the ARM programs, the 32-bit libc for linux-x86), tests/check.cmd on Windows,
 # tests/check_macos.sh on a Mac with Intel (macos-x64) and on one with Apple Silicon (macos-arm64, natively; macos-x64
-# too if Rosetta 2 is there): the bootstrap with clang, the programs run there.
+# too if Rosetta 2 is there): the bootstrap with clang, the programs run there. Linux and Windows with node 24 for the
+# WebAssembly programs (node 20 aborts in its WASI).
 name: check
 
 on: [push, pull_request]
@@ -11,6 +12,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: tools
         run: |
           sudo apt-get update
@@ -22,6 +26,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: check.cmd
         shell: cmd
         run: tests\check.cmd

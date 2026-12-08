@@ -437,9 +437,12 @@ EXC=../examples/common
 "$T/cbelle_a" tests/test.c "$T/test.wasm" --target wasm32-wasi
 for p in tests/board_test.c tests/struct_test.c tests/stage_a_test.c tests/console_test.c tests/malloc_test.c \
          tests/heap_test.c $EXC/hello.c $EXC/args.c; do
-    "$T/cbelle_a" $p "$T/$(basename $p .c).wasm" --target wasm32-wasi -I lib/wasi -I lib
+    # (with the / at the end, as in step 7b: else cbelle_a puts a \ between a folder and a name)
+    "$T/cbelle_a" $p "$T/$(basename $p .c).wasm" --target wasm32-wasi -I lib/wasi/ -I lib/
 done
-if command -v node > /dev/null && node -e "require('node:wasi')" 2> /dev/null; then
+# node 22 or later: node 20 aborts in its WASI when a program grows its memory (malloc_test)
+NODE_OK="require('node:wasi'); process.exit(+process.versions.node.split('.')[0] < 22 ? 1 : 0)"
+if command -v node > /dev/null && node -e "$NODE_OK" 2> /dev/null; then
     set +e
     node tests/wasm_run.mjs "$T/test.wasm" > "$T/test.wasm.out"; G=$?
     set -e
@@ -472,7 +475,7 @@ if command -v node > /dev/null && node -e "require('node:wasi')" 2> /dev/null; t
         node web/test_web.mjs > "$T/web.txt" || { cat "$T/web.txt"; echo "web/test_web.mjs failed"; exit 1; }
     fi
 else
-    echo "   (no node with node:wasi here: translated only)"
+    echo "   (no node 22 or later here: translated only)"
 fi
 
 echo "OK ($(wc -l < cbelle.c) lines, $(wc -c < "$T/b.exe") bytes)"

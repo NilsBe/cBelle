@@ -96,7 +96,8 @@ directly. Values sign-extend when a system call expects 64 bits.
 ## WebAssembly
 
 - `wasm32-wasi` emits a WebAssembly module that runs under WASI: in Node (`node tests/wasm_run.mjs hello.wasm`), in
-  wasmtime, or in a browser with a WASI layer. Bodyless function declarations are imports of
+  wasmtime, or in a browser with a WASI layer. Node 22 or later: the WASI of Node 20 aborts when a program grows its
+  memory. Bodyless function declarations are imports of
   `wasi_snapshot_preview1` (or of the module named by `#pragma import <module>`), with their parameters as `i32`; the
   64-bit parameters of WASI (`fd_seek`, `path_open`, `clock_time_get`, ...) are known by name and widened. Variadic
   `...` is not possible there.
