@@ -9,7 +9,7 @@ besteht aus einer einzigen C-Datei mit rund 9.200 Zeilen, geschrieben in genau d
 Er dient als C-Compiler für [Asmonite](https://github.com/NilsBe/asmonite) und lässt sich auch eigenständig nutzen.
 
 **[Im Browser ausprobieren](https://nilsbe.github.io/cBelle/)**: cBelle als WebAssembly übersetzt C in der Seite und
-führt es dort aus, nichts geht an einen Server.
+führt es dort aus oder gibt das Programm für jedes andere Ziel zum Herunterladen; nichts geht an einen Server.
 
 [English](README.md) · Die Seiten in `docs/` sind auf Englisch verfasst.
 

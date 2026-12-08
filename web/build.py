@@ -1,6 +1,7 @@
 """The page "cBelle in the browser" into web/out/ (or the folder given): the page itself (index.html, app.mjs,
 worker.mjs, wasi.mjs, there with the extension .js: every web server sends .js as JavaScript, which a module needs),
-bin/cbelle.wasm, and files.json with the library (lib/*.c, lib/wasi/*.c) and the examples. The page translates and
+bin/cbelle.wasm, cbelle.c (the example of the compiler itself, fetched when it is chosen), and files.json with the
+library (lib/*.c and the folder of every system) and the examples. The page translates and
 runs in the browser; it needs a web server (fetch, a module worker), for a test on this computer:
 
     python web/build.py [folder]
@@ -44,12 +45,16 @@ def main():
         with open(os.path.join(out, name.replace('.mjs', '.js')), 'w', encoding='utf-8', newline='\n') as f:
             f.write(page)
     shutil.copyfile(os.path.join(ROOT, 'bin', 'cbelle.wasm'), os.path.join(out, 'cbelle.wasm'))
+    shutil.copyfile(os.path.join(ROOT, 'cbelle.c'), os.path.join(out, 'cbelle.c'))
     lib = {}
-    for folder in ('lib', 'lib/wasi'):
+    folders = ['lib'] + ['lib/' + d for d in sorted(os.listdir(os.path.join(ROOT, 'lib')))
+                         if os.path.isdir(os.path.join(ROOT, 'lib', d)) and d != 'delphi']
+    for folder in folders:
         for name in sorted(os.listdir(os.path.join(ROOT, folder))):
             if name.endswith('.c'):
                 lib[f'{folder}/{name}'] = text(os.path.join(ROOT, folder, name))
     examples = [{'name': name, 'source': text(example_path(name))} for name in EXAMPLES]
+    examples.append({'name': 'cbelle', 'file': 'cbelle.c', 'note': 'the compiler itself'})
     with open(os.path.join(out, 'files.json'), 'w', encoding='utf-8', newline='\n') as f:
         json.dump({'lib': lib, 'examples': examples}, f, ensure_ascii=False)
     size = sum(os.path.getsize(os.path.join(out, n)) for n in os.listdir(out))

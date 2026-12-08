@@ -8,8 +8,8 @@ macOS, a WebAssembly module, or a RAM image for a microcontroller board. The com
 9,200 lines, written in the subset it compiles. It serves as the C compiler for
 [Asmonite](https://github.com/NilsBe/asmonite) and also runs on its own.
 
-**[Try it in the browser](https://nilsbe.github.io/cBelle/)**: cBelle as WebAssembly translates and runs C in the
-page, with nothing sent to a server.
+**[Try it in the browser](https://nilsbe.github.io/cBelle/)**: cBelle as WebAssembly translates C in the page and runs
+it there, or gives the program for any other target to download; nothing is sent to a server.
 
 [Deutsch](README.de.md)
 

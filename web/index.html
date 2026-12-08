@@ -34,6 +34,8 @@
                  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
     #output .error { color: var(--error); }
     #status { color: var(--muted); }
+    #downloads a { padding: 5px 10px; border: 1px solid var(--accent); border-radius: 6px; text-decoration: none; }
+    #downloads span { color: var(--muted); }
     details { margin: 8px 0; }
     footer { max-width: 1100px; margin: 20px auto; padding: 0 16px; color: var(--muted); font-size: 13px; }
     a { color: var(--accent); }
@@ -42,13 +44,42 @@
 <body>
 <header>
     <h1>cBelle in the browser</h1>
-    <p>A C compiler that runs as WebAssembly in this page: it translates the program into a WebAssembly module, which
-       then runs here as well. Nothing goes to a server.</p>
+    <p>A C compiler that runs as WebAssembly in this page. For the target WebAssembly the program runs here as well;
+       for Windows, Linux, macOS and the boards the page gives the program to download. Nothing goes to a server.</p>
 </header>
 <main>
     <div class="bar">
         <label for="example">Example</label>
         <select id="example"></select>
+        <label for="target">Target</label>
+        <select id="target">
+            <option value="wasm32-wasi" selected>WebAssembly (runs here)</option>
+            <optgroup label="Windows">
+                <option value="windows-x86">windows-x86</option>
+                <option value="windows-x64">windows-x64</option>
+                <option value="windows-arm">windows-arm</option>
+                <option value="windows-arm64">windows-arm64</option>
+            </optgroup>
+            <optgroup label="Linux">
+                <option value="linux-x86">linux-x86</option>
+                <option value="linux-x64">linux-x64</option>
+                <option value="linux-arm">linux-arm</option>
+                <option value="linux-arm64">linux-arm64</option>
+            </optgroup>
+            <optgroup label="macOS">
+                <option value="macos-x64">macos-x64 (Intel)</option>
+                <option value="macos-arm64">macos-arm64 (Apple Silicon)</option>
+            </optgroup>
+            <optgroup label="Boards (the Asmonite console)">
+                <option value="esp32">esp32</option>
+                <option value="esp32s3">esp32s3</option>
+                <option value="esp32c3">esp32c3</option>
+                <option value="esp32s31">esp32s31</option>
+                <option value="pico">pico</option>
+                <option value="pico2">pico2</option>
+            </optgroup>
+        </select>
+        <label id="map-label" hidden><input type="checkbox" id="map"> map</label>
         <button id="run" class="primary" disabled title="Ctrl+Enter">Compile and run</button>
         <button id="stop" disabled>Stop</button>
         <span id="status">Loading the compiler …</span>
@@ -62,13 +93,15 @@
         <summary>Input (what get_char() reads)</summary>
         <textarea id="stdin" spellcheck="false" aria-label="input of the program"></textarea>
     </details>
+    <div class="bar" id="downloads" hidden></div>
     <pre id="output" aria-live="polite"></pre>
 </main>
 <footer>
     The language is a subset of C (int, unsigned, char *, structs, pointers; see the
     <a href="https://github.com/NilsBe/cbelle" target="_blank" rel="noopener">repository of cBelle</a>).
     <code>#include "console.c"</code> gives print, println, print_int, put_char, get_char, args, millis, files
-    and exit; <code>#include "malloc.c"</code> gives malloc and free.
+    and exit, on every target with the library of its system; <code>#include "malloc.c"</code> gives malloc and
+    free. The example cbelle.c is the compiler itself: translated for a target, it gives the cbelle of that system.
 </footer>
 <script type="module" src="app.mjs"></script>
 </body>

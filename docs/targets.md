@@ -109,9 +109,11 @@ directly. Values sign-extend when a system call expects 64 bits.
   Node into the same bytes as `cbelle.exe` (`node tests/wasm_run.mjs bin/cbelle.wasm cbelle.c c.exe`), also into
   itself; `check.cmd` and `check.sh` check both fixed points.
 - [web/](../web/) is the page with the compiler in the browser: `python web/build.py` writes `web/out/`, a static page
-  (cbelle.wasm, the library, examples, its own WASI over a file system in memory, a worker); served from any web
-  server (`python -m http.server --directory web/out`). Tested in Chrome, Edge and Firefox (`web/test_browser.mjs`),
-  the WASI of the page in Node with `web/test_web.mjs`.
+  (cbelle.wasm, the library of every system, examples, its own WASI over a file system in memory, a worker); served
+  from any web server (`python -m http.server --directory web/out`). A program for WebAssembly runs in the page; for
+  every other target the page offers the program (and its map) to download. The example `cbelle.c` is the compiler
+  itself: in the browser it translates into the same bytes as the files of `bin/`. Tested in Chrome, Edge and Firefox
+  (`web/test_browser.mjs`), the WASI of the page in Node with `web/test_web.mjs` (also `hello.c` for every target).
 - The code keeps the model of x86: the value of an expression in a local, the operands that wait and the arguments of a
   call on a stack in the linear memory, each function of the program of type `() -> i32`. WebAssembly has no free
   jumps, so each function is a loop around one block per label with a `br_table` at its start: a jump sets the number

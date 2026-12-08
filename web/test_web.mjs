@@ -1,6 +1,7 @@
 // The WASI of the page (wasi.mjs) in Node, without a browser: cbelle.wasm from web/out translates each example of
 // files.json in the file system in memory, the program runs, its output must be the // expect-output: lines of the
-// example; then cbelle.wasm translates cbelle.c there into the bytes of bin/cbelle.exe and of bin/cbelle.wasm.
+// example; hello.c for every other target (with the library of its system); then cbelle.wasm translates cbelle.c there
+// into the bytes of every cbelle of bin/ (Windows, Linux, macOS, WebAssembly).
 //
 //     python web/build.py && node web/test_web.mjs
 import fs from 'node:fs';
@@ -26,6 +27,7 @@ function cbelleRun(args, more) {
 }
 
 for (const e of examples) {
+    if (e.source === undefined) continue;       // cbelle.c: fetched by the page, below from the repository
     const t = performance.now();
     const c = cbelleRun(['program.c', 'program.wasm', '--target', 'wasm32-wasi', '-I', 'lib/wasi', '-I', 'lib'],
                         { 'program.c': encoder.encode(e.source) });
@@ -45,8 +47,27 @@ for (const e of examples) {
                 `${Math.round(performance.now() - t)} ms)`);
 }
 
+const TARGETS = ['windows-x86', 'windows-x64', 'windows-arm', 'windows-arm64', 'linux-x86', 'linux-x64', 'linux-arm',
+                 'linux-arm64', 'macos-x64', 'macos-arm64', 'esp32', 'esp32s3', 'esp32c3', 'esp32s31', 'pico', 'pico2'];
+const hello = examples.find(e => e.name === 'hello');
+const sizes = [];
+for (const target of TARGETS) {
+    const system = target.split('-')[0];
+    const c = cbelleRun(['hello.c', 'hello', '--target', target, '-I', `lib/${system}`, '-I', 'lib'],
+                        { 'hello.c': encoder.encode(hello.source) });
+    const ok = c.code === 0 && c.files.get('hello')?.length > 0;
+    if (!ok) {
+        failed++;
+        console.log(`hello.c for ${target}: WRONG (exit code ${c.code}) ${c.text}`);
+    } else sizes.push(`${target} ${c.files.get('hello').length}`);
+}
+console.log(`hello.c for ${sizes.length} of ${TARGETS.length} targets (bytes): ${sizes.join(', ')}`);
+
 const source = fs.readFileSync(path.join(root, 'cbelle.c'));
 for (const [args, want] of [[['cbelle.c', 'c.exe'], 'cbelle.exe'],
+                            [['cbelle.c', 'c', '--target', 'linux-x64'], 'cbelle-linux-x64'],
+                            [['cbelle.c', 'c', '--target', 'macos-x64'], 'cbelle-macos-x64'],
+                            [['cbelle.c', 'c', '--target', 'macos-arm64'], 'cbelle-macos-arm64'],
                             [['cbelle.c', 'c.wasm', '--target', 'wasm32-wasi'], 'cbelle.wasm']]) {
     const t = performance.now();
     const c = cbelleRun(args, { 'cbelle.c': source });
