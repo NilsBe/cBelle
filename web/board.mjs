@@ -5,6 +5,10 @@
 import { MemWasi } from './wasi.mjs';
 import { serialImports, WebSerialPort, Stopped } from './serial.mjs';
 
+// the server sends no Cache-Control: fetch asks it each time (304 when unchanged), so that after an upload the
+// consoles, cbrun.wasm and the library fit the page and one another
+export const FRESH = { cache: 'no-cache' };
+
 const BOARDS = ['esp32', 'esp32s3', 'esp32c3', 'esp32s31', 'pico', 'pico2'];
 export const isBoard = target => BOARDS.includes(target);
 export const hasSerial = () => 'serial' in navigator && typeof WebAssembly.Suspending === 'function';
@@ -16,7 +20,7 @@ let driveFiles = null;          // the files of a run of Prepare for a Pico (its
 
 async function cbrunModule() {
     if (!cbrun) {
-        const r = await fetch('cbrun.wasm');
+        const r = await fetch('cbrun.wasm', FRESH);
         if (!r.ok) throw new Error('cbrun.wasm is missing');
         cbrun = await WebAssembly.compile(await r.arrayBuffer());
     }
@@ -31,9 +35,14 @@ export function busy() {
     return running;
 }
 
-// the port the user chooses in the window of the browser
-export async function connect() {
-    const p = await navigator.serial.requestPort();
+// the USB ids of the chips of the boards (for the filter of the window of the ports): Espressif (USB-JTAG of the
+// S3, C3, S31), Silicon Labs (CP210x), WCH (CH340, CH9102, CH343), FTDI, Raspberry Pi (the Picos), the console of
+// Asmonite on a Pico (1209:0001)
+export const BOARD_CHIPS = [0x303A, 0x10C4, 0x1A86, 0x0403, 0x2E8A, 0x1209].map(id => ({ usbVendorId: id }));
+
+// the port the user chooses in the window of the browser (filters: only these chips in the window)
+export async function connect(filters) {
+    const p = await navigator.serial.requestPort(filters ? { filters } : {});
     port = new WebSerialPort(p);
     const info = p.getInfo();
     if (info.usbVendorId === undefined) return 'a serial port';
@@ -76,19 +85,55 @@ export async function chooseDrive() {
     return dir.name;
 }
 
-async function runCbrun(args, files, show) {
+// no port (cbrun prepare - pico: a Pico in its USB boot): it does not open; Stop ends the wait for its drive
+class NoPort {
+    constructor() {
+        this.stopped = false;
+    }
+
+    async open() {
+        return false;
+    }
+
+    async close() {
+    }
+
+    async read() {
+        if (this.stopped) throw new Stopped();
+        return new Uint8Array(0);
+    }
+
+    async write() {
+    }
+
+    async lines() {
+    }
+
+    async purge() {
+    }
+
+    stop() {
+        this.stopped = true;
+    }
+}
+
+let current = null;             // the port of the run of cbrun now (port or a NoPort)
+
+async function runCbrun(args, files, show, p = port) {
     const module = await cbrunModule();
     const wasi = new MemWasi({ args: ['cbrun', ...args], files, stdout: show });
     running = true;
-    port.stopped = false;
+    current = p;
+    p.stopped = false;
     try {
-        return await wasi.runAsync(module, serialImports(wasi, port));
+        return await wasi.runAsync(module, serialImports(wasi, p));
     } catch (e) {
         if (e instanceof Stopped) return 'stopped';
         throw e;
     } finally {
         running = false;
-        await port.close();
+        current = null;
+        await p.close();
     }
 }
 
@@ -105,12 +150,12 @@ export async function runProgram(board, built, flash, show) {
 
 // Prepare Board: the console of the board from consoles/ of the page (the list in consoles.json)
 export async function prepare(board, force, show) {
-    const list = await (await fetch('consoles/consoles.json')).json();
+    const list = await (await fetch('consoles/consoles.json', FRESH)).json();
     if (!driveFiles) driveFiles = new Files();
     const files = driveFiles;
     driveFiles = null;
     await Promise.all(list.map(async name => {
-        const r = await fetch('consoles/' + name);
+        const r = await fetch('consoles/' + name, FRESH);
         if (!r.ok) throw new Error(`consoles/${name} is missing`);
         files.set('consoles/' + name, new Uint8Array(await r.arrayBuffer()));
     }));
@@ -124,11 +169,31 @@ export async function prepare(board, force, show) {
     }
 }
 
+// a Pico in its USB boot (BOOTSEL held while it was plugged in), without a port: the console onto the drive the user
+// chose before (chooseDrive). The console then has a new port, which the user chooses (connect); prepare there does
+// the rest (its files)
+export async function prepareDrive(board, show) {
+    const list = await (await fetch('consoles/consoles.json', FRESH)).json();
+    if (!driveFiles) throw new Error('no drive chosen');
+    const files = driveFiles;
+    await Promise.all(list.map(async name => {
+        const r = await fetch('consoles/' + name, FRESH);
+        if (!r.ok) throw new Error(`consoles/${name} is missing`);
+        files.set('consoles/' + name, new Uint8Array(await r.arrayBuffer()));
+    }));
+    try {
+        return await runCbrun(['prepare', '-', board, 'consoles'], files, show, new NoPort());
+    } finally {
+        driveFiles = null;
+    }
+}
+
 // a line from the keyboard to the board while a program runs (its get_char)
 export async function send(text) {
     if (running && port) await port.write(new TextEncoder().encode(text));
 }
 
 export function stop() {
-    if (port) port.stop();
+    if (current) current.stop();
+    else if (port) port.stop();
 }

@@ -3,14 +3,18 @@ worker.mjs, wasi.mjs, board.mjs, serial.mjs, there with the extension .js: every
 which a module needs), bin/cbelle.wasm, cbelle.c (the example of the compiler itself, fetched when it is chosen),
 files.json with the library (lib/*.c and the folder of every system) and the examples, and for the boards cbrun.wasm
 (cbrun/cbrun.c, translated here by the cbelle of bin/ for this system) with the consoles of cbrun/consoles and their
-list consoles/consoles.json. The page translates and
-runs in the browser; it needs a web server (fetch, a module worker), for a test on this computer:
+list consoles/consoles.json. The page translates and runs in the browser; it needs a web server (fetch, a module
+worker), for a test on this computer:
 
     python web/build.py [folder]
     python -m http.server 8000 --directory web/out      (then http://127.0.0.1:8000/)
+
+The page "a program onto the board" (web/flash/) has its own build.py, which takes the functions of this one.
 """
+import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -38,18 +42,34 @@ def text(path):
         return f.read().replace('\r\n', '\n')
 
 
-def main():
-    if len(sys.argv) > 2 or (len(sys.argv) == 2 and sys.argv[1].startswith('-')):
-        sys.exit(__doc__)
-    out = os.path.abspath(sys.argv[1]) if len(sys.argv) == 2 else OUT
-    os.makedirs(out, exist_ok=True)
-    for name in ('index.html', 'app.mjs', 'worker.mjs', 'wasi.mjs', 'board.mjs', 'serial.mjs'):
-        page = text(os.path.join(HERE, name)).replace('.mjs', '.js')
+# a short hash of all modules of both pages (web/*.mjs, web/flash/*.mjs, without the tests): as ?v= behind the name
+# of a module, so that a browser loads the new ones after an upload and not the old ones from its cache (the server
+# sends no Cache-Control)
+def module_version():
+    h = hashlib.sha1()
+    for folder in (HERE, os.path.join(HERE, 'flash')):
+        if not os.path.isdir(folder):       # web/flash is not in the public repository of cBelle
+            continue
+        for name in sorted(os.listdir(folder)):
+            if name.endswith('.mjs') and not name.startswith('test_'):
+                h.update(text(os.path.join(folder, name)).encode('utf-8'))
+    return h.hexdigest()[:10]
+
+
+# the files of a page from the folder src into out, a module .mjs as .js (also where the others name it); where a
+# page names a module in quotes ('./board.mjs', src="app.mjs"), with ?v= and the version of the modules
+def write_pages(out, src, names):
+    v = module_version()
+    for name in names:
+        page = re.sub(r'''(['"])((?:\./)?[\w-]+)\.mjs\1''', lambda m: f'{m[1]}{m[2]}.js?v={v}{m[1]}',
+                      text(os.path.join(src, name)))
+        page = page.replace('.mjs', '.js')
         with open(os.path.join(out, name.replace('.mjs', '.js')), 'w', encoding='utf-8', newline='\n') as f:
             f.write(page)
-    shutil.copyfile(os.path.join(ROOT, 'bin', 'cbelle.wasm'), os.path.join(out, 'cbelle.wasm'))
-    shutil.copyfile(os.path.join(ROOT, 'cbelle.c'), os.path.join(out, 'cbelle.c'))
-    # cbrun.wasm (the uploader of the boards) and the consoles it writes onto them
+
+
+# cbrun.wasm (the uploader of the boards) and the consoles it writes onto them, with their list consoles.json
+def write_boards(out):
     cbelle = ['sh', os.path.join(ROOT, 'bin', 'cbelle')]
     if os.name == 'nt':
         cbelle = [os.path.join(ROOT, 'bin', 'cbelle.exe')]
@@ -63,20 +83,41 @@ def main():
                    for d, _, ns in os.walk(consoles) for n in ns)
     with open(os.path.join(consoles, 'consoles.json'), 'w', encoding='utf-8', newline='\n') as f:
         json.dump(names, f)
+
+
+# the library: lib/*.c and the folders of the systems (all, or those named), { 'lib/pico/console.c': text }
+def library(systems=None):
     lib = {}
     folders = ['lib'] + ['lib/' + d for d in sorted(os.listdir(os.path.join(ROOT, 'lib')))
-                         if os.path.isdir(os.path.join(ROOT, 'lib', d)) and d != 'delphi']
+                         if os.path.isdir(os.path.join(ROOT, 'lib', d)) and d != 'delphi'
+                         and (systems is None or d in systems)]
     for folder in folders:
         for name in sorted(os.listdir(os.path.join(ROOT, folder))):
             if name.endswith('.c'):
                 lib[f'{folder}/{name}'] = text(os.path.join(ROOT, folder, name))
+    return lib
+
+
+def size_of(out):
+    return sum(os.path.getsize(os.path.join(d, n)) for d, _, ns in os.walk(out) for n in ns)
+
+
+def main():
+    if len(sys.argv) > 2 or (len(sys.argv) == 2 and sys.argv[1].startswith('-')):
+        sys.exit(__doc__)
+    out = os.path.abspath(sys.argv[1]) if len(sys.argv) == 2 else OUT
+    os.makedirs(out, exist_ok=True)
+    write_pages(out, HERE, ('index.html', 'app.mjs', 'worker.mjs', 'wasi.mjs', 'board.mjs', 'serial.mjs'))
+    shutil.copyfile(os.path.join(ROOT, 'bin', 'cbelle.wasm'), os.path.join(out, 'cbelle.wasm'))
+    shutil.copyfile(os.path.join(ROOT, 'cbelle.c'), os.path.join(out, 'cbelle.c'))
+    write_boards(out)
+    lib = library()
     examples = [{'name': name, 'source': text(example_path(name))} for name in EXAMPLES]
     examples.append({'name': 'cbelle', 'file': 'cbelle.c', 'note': 'the compiler itself'})
     with open(os.path.join(out, 'files.json'), 'w', encoding='utf-8', newline='\n') as f:
         json.dump({'lib': lib, 'examples': examples}, f, ensure_ascii=False)
-    size = sum(os.path.getsize(os.path.join(d, n)) for d, _, ns in os.walk(out) for n in ns)
-    print(f'{os.path.relpath(out)}: {len(os.listdir(out))} files, {size // 1024} KB ({len(lib)} library files, '
-          f'{len(examples)} examples)')
+    print(f'{os.path.relpath(out)}: {len(os.listdir(out))} files, {size_of(out) // 1024} KB ({len(lib)} library '
+          f'files, {len(examples)} examples)')
 
 
 if __name__ == '__main__':

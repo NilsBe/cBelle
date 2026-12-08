@@ -107,7 +107,8 @@ const FAKE = `(() => {
     }
     const port = new FakePort();
     window.fakePort = port;
-    Object.defineProperty(navigator, 'serial', { value: { requestPort: async () => port, getPorts: async () => [port] } });
+    const serial = { requestPort: async () => port, getPorts: async () => [port] };
+    Object.defineProperty(navigator, 'serial', { value: serial });
 })();`;
 
 async function connect(address) {
@@ -164,7 +165,8 @@ async function main() {
     const status = "document.getElementById('status').textContent";
     const out = "document.getElementById('output').textContent";
     let ok = step('the page is ready', await until(`${status}.startsWith('Ready')`, 30000));
-    ok = ok && step('the fake port is there', await js("typeof fakePort === 'object' && navigator.serial.getPorts !== undefined"));
+    ok = ok && step('the fake port is there',
+                    await js("typeof fakePort === 'object' && navigator.serial.getPorts !== undefined"));
     ok = ok && step('the board bar for esp32c3', await js(`(() => {
         const t = document.getElementById('target');
         t.value = 'esp32c3';
@@ -180,9 +182,13 @@ async function main() {
     ok = ok && step('the line of the fake board', await until(`${out}.includes('hello from the fake board')`, 30000));
     const log = ok ? await js('fakePort.log.join(" ")') : '';
     ok = ok && step(`the packets (${log})`, /P H .*R .*E/.test(log));
-    ok = ok && step('the bytes into the RAM', await js(`fakePort.ram > 0 && ${out}.includes(fakePort.ram + ' bytes into the RAM')`));
+    ok = ok && step('the bytes into the RAM',
+                    await js(`fakePort.ram > 0 && ${out}.includes(fakePort.ram + ' bytes into the RAM')`));
+    const red = "document.getElementById('stop').classList.contains('running')";
+    ok = ok && step('Stop is red while cbrun runs', await js(red));
     if (ok) await js("document.getElementById('stop').click()");
     ok = ok && step('Stop ends cbrun', await until(`${status}.startsWith('Stopped')`, 5000));
+    ok = ok && step('Stop no longer red', !(await js(red)));
     const version = await js('navigator.userAgent');
     console.log(version.match(/(Edg|Chrome)\/[\d.]+/g).join(' '));
     console.log(steps.join('\n'));

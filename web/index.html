@@ -7,11 +7,11 @@
 <style>
     :root {
         --bg: #fafafa; --fg: #1d1d1f; --muted: #666; --line: #d0d0d0; --accent: #1f6feb; --panel: #fff;
-        --error: #b42318;
+        --error: #b42318; --ok: #1a7f37;
     }
     @media (prefers-color-scheme: dark) {
         :root { --bg: #16181c; --fg: #e6e6e6; --muted: #9a9a9a; --line: #383c44; --accent: #4c8dff; --panel: #1e2127;
-                --error: #ff7b72; }
+                --error: #ff7b72; --ok: #2ea043; }
     }
     * { box-sizing: border-box; }
     body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
@@ -26,6 +26,8 @@
     button { cursor: pointer; }
     button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
     button:disabled { opacity: .5; cursor: default; }
+    button.running:not(:disabled) { background: var(--error); border-color: var(--error); color: #fff; }
+    button.next:not(:disabled) { background: var(--ok); border-color: var(--ok); color: #fff; }
     #args, #send { flex: 1; min-width: 160px; }
     #port-name, #no-serial { color: var(--muted); }
     textarea, pre { width: 100%; font: 14px/1.45 ui-monospace, Consolas, monospace; }

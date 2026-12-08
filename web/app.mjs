@@ -34,6 +34,7 @@ function finish() {
     busy = false;
     runButton.disabled = false;
     stopButton.disabled = true;
+    stopButton.classList.remove('running');
     boardButtons(true);
 }
 
@@ -113,6 +114,7 @@ function run() {
     built = null;
     runButton.disabled = true;
     stopButton.disabled = false;
+    stopButton.classList.add('running');      // red while something runs
     boardButtons(false);
     output.textContent = '';
     downloads.hidden = true;
@@ -131,11 +133,12 @@ function boardButtons(on) {
     $('connect').disabled = !on;
 }
 
-// work on the board (cbrun): Stop ends it; its end in the status
-async function onBoard(work) {
+// work on the board (cbrun): Stop ends it; its end in the status; next: the button to go on with after it (green)
+async function onBoard(work, next) {
     busy = true;
     runButton.disabled = true;
     stopButton.disabled = false;
+    stopButton.classList.add('running');      // red while something runs
     boardButtons(false);
     $('board-input').hidden = false;
     status.textContent = `On the board (${target.value}) …`;
@@ -143,6 +146,10 @@ async function onBoard(work) {
         const code = await work();
         if (code === 'stopped') status.textContent = 'Stopped (the program on the board goes on)';
         else status.textContent = code === 0 ? 'Done' : `cbrun ended with exit code ${code}`;
+        if (code === 0 && next) {
+            $(next).classList.add('next');
+            status.textContent += `; next: ${$(next).textContent}`;
+        }
     } catch (e) {
         show(`${e.message}\n`, 'error');
         status.textContent = 'Stopped with an error';
@@ -163,10 +170,12 @@ $('connect').onclick = async () => {
     boardButtons(true);
 };
 $('ram').onclick = () => {
+    $('ram').classList.remove('next');
     boardAction = 'ram';
     run();
 };
 $('flash').onclick = () => {
+    $('ram').classList.remove('next');
     boardAction = 'flash';
     run();
 };
@@ -175,7 +184,7 @@ $('prepare').onclick = () => {
     if (!confirm(what)) return;
     output.textContent = '';
     if (target.value.startsWith('pico')) $('drive').hidden = false;
-    onBoard(() => board.prepare(target.value, false, text => show(text)));
+    onBoard(() => board.prepare(target.value, false, text => show(text)), 'ram');
 };
 $('drive').onclick = async () => {
     try {
@@ -210,7 +219,7 @@ async function choose(name) {
     if (!e) return;
     if (e.source === undefined) {
         status.textContent = `Loading ${e.file} …`;
-        e.source = await (await fetch(e.file)).text();
+        e.source = await (await fetch(e.file, board.FRESH)).text();
         status.textContent = 'Ready';
     }
     source.value = e.source;
@@ -228,6 +237,7 @@ function targetChanged() {
     $('board').hidden = !b || !board.hasSerial();
     $('no-serial').hidden = !b || board.hasSerial();
     $('drive').hidden = true;
+    $('ram').classList.remove('next');
 }
 
 // Tab inserts four blanks, Ctrl+Enter runs
@@ -247,7 +257,7 @@ target.onchange = targetChanged;
 
 async function load() {
     try {
-        const [wasm, json] = await Promise.all([fetch('cbelle.wasm'), fetch('files.json')]);
+        const [wasm, json] = await Promise.all([fetch('cbelle.wasm', board.FRESH), fetch('files.json', board.FRESH)]);
         if (!wasm.ok || !json.ok) throw new Error('cbelle.wasm or files.json is missing');
         cbelleBytes = await wasm.arrayBuffer();
         files = await json.json();
