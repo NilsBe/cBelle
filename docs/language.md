@@ -164,15 +164,21 @@ as on Windows.
   `struct` is not assigned as a whole. `&x` gives the address of a local, a parameter or a global variable
   (`swap(&a, &b)`); `&p` of a pointer is an error (there is no pointer to a pointer). On Windows a frame larger than a
   page is touched page by page at the start of the function, as `__chkstk` does.
+- **`int` with `unsigned`:** they mix as in C: the `int` becomes an `unsigned` (the same 32 bits), in an operation,
+  an assignment, an argument, a `return` and `?:`. Where that changes the result, cbelle warns and translates the
+  program anyway (exit code 0): at `<`, `<=`, `>`, `>=`, `/` and `%`, where `-1` counts as 4294967295
+  (`file.c(12): warning: <: int with unsigned: compared as unsigned (...)`). A cast says which is meant:
+  `(int)u < i`. `==`, `!=`, `+`, `-`, `*`, `&`, `|`, `^` give the same bits either way and stay silent.
 - **Stricter rules than C:**
-  - `int` and `unsigned` require a cast to mix, as does `long long` with `int`, `unsigned`, or `unsigned long long`.
+  - `long long` requires a cast to mix with `int`, `unsigned`, or `unsigned long long`.
     Bare `long` is an error because it differs between Windows (32-bit) and Linux (64-bit); write `int` or `long long`.
   - A local variable cannot share a name with any top-level symbol or with an in-scope local variable.
-  - Pointer arithmetic requires the pointer first and an `int` operand (`p + n`, `p - n`, `p += n`, `p++`, `p - q` for
-    matching pointer types). `n + p` and `p + u` with `unsigned u` are errors.
-  - Both branches of `?:` must have matching types. Literals fit `int` and `unsigned`, and `0` fits pointers. A literal
+  - Pointer arithmetic requires the pointer first and an `int` or `unsigned` operand (`p + n`, `p - n`, `p += n`,
+    `p++`, `p - q` for matching pointer types). `n + p` is an error.
+  - Both branches of `?:` must have matching types (`int` with `unsigned` gives `unsigned`). Literals fit `int` and
+    `unsigned`, and `0` fits pointers. A literal
     on the left of `:` next to `long long` on the right needs a cast: `c ? (long long)1 : x`.
-  - Array subscripts must be `int`, including for `long long` (`p[(int)i]`). `switch` rejects `long long`.
+  - Array subscripts must be `int` or `unsigned`, including for `long long` (`p[(int)i]`). `switch` rejects `long long`.
   - A `struct` must be declared before use, though a field may point to its own `struct` type.
   - Decimal literals above 2147483647 are rejected (above 9223372036854775807 without `ULL` on 64-bit targets). Leading
     zeros on numbers are rejected instead of being parsed as octal.

@@ -164,8 +164,9 @@ Unterstützt wird eine Teilmenge von C99 mit 32-Bit-`int`: `int`, `unsigned`, `c
 `enum`, Arrays, `long long` auf 64-Bit-Zielen, `#define`, `#ifdef` sowie die Anweisungen und Operatoren von C. Es fehlen
 Gleitkommazahlen, `goto` und Makros mit Parametern; lokale Arrays und Structs und `&x` eines Locals gibt es auf allen
 Zielen. Jedes cBelle-Programm entspricht in seiner Bedeutung Standard-C mit `char` ohne Vorzeichen (wie
-`-funsigned-char`). Manche Regeln sind strenger als in C, etwa dass `int` und `unsigned` nur über einen Cast gemischt
-werden dürfen. Die vollständige Beschreibung steht unter [language](docs/language.md).
+`-funsigned-char`). `int` und `unsigned` mischen sich wie in C; wo das ein anderes Ergebnis gibt als mit zwei `int`
+(`<`, `/`, `%` ...), warnt cbelle. Manche Regeln sind strenger als in C, etwa dass `long long` nur über einen Cast mit
+`int` gemischt werden darf. Die vollständige Beschreibung steht unter [language](docs/language.md).
 
 ## Beispiele
 

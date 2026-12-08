@@ -160,7 +160,8 @@ cBelle supports a subset of C99 with 32-bit `int`: `int`, `unsigned`, `char`, po
 arrays, `long long` on 64-bit targets, `#define`, `#ifdef`, and standard C statements and operators. It omits floating
 point, `goto`, and function-like macros; local arrays and structs and `&x` of a local work on every target. Every cBelle
 program matches standard C semantics with unsigned `char` (equivalent to `-funsigned-char`). Some rules are stricter
-than C: mixing `int` and `unsigned`, for instance, requires an explicit cast. See [language](docs/language.md) for the
+than C: mixing `long long` and `int`, for instance, requires an explicit cast. `int` and `unsigned` mix as in C, with a
+warning where the result differs from that of two `int`s (`<`, `/`, `%` ...). See [language](docs/language.md) for the
 full specification.
 
 ## Examples

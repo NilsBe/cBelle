@@ -94,10 +94,10 @@
 //                with parameters, #if, #elif, goto, static in a function,
 //                floats, a struct as a value (copied, passed, returned), a field of one char, the comma operator
 //                (but in the init and step of for)
-//   stricter     int and unsigned do not mix without a cast, nor long long with them; a local has no name of the
-//                top level and none of another local that lives; p + n with the pointer first, the n an int (not
-//                n + p); a struct is declared above its use (a field may point to its own struct); escapes \n \r \t
-//                \0 \\ \' \" and \x with exactly two hex digits (no octal: \0 with a digit behind it is an error)
+//   warnings     int with unsigned in < <= > >= / %: the int becomes an unsigned, as in C (-1 a large number)
+//   stricter     long long does not mix with int or unsigned without a cast; a local has no name of the top level
+//                and none of another local that lives; p + n (not n + p); a struct is declared above its use (a
+//                field may point to its own struct); escapes \n \r \t \0 \\ \' \" and \x with two hex digits only
 //
 // The parts of this file, in four groups, in the order a program goes through them (each part begins with a line
 // "// ---------- name ----------", each group with "// ========== NAME =========="):
@@ -670,17 +670,30 @@ int file_count = 0;
 int file_last_line = 1;     // the place of the last line lex_file read (the end of file 0 when lex is done)
 int lex_depth = 0;          // the { the lexer has read and not closed yet: an #include only stands at 0
 
-// "file(line): message" (line: a place, the file in its high bits), then the end with exit code 1
-void fail(int line, const char *msg) {
+// "file(line): " (line: a place, the file in its high bits)
+void out_place(int line) {
     if (file_count > 0) out(file_text + files[line >> LINE_BITS].name);
     else out(source_name);
     out("(");
     out(decimal_text((unsigned)(line & LINE_MASK)));
     out("): ");
+}
+
+// "file(line): message", then the end with exit code 1
+void fail(int line, const char *msg) {
+    out_place(line);
     out(msg);
     out("\n");
     flush();
     sys_exit(1);
+}
+
+// "file(line): warning: message"; the translation goes on (main flushes the output at the end)
+void warn(int line, const char *msg) {
+    out_place(line);
+    out("warning: ");
+    out(msg);
+    out("\n");
 }
 
 // "name: what" (not found, cannot be read, cannot be written), then the end with exit code 2
@@ -6362,15 +6375,38 @@ void err_types(int op, int a, int b) {
     msg_str(" with ");
     msg_type(b);
     if (wide_type(a) || wide_type(b)) msg_str(" (convert one side: (long long)x, (int)x)");
-    else if (!is_pointer(a) && !is_pointer(b)) msg_str(" (convert one side: (unsigned)x, (int)x)");
     err_msg();
 }
 
+// int, unsigned or a number: a value of 32 bits that may go with a pointer (p + n, p - n)
+int int_type(int t) {
+    return is_signed(t) || t == TY_U32;
+}
+
+// an int and an unsigned, in either order: C makes the int an unsigned (the same 32 bits)
+int mixed_sign(int a, int b) {
+    return (a == TY_I32 && b == TY_U32) || (a == TY_U32 && b == TY_I32);
+}
+
+// the warning "<operator op>: <type a> with <type b><what>", where the int becoming an unsigned changes the result
+void warn_mixed(int op, int a, int b, const char *what) {
+    msg_start();
+    msg_operator(op);
+    msg_str(": ");
+    msg_type(a);
+    msg_str(" with ");
+    msg_type(b);
+    msg_str(what);
+    msg_str(" (an int below 0 becomes a large number; (int) on the unsigned side keeps the sign)");
+    warn(toks[op].line, message);
+}
+
 // the types of the two sides of operator token op: the same, or a number of the source with anything (one of 64 bits
-// with a long long, an unsigned long long and a number)
+// with a long long, an unsigned long long and a number), or an int with an unsigned: an unsigned, as in C
 int common_type(int a, int b, int op) {
     if (a == TY_NUMBER || (a == TY_N64 && wide_type(b))) return b;
     if (b == TY_NUMBER || (b == TY_N64 && wide_type(a))) return a;
+    if (mixed_sign(a, b)) return TY_U32;
     if (a != b) err_types(op, a, b);
     return a;
 }
@@ -6396,7 +6432,8 @@ void check_assign(int want, int got) {
         msg_str(" wanted, a number given (a pointer takes 0 or a cast: (char *)n)");
         err_msg();
     }
-    if (got != TY_NUMBER && got != want && !(got == TY_N64 && wide_type(want))) {
+    // (an int for an unsigned and back: the same 32 bits, as in C)
+    if (got != TY_NUMBER && got != want && !(got == TY_N64 && wide_type(want)) && !mixed_sign(want, got)) {
         msg_str(": ");
         msg_type(want);
         msg_str(" wanted, ");
@@ -6972,6 +7009,7 @@ int binary(int op, int l, int r) {
     if (c == '=' || c == '!' || ((c == '<' || c == '>') && !twin)) {
         // a comparison: its condition (CC_), signed or unsigned by the type of both sides
         int both = common_type(l, r, op), cc = CC_ABOVE_EQUAL;
+        if (mixed_sign(l, r) && c != '=' && c != '!') warn_mixed(op, l, r, ": compared as unsigned");
         wide = wide_type(both);
         if (wide && l == TY_NUMBER) var_at = -1;
         if (tok_is(op, "==")) cc = CC_EQUAL;
@@ -7010,14 +7048,14 @@ int binary(int op, int l, int r) {
     } else if ((c == '+' || c == '-') && (l == TY_PCHAR || r == TY_PCHAR)) {
         // char * + n, n + char *, char * - n, char * - char * (an int)
         if (l == TY_PCHAR && r == TY_PCHAR && c == '-') t = TY_I32;
-        else if (l == TY_PCHAR && is_signed(r)) t = TY_PCHAR;
-        else if (r == TY_PCHAR && is_signed(l) && c == '+') t = TY_PCHAR;
+        else if (l == TY_PCHAR && int_type(r)) t = TY_PCHAR;
+        else if (r == TY_PCHAR && int_type(l) && c == '+') t = TY_PCHAR;
         else err_types(op, l, r);
     } else if ((c == '+' || c == '-') && (is_pointer(l) || is_pointer(r))) {
         // int *, unsigned *, struct name *: p + n, p - n step by elements (n times their size); p - q of one type is
         // the number of elements between them. n + p would need the left value times the size while the right one
         // waits in the second register: not there (write p + n).
-        if (is_pointer(l) && is_signed(r)) {
+        if (is_pointer(l) && int_type(r)) {
             if (number_at >= 0) {
                 take_back(number_at);           // the push and the number
                 emit_operator_number(c, 1, number_value * (unsigned)element_size(l));
@@ -7034,10 +7072,11 @@ int binary(int op, int l, int r) {
             emit_divide_number('/', 1, (unsigned)element_size(l));
             return TY_I32;
         }
-        if (c == '+' && is_pointer(r) && is_signed(l)) err_optype(op, ": the pointer first: p + n (", r, ")");
+        if (c == '+' && is_pointer(r) && int_type(l)) err_optype(op, ": the pointer first: p + n (", r, ")");
         err_types(op, l, r);
     } else {
         t = common_type(l, r, op);
+        if (mixed_sign(l, r) && (c == '/' || c == '%')) warn_mixed(op, l, r, ": divided as unsigned");
         if (is_pointer(t)) err_optype(op, ": not for ", t, " (a pointer takes p[i], p + n, p - n)");
     }
     // a long long: the operations with 64 bits; a number on the left is in eax with 32 (widened behind the pop)
@@ -7128,8 +7167,9 @@ int zero_from(int first) {
 }
 
 // b ? x : y: the condition, a jump to y if it is 0, x, a jump to the end, y. Both sides have one type; a number goes
-// with int and unsigned, 0 with a pointer (as in C); else a message (C would convert). The labels stand behind the
-// code of x and y: the code taken back by a comparison or a number (label_last) never goes over them.
+// with int and unsigned, 0 with a pointer, int with unsigned is an unsigned (as in C); else a message (C would
+// convert). The labels stand behind the code of x and y: the code taken back by a comparison or a number
+// (label_last) never goes over them.
 int conditional() {
     int t = logical(1);
     if (!is_op("?")) return t;
@@ -7156,6 +7196,7 @@ int conditional() {
     if (y == TY_N64 && wide_type(x)) return x;
     if (x == TY_NUMBER && !is_pointer(y) && y < TY_SVAL) return y;
     if (y == TY_NUMBER && !is_pointer(x) && x < TY_SVAL) return x;
+    if (mixed_sign(x, y)) return TY_U32;
     if (is_pointer(x) && y == TY_NUMBER && y_zero) return x;
     if (is_pointer(y) && x == TY_NUMBER && x_zero) return y;
     if ((is_pointer(x) && y == TY_NUMBER) || (is_pointer(y) && x == TY_NUMBER))
@@ -9564,5 +9605,6 @@ int main() {
     first_pass();
     second_pass();
     write_output();
+    if (out_length > 0) flush();        // the warnings
     return 0;
 }

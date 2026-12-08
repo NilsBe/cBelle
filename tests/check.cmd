@@ -144,6 +144,13 @@ for %%p in (struct_test stage_a_test locals_test assign_test) do (
     "%T%\%%p.exe" > "%T%\%%p.txt" || (echo %%p.exe: exit code not 0 & goto failed)
     powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\%%p.txt') @(Get-Content 'tests\%%p.out')) { exit 1 }" || (echo the output is not %%p.out & goto failed)
 )
+echo 10a. mixed_test.c (int and unsigned mixed without a cast, as in C): its warnings are mixed_test.warnings, its output mixed_test.out on Windows (x86, x64)
+for %%t in (windows-x86 windows-x64) do (
+    bin\cbelle.exe tests\mixed_test.c "%T%\mixed_%%t.exe" --target %%t -I lib > "%T%\mixed_%%t.warn" || (type "%T%\mixed_%%t.warn" & goto failed)
+    powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\mixed_%%t.warn') @(Get-Content 'tests\mixed_test.warnings')) { exit 1 }" || (echo mixed_test.c for %%t: its warnings are not mixed_test.warnings & goto failed)
+    "%T%\mixed_%%t.exe" > "%T%\mixed_%%t.txt" || (echo mixed_test for %%t: exit code not 0 & goto failed)
+    powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\mixed_%%t.txt') @(Get-Content 'tests\mixed_test.out')) { exit 1 }" || (echo mixed_test for %%t: not mixed_test.out & goto failed)
+)
 where python > nul 2>&1 || goto no_python_struct
 for %%p in (struct_test stage_a_test locals_test assign_test) do (
     bin\cbelle.exe tests\%%p.c "%T%\%%p_pico" --target pico -I lib\pico -I lib || goto failed
