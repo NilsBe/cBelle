@@ -142,9 +142,11 @@ as on Windows.
 - **Expressions:** `?:`, `|| && | ^ & == != < <= > >= << >> + - * / %`, unary `- ~ ! & *`, casts `(int)`, `(unsigned)`,
   `(char *)`, `(int *)`, `(unsigned *)`, `(struct name *)`, calls, indexing, member access (`.` and `->`),
   `sizeof(type)`, `sizeof x`, decimal and hex literals, `'c'`, and `"text"`. `*p` behaves like `p[0]` in both semantics
-  and generated code. Dereferencing a `struct name *` with `*p` is an error (use `p->field`), and `*p++` is an error
-  because `++` is a statement form. Adjacent string literals concatenate as in C (`"abc"` `"def"`), across lines and
-  around comments. A trailing `\` at line end inside a string is rejected rather than joining lines as in C.
+  and generated code. Dereferencing a `struct name *` with `*p` is an error (use `p->field`). Assignments and `++` /
+  `--` are expressions as in C: `a = b = 0`, `if ((p = f()) != 0)`, `while ((c = s[i]) != 0)`, `p[n++] = c`, `*p++ = c`,
+  `c = *p++`, `++x`; `x++` yields the old value. An expression alone is a statement only as an assignment or a call.
+  Adjacent string literals concatenate as in C (`"abc"` `"def"`), across lines and around comments. A trailing `\` at
+  line end inside a string is rejected rather than joining lines as in C.
 - **Pointers:** `p + n`, `p - n`, `p += n`, and `p++` advance in element units: 4 bytes for `int *`, the `struct` byte
   size for `struct name *`, and 1 byte for `char *`. `p - q` on pointers of the same type yields the element count
   between them, and `<`, `==`, and other relational/equality operators compare pointers of the same type.
@@ -155,8 +157,7 @@ as on Windows.
 - **Omitted features:** preprocessor directives other than `#include`, `#define`, conditionals, and `#pragma import`,
   `target`, `at`, and `subsystem`; function-like macros, `#undef`, `#if`, `#elif`; typedefs for arrays or functions;
   function-local `static`; `goto`; comma expressions outside `for`; `sizeof` on expressions like `sizeof(a + 1)`;
-  floating point; passing, copying, or returning `struct` values; 1-byte `char` `struct` fields; initialized arrays;
-  assignment expressions.
+  floating point; passing, copying, or returning `struct` values; 1-byte `char` `struct` fields; initialized arrays.
 - **Local arrays and structs, `&x`:** a function can have `char buf[80]`, `int a[n]`, `long long a[n]`,
   `struct node s` and `struct node a[n]` (`n` a constant). The name of an array is the address of its first element,
   as in C; a local `struct` takes `.` and `&s`. Their values come one by one (no `= { ... }` yet), and an array or a

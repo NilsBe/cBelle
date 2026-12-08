@@ -12,6 +12,9 @@ export const FRESH = { cache: 'no-cache' };
 const BOARDS = ['esp32', 'esp32s3', 'esp32c3', 'esp32s31', 'pico', 'pico2'];
 export const isBoard = target => BOARDS.includes(target);
 export const hasSerial = () => 'serial' in navigator && typeof WebAssembly.Suspending === 'function';
+// the page may write onto a drive the user chooses (Chrome, Edge); elsewhere (Firefox) the console of a Pico comes as a
+// file to download, which the user puts onto its drive
+export const hasDrivePicker = () => typeof window.showDirectoryPicker === 'function';
 
 let cbrun = null;               // the module of cbrun.wasm
 let port = null;                // a WebSerialPort

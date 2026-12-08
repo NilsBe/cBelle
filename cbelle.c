@@ -81,12 +81,15 @@
 //                for the type wherever a type may stand; no typedef of an array or a function, no pointer to a
 //                pointer
 //   statements   { }  if else  while  do while  for  switch case default  break  continue  return  x = e;
-//                int x = e, *q;  x += e;  x++;  p[i] = e;  p->value = e;  g.counts[2] += e;  *p = e;  (*p)++;  f(x);
+//                int x = e, *q;  x += e;  x++;  ++x;  p[i] = e;  p->value = e;  g.counts[2] += e;  *p = e;  (*p)++;
+//                *p++ = e;  f(x);
 //   expressions  ?:  || && | ^ & == != < <= > >= << >> + - * / %   - ~ !   (int)x (unsigned)x (char *)x (int *)x
 //                (unsigned *)x (struct name *)x   *p (the same as p[0]: not of a struct name *, which takes ->)
 //                f(x)  p[i]  p->next->value  g.name  nodes[i].value  &g  &x  &nodes[i]  &p->value  &text[i]
 //                sizeof(int) sizeof x sizeof *p  12  0x1F  'c'  "text" ("abc" "def" is one string, as in C: a long
-//                text over lines); an assignment is a statement, not an expression
+//                text over lines); an assignment and ++ / -- also as a value: a = b = 0, if ((p = f()) != 0),
+//                while ((c = s[i]) != 0), p[n++] = c, *p++ = c, c = *p++, ++x (as in C; an expression alone as a
+//                statement only as an assignment or a call)
 //   not there    the preprocessor (but #include "...", #define, the switches and #pragma import, target, at), macros
 //                with parameters, #if, #elif, goto, static in a function,
 //                floats, a struct as a value (copied, passed, returned), a field of one char, the comma operator
@@ -6223,6 +6226,9 @@ struct local *locals = 0;
 int local_count = 0, local_slots = 0;
 
 int expr();
+int place_end(int i);
+int assign_op_at(int k);
+int assignment(int as_value, int pre_op);
 
 // x86 and x64: op with the variable in memory, reg in the ModRM byte (the register, or the /r of an operation): the
 // local l (from 0), else the global s ([g], x64: [rip + g])
@@ -6689,6 +6695,8 @@ int primary() {
         token++;
         return TY_PCHAR;
     }
+    int end = place_end(token);
+    if (end >= 0 && (tok_is(end, "++") || tok_is(end, "--"))) return assignment(1, -1);    // x++, p[i]--, (*p)++
     if (is_op("(")) return paren_postfix(0);
     if (toks[token].kind != TK_NAME) err_here("a value expected");
     int k = expect_name(), l = find_local(k), s = -1;
@@ -6751,7 +6759,6 @@ int dereference() {
     int op = token;
     token++;
     int t = unary();
-    if (is_op("++") || is_op("--")) err_here("*p++ is *(p++), and ++ is a statement: *p, then p++;");
     if (t >= TY_SPTR && t < TY_SVAL) err_optype(op, ": not for ", t, " (a struct is no value: p->field)");
     if (!is_pointer(t)) err_optype(op, ": not for ", t, " (* takes a pointer)");
     emit_push();
@@ -6789,6 +6796,10 @@ int unary() {
         return TY_I32;
     }
     if (is_op("&")) return address_of();
+    if (is_op("++") || is_op("--")) {
+        token++;
+        return assignment(1, token - 1);                    // ++x, --p[i]: the new value
+    }
     if (is_op("(") && type_start(token + 1)) {
         // a cast: (int)x, (unsigned)x, (char *)x, (int *)x, (unsigned *)x, (struct name *)x, (DWORD)x with a typedef;
         // the same 32 bits; to and from long long (emit_cast)
@@ -7154,7 +7165,14 @@ int conditional() {
 }
 
 int expr() {
-    int first = token, t = conditional();
+    int first = token, end = place_end(token), t = 0;
+    if (end >= 0 && assign_op_at(end)) {
+        // an assignment as a value: a = b = 0, (p = f()) != 0
+        t = assignment(1, -1);
+        expr_is_zero = 0;
+        return t;
+    }
+    t = conditional();
     expr_is_zero = zero_from(first);
     return t;
 }
@@ -7310,13 +7328,65 @@ int operate_in_memory(int load_at, int fixups_at, int op_at, int l, int s) {
     return 1;
 }
 
-// A simple statement (without its ";"): a declaration, a call, or an assignment: x = e, x += e, x++, x--, where x
-// is a variable, an element p[i], a field p->f or *p (also (*p)++).
-void simple_statement() {
-    if (is_type_word()) {
-        declaration();
-        return;
+// the token behind the ( or [ at token i and the ) or ] that closes it
+int closing_end(int i) {
+    int depth = 0;
+    while (toks[i].kind != TK_EOF) {
+        if (tok_is(i, "(") || tok_is(i, "[")) depth++;
+        else if (tok_is(i, ")") || tok_is(i, "]")) depth--;
+        i++;
+        if (depth == 0) return i;
     }
+    return i;
+}
+
+// the token behind a place that starts at token i: a name or (...), then [...], .name, ->name, with * in front
+// (*p, *p++, *(p + 1)); the lookahead of an assignment as a value (expr) and of x++ (primary). -1: no place
+int place_end(int i) {
+    int star = 0;
+    while (tok_is(i, "*")) {
+        i++;
+        star = 1;
+    }
+    if (toks[i].kind == TK_NAME) i++;
+    else if (tok_is(i, "(")) i = closing_end(i);
+    else return -1;
+    while (1) {
+        if (tok_is(i, "[")) i = closing_end(i);
+        else if ((tok_is(i, ".") || tok_is(i, "->")) && toks[i + 1].kind == TK_NAME) i += 2;
+        else if (star && (tok_is(i, "++") || tok_is(i, "--"))) i++;        // *p++: the place is *(p++)
+        else return i;
+    }
+}
+
+// the token k is = or one of += -= ... (is_compound at k)
+int assign_op_at(int k) {
+    int was = token;
+    token = k;
+    int r = is_op("=") || is_compound();
+    token = was;
+    return r;
+}
+
+// the value of an assignment, its new value in eax after the store: of x++ and x-- (post its token) the old one (the
+// step back), of a char element the byte that was stored
+void value_after(int t, int size, int post) {
+    wide = wide_type(t);
+    if (post >= 0) {
+        int c = '-';
+        if (tok_is(post, "--")) c = '+';
+        if (is_pointer(t) && t != TY_PCHAR) emit_operator_number(c, 1, (unsigned)element_size(t));
+        else if (c == '-') emit_decrement();
+        else emit_increment();
+    } else if (size == 1) emit_operator_number('&', 0, 255);
+    wide = 0;
+}
+
+// An assignment: x = e, x += e, x++, x--, ++x (pre_op: the token of the ++ or -- in front, else -1), where x is a
+// variable, an element p[i], a field p->f or *p (also (*p)++, *p++). as_value: an assignment in an expression
+// (a = b = 0, if ((p = f()) != 0), p[n++] = c), its value then in eax: the new one, of x++ and x-- the old one;
+// else a statement (no value; on x86 x++ may be an inc in memory), which may also be a call. The type of the place.
+int assignment(int as_value, int pre_op) {
     int t = TY_NONE;    // the type of the place that is assigned
     int size = 0;       // an element p[i], a field p->f: its size (the pointer and the index are on the stack); else 0
     int fields = 0;     // the place has a field or a *: the message names it by its tokens, to end
@@ -7349,8 +7419,9 @@ void simple_statement() {
         }
         if (is_op("(")) {
             if (l >= 0 || !is_function(s)) err_name(k, " is no function");
+            if (as_value || pre_op >= 0) err_name(k, " is a function: a variable is assigned");
             call_func(s);
-            return;
+            return TY_NONE;
         }
         if (is_op("[") || is_op(".") || is_op("->")) {
             t = postfix(k, emit_name(k, l, s), 1);
@@ -7366,14 +7437,18 @@ void simple_statement() {
         else if (syms[s].kind == SK_GLOBAL) t = syms[s].type;
         else err_name(k, " cannot be assigned (a constant, an array or a function)");
     }
-    int r = TY_NONE, load_at = -1, fixups_at = 0, op_at = 0;
-    if (is_op("=")) {
+    int r = TY_NONE, load_at = -1, fixups_at = 0, op_at = 0, post = -1;
+    if (pre_op < 0 && is_op("=")) {
         token++;
         r = expr();
-    } else if (is_compound() || is_op("++") || is_op("--")) {
+    } else if (pre_op >= 0 || is_compound() || is_op("++") || is_op("--")) {
         // the old value, the operation, the new value back
-        int op = token;
-        token++;
+        int op = pre_op;
+        if (op < 0) {
+            op = token;
+            token++;
+            if (tok_is(op, "++") || tok_is(op, "--")) post = op;
+        }
         if (size > 0) emit_element_peek(size);
         else {
             load_at = code_length;
@@ -7406,16 +7481,33 @@ void simple_statement() {
     check_assign(t, r);
     if (size > 0) {
         emit_element_store(size);
-        return;
+        if (as_value) value_after(t, size, post);
+        return t;
     }
     wide = wide_type(t);
-    if (load_at >= 0 && operate_in_memory(load_at, fixups_at, op_at, l, s)) {
+    if (!as_value && load_at >= 0 && operate_in_memory(load_at, fixups_at, op_at, l, s)) {
         wide = 0;
-        return;
+        return t;
     }
     if (l >= 0) emit_store_local(locals[l].offset);
     else emit_global(s, 1);
     wide = 0;
+    if (as_value) value_after(t, 0, post);
+    return t;
+}
+
+// A simple statement (without its ";"): a declaration, a call, or an assignment (x = e, x += e, x++, ++x)
+void simple_statement() {
+    if (is_type_word()) {
+        declaration();
+        return;
+    }
+    if (is_op("++") || is_op("--")) {
+        token++;
+        assignment(0, token - 1);
+        return;
+    }
+    assignment(0, -1);
 }
 
 // "(e)" of if and while: the code that jumps to lfalse if the value is 0
