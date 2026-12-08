@@ -31,9 +31,12 @@ heap stay below 2 GB, or, on Apple Silicon, within 1.5 GB of the start of the pr
 - **Windows x64 and ARM64:** The EXE omits the large-address-aware flag, keeping the program, stack, and heap under 2
   GB. Map addresses are offsets from the EXE start because Windows can load the image at a varying base.
 - **Linux x64 and ARM64:** The image loads at fixed address 0x400000. Startup calls `mallopt(M_MMAP_MAX, 0)` so `malloc`
-  allocates from the heap after the image, staying below 2 GB with about 1 GB of space. Stack and libc addresses sit
-  above 4 GB, so cBelle takes no address of a local there (no local arrays or structs, no `&x` of a local yet). libc calls returning pointers into library storage or the
-  stack (such as `getenv` or `strerror`) do not fit this layout.
+  allocates from the heap after the image, staying below 2 GB with about 1 GB of space. The stack the system gives and
+  the libc sit above 4 GB, so the start of the program moves `rsp`/`sp` onto a stack of its own: 8 MB inside the image
+  between the code and the data (a separate `PT_LOAD`, on macOS the segment `__STACK`), below 2 GB on Linux and on Intel
+  Macs and within reach of `x28` on Apple Silicon. The code lies right below it and takes no write, so a stack overflow
+  faults instead of overwriting data. libc calls returning pointers into library storage or the system's stack (such as
+  `getenv` or `strerror`) do not fit this layout.
 - **macOS on Intel:** The image loads at fixed address 0x400000 with a 4 MB `__PAGEZERO` and without PIE, so macOS
   leaves it there. libSystem routines like `malloc`, `fopen`, and `getenv` return pointers above 4 GB and do not fit.
   cBelle maps memory at a fixed address below 2 GB via `mmap`, and `lib/macos` console helpers avoid those routines.

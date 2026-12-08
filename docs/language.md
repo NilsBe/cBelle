@@ -79,24 +79,24 @@ as on Windows.
   rdx, r8, and r9, then stack arguments from the fifth onward above 32 bytes of shadow space, with 16-byte rsp alignment
   at the call and 64-bit sign extension. Map addresses are relative to the EXE base.
 - **Linux:** `--target linux-x86`, `linux-x64`, `linux-arm`, and `linux-arm64` (or `#pragma target ...`) emit an ELF
-  dynamically linked against libc. A bodyless function declaration imports from `libc.so.6` by default (for example
-  `int printf(char *format, ...);`). `#pragma import libm.so.6` selects another shared library; `.dll` names are
-  rejected on Linux. Imported functions use `cdecl`. Startup calls libc `exit` so buffered `printf` output flushes to
-  files and pipes. `linux-x86` emits 32-bit x86 code and requires a 32-bit libc on 64-bit hosts (`libc6:i386` on Debian
-  and Ubuntu). `linux-arm` emits Thumb code (`armhf`) for Raspberry Pi boards starting from Pi Zero, switching from ARM
-  to Thumb at the entry point. `linux-x64` and `linux-arm64` reuse the `windows-x64` and `windows-arm64` code generation
+  dynamically linked against libc. A bodyless function declaration imports from `libc.so.6` by default (for example `int
+  printf(char *format, ...);`). `#pragma import libm.so.6` selects another shared library; `.dll` names are rejected on
+  Linux. Imported functions use `cdecl`. Startup calls libc `exit` so buffered `printf` output flushes to files and
+  pipes. `linux-x86` emits 32-bit x86 code and requires a 32-bit libc on 64-bit hosts (`libc6:i386` on Debian and
+  Ubuntu). `linux-arm` emits Thumb code (`armhf`) for Raspberry Pi boards starting from Pi Zero, switching from ARM to
+  Thumb at the entry point. `linux-x64` and `linux-arm64` reuse the `windows-x64` and `windows-arm64` code generation
   models inside 64-bit ELFs while keeping `int` and pointers at 32 bits. The image sits at fixed base address 0x400000
   and calls `mallopt(M_MMAP_MAX, 0)` at startup so `malloc` allocates from the heap right after the image, staying below
-  2 GB with roughly 1 GB of headroom. Stack and libc addresses sit above 4 GB, and cBelle never takes the address of a
-  local variable. libc calls follow System V on x64 (rdi, rsi, rdx, rcx, r8, r9, `al` = 0) and AAPCS64 on ARM64 (x0 ..
-  x7 as on Windows). On ARM64, cBelle requests a mapping below 2 GB via `mmap` because `MAP_32BIT` does not exist there;
-  this has only been tested under `qemu-aarch64`, not on physical ARM64 Linux hardware. libc functions returning
-  pointers into library data or the stack, such as `getenv` or `strerror`, do not fit this model. Programs get the
-  console helpers with `#include "console.c"` and `-I lib/linux -I lib`. Asmonite runs and debugs these binaries in WSL
-  under qemu. cBelle also runs on Linux: `cbelle cbelle.c cbelle_linux --target linux-x86` produces a self-compiling
-  cBelle binary there, and `linux-x64`, `linux-arm`, and `linux-arm64` work similarly. `cbelle.c` uses `#ifdef` to
-  switch between `kernel32.dll` and libc support. On ARM, intra-function jumps use `bl` (range ±4 MB) because Thumb-1
-  `b` only reaches ±2 KB.
+  2 GB with roughly 1 GB of headroom. The system's stack and the libc sit above 4 GB, so the program starts on a stack
+  of its own: 8 MB inside the image between code and data, below 2 GB. libc calls follow System V on x64 (rdi, rsi, rdx,
+  rcx, r8, r9, `al` = 0) and AAPCS64 on ARM64 (x0 .. x7 as on Windows). On ARM64, cBelle requests a mapping below 2 GB
+  via `mmap` because `MAP_32BIT` does not exist there; this has only been tested under `qemu-aarch64`, not on physical
+  ARM64 Linux hardware. libc functions returning pointers into library data or the stack, such as `getenv` or
+  `strerror`, do not fit this model. Programs get the console helpers with `#include "console.c"` and `-I lib/linux -I
+  lib`. Asmonite runs and debugs these binaries in WSL under qemu. cBelle also runs on Linux: `cbelle cbelle.c
+  cbelle_linux --target linux-x86` produces a self-compiling cBelle binary there, and `linux-x64`, `linux-arm`, and
+  `linux-arm64` work similarly. `cbelle.c` uses `#ifdef` to switch between `kernel32.dll` and libc support. On ARM,
+  intra-function jumps use `bl` (range ±4 MB) because Thumb-1 `b` only reaches ±2 KB.
 - **macOS:** `--target macos-x64` writes a Mach-O for x86_64 macOS (Intel) linked against libSystem by dyld; code
   and calls match `linux-x64` at fixed base address 0x400000. `--target macos-arm64` writes one for Apple Silicon:
   the code of `linux-arm64`, but a pointer is a 32-bit offset from the start of the program, which `x28` holds,
@@ -156,8 +156,7 @@ as on Windows.
   `target`, `at`, and `subsystem`; function-like macros, `#undef`, `#if`, `#elif`; typedefs for arrays or functions;
   function-local `static`; `goto`; comma expressions outside `for`; `sizeof` on expressions like `sizeof(a + 1)`;
   floating point; passing, copying, or returning `struct` values; 1-byte `char` `struct` fields; initialized arrays;
-  assignment expressions; local arrays, local `struct` variables and `&` of a local on linux-x64, linux-arm64 and
-  macOS (their stack lies above 4 GB, out of reach of a 32-bit pointer).
+  assignment expressions.
 - **Local arrays and structs, `&x`:** a function can have `char buf[80]`, `int a[n]`, `long long a[n]`,
   `struct node s` and `struct node a[n]` (`n` a constant). The name of an array is the address of its first element,
   as in C; a local `struct` takes `.` and `&s`. Their values come one by one (no `= { ... }` yet), and an array or a

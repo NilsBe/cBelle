@@ -90,8 +90,7 @@
 //   not there    the preprocessor (but #include "...", #define, the switches and #pragma import, target, at), macros
 //                with parameters, #if, #elif, goto, static in a function,
 //                floats, a struct as a value (copied, passed, returned), a field of one char, the comma operator
-//                (but in the init and step of for), local arrays and structs and & of a local on linux-x64,
-//                linux-arm64 and macOS (their stack lies above 4 GB; elsewhere: char buf[80], struct node s, &x)
+//                (but in the init and step of for)
 //   stricter     int and unsigned do not mix without a cast, nor long long with them; a local has no name of the
 //                top level and none of another local that lives; p + n with the pointer first, the n an int (not
 //                n + p); a struct is declared above its use (a field may point to its own struct); escapes \n \r \t
@@ -1085,7 +1084,11 @@ int libc_os() {
     return elf() || macos();
 }
 
-// the stack lies above 4 GB (linux-x64, linux-arm64, macOS): a local has no address of 32 bits
+// the stack the system gives lies above 4 GB (linux-x64, linux-arm64, macOS), where a local has no address of 32
+// bits: the program takes its own, STACK_SIZE bytes in the image between the code and the data (the code below it
+// does not take a write: a stack that runs over faults), and its start puts rsp or sp at its top
+enum { STACK_SIZE = 0x800000 };
+int stack_rva = 0;
 int high_stack() {
     return (x64() || arm64()) && libc_os();
 }
@@ -2943,8 +2946,9 @@ enum {
     FX_FADDR = 10,  // windows-x86: the address of the function of symbol target as a value (a __stdcall function;
                     // windows-x64: lea with FX_FUNC; windows-arm64: adrp and add; windows-arm: a word, + 1 for Thumb)
     FX_BASE = 11,   // ARM64 with based(): the start of the program (adrp and add into x28)
-    FX_DEPTH = 12   // WebAssembly: the depth of the br to the loop of the dispatch (target: the piece of the function
+    FX_DEPTH = 12,  // WebAssembly: the depth of the br to the loop of the dispatch (target: the piece of the function
                     // the br stands in, less the ifs around it); put in at the end of the function
+    FX_STACK = 13   // linux-x64, linux-arm64, macOS: the top of the own stack (lea rsp; adrp and add into x16)
 };
 struct fixup {
     int offset, kind, target;
@@ -4687,13 +4691,20 @@ void a64_call(int s, int n) {
     a64_move_sp(0, room + 16 * n);
 }
 
-// The start of the program (the entry point of the exe): main, then ExitProcess with its value (void main: 0). Linux:
-// mallopt(M_MMAP_MAX, 0) first (malloc then keeps its blocks in the heap of brk, below 2 GB), at the end exit.
+// The start of the program (the entry point of the exe): main, then ExitProcess with its value (void main: 0). Linux
+// and macOS: sp to the top of the own stack (high_stack). Linux: mallopt(M_MMAP_MAX, 0) first (malloc then keeps its
+// blocks in the heap of brk, below 2 GB), at the end exit.
 void a64_program_start(int m, int no_value) {
     if (based()) {
         add_fixup(FX_BASE, 0);
         a64(0x9000001C);                                                // adrp x28, the start of the program
         a64(0x9100039C);                                                // add x28, x28, :lo12:it
+    }
+    if (high_stack()) {
+        add_fixup(FX_STACK, 0);
+        a64(0x90000010);                                                // adrp x16, the top of the own stack
+        a64(0x91000210);                                                // add x16, x16, :lo12:it
+        a64(0x9100021F);                                                // mov sp, x16
     }
     if (elf()) {
         a64_number_to(0, (unsigned)-4);                                 // w0 = M_MMAP_MAX
@@ -4734,11 +4745,15 @@ void x64_rip(const char *op, int kind, int val) {
 
 // The start of the program (the entry point of the exe): rsp to a multiple of 16, main, then ExitProcess with its
 // value in ecx (void main: 0) as Windows x64 calls: 32 bytes of room for the registers above the return address
-// Linux: mallopt(M_MMAP_MAX, 0) first (malloc then takes no block from mmap, which is above 4 GB, only from the heap
-// of brk behind the program), main, exit of the libc with its value in edi. macOS: the same without mallopt (dyld
-// calls the start as main; malloc of the libSystem stays above 4 GB)
+// Linux and macOS: rsp to the top of the own stack (high_stack). Linux: mallopt(M_MMAP_MAX, 0) first (malloc then
+// takes no block from mmap, which is above 4 GB, only from the heap of brk behind the program), main, exit of the
+// libc with its value in edi. macOS: the same without mallopt (dyld calls the start as main; malloc of the
+// libSystem stays above 4 GB)
 void x64_program_start(int m, int no_value) {
-    emit_hex_bytes("48 83 E4 F0");                // and rsp, -16
+    if (high_stack()) {
+        emit_hex_bytes("48 8D 25");               // lea rsp, [rip + the top of the own stack] (a multiple of 16)
+        emit_fixup(FX_STACK, 0);
+    } else emit_hex_bytes("48 83 E4 F0");         // and rsp, -16
     if (elf()) {
         emit_hex_bytes("BF FC FF FF FF 33 F6");   // mov edi, -4 (M_MMAP_MAX); xor esi, esi
         x64_rip("FF 15", FX_EXIT, 1);             // call [rip + mallopt]
@@ -6299,6 +6314,7 @@ void emit_frame_address(int l) {
             a64_number_to(17, (unsigned)p);
             a64(0x8B1103A0);                                        // add x0, x29, x17
         }
+        if (based()) a64(0x4B1C0000);                               // sub w0, w0, w28 (a pointer is the offset)
     } else if (riscv()) {
         if (p <= 2047) rv_addi(RV_A0, RV_S0, p);                    // addi a0, s0, p
         else {
@@ -6704,9 +6720,6 @@ int address_of() {
             // &x of a local or parameter (its place in the frame), of a global variable (its address)
             if (l >= 0) t = locals[l].type;
             else t = syms[s].type;
-            if (l >= 0 && high_stack())
-                err_name(k, ": & of a local is not there yet on this target (its stack lies above 4 GB): a global or "
-                            "malloc");
             int p = TY_PINT;
             if (t == TY_U32) p = TY_PU32;
             else if (t == TY_I64) p = TY_PI64;
@@ -7195,12 +7208,9 @@ int reuse_local_slot(int k, int t) {
 
 // a local array or struct (char buf[80], int a[n], long long a[n], struct node s, struct node a[n]; n a constant):
 // its slots one behind the other in the frame (a long long, a struct with one: from a multiple of 8), not reused by
-// another block. Its values come one by one: there is no = { ... } yet. Where the stack lies above 4 GB (linux-x64,
-// linux-arm64, macOS) its address has no 32 bits: not there yet.
+// another block. Its values come one by one: there is no = { ... } yet.
 void local_block(int base) {
     int k = expect_name();
-    if (high_stack()) err_name(k, ": a local array or struct is not there yet on this target (its stack lies above "
-                                  "4 GB): a global or malloc");
     int t = base, count = 0;
     if (is_op("[")) {
         count = array_size();
@@ -8154,11 +8164,12 @@ void x86_fixups(int cptr, int drva) {
         case FX_FADDR: a = IMAGE_BASE + CODE_RVA + syms[v].offset; break;
         case FX_SYM: a = IMAGE_BASE + drva + syms[v].offset; break;
         case FX_STR: a = IMAGE_BASE + drva + strs[v].offset; break;
+        case FX_STACK: a = IMAGE_BASE + stack_rva + STACK_SIZE; break;
         case FX_EXT: a = imports[import_of(v)].address; break;
         default: a = imports[hidden_import(-1 - v)].address;      // FX_EXIT: exit (v 0), mallopt (v 1)
         }
         if (x64() && k != FX_LABEL && k != FX_FUNC) {
-            if (k == FX_SYM || k == FX_STR) a -= IMAGE_BASE;
+            if (k == FX_SYM || k == FX_STR || k == FX_STACK) a -= IMAGE_BASE;
             a -= CODE_RVA + p + 4;
         }
         put32(cptr + p, (unsigned)a);
@@ -8274,6 +8285,7 @@ void a64_fixups(int cptr, int drva) {
         case FX_STR: t = drva + strs[v].offset; break;
         case FX_EXT: t = imports[import_of(v)].address; break;
         case FX_BASE: t = 0; break;
+        case FX_STACK: t = stack_rva + STACK_SIZE; break;
         default: t = imports[hidden_import(-1 - v)].address;      // FX_EXIT: exit (v 0), mallopt (v 1)
         }
         int at = cptr + p;
@@ -8494,6 +8506,7 @@ int elf_dyn(int at, unsigned tag, unsigned v) {
 // in the file and in memory (Linux maps the file by pages); the addresses are IMAGE_BASE + the place, as in an exe of
 // Windows:
 // 0:        the ELF header, 6 program headers, the name of the dynamic loader; at CODE_RVA the code (read, run)
+// stack:    ELF64 (high_stack): the own stack, STACK_SIZE bytes, not in the file (read, write; a 7th program header)
 // data:     the data (data_layout; read, write)
 // dynamic:  the dynamic section (DT_NEEDED for each library, then where the tables are) | a slot of a word for each
 //           import (the dynamic loader puts in its address: call [slot]) | the symbols (.dynsym: 0, then one for each
@@ -8523,8 +8536,12 @@ void layout_elf() {
         imports[i].hint = isize - strtab;
         isize += import_name_length(i) + 1;
     }
-    int csize = code_length;
+    int csize = code_length, nph = 6 + high_stack();
     int drva = CODE_RVA + align(max1(csize), SECTION_ALIGN), dptr = drva;
+    if (high_stack()) {
+        stack_rva = drva;
+        drva += STACK_SIZE;
+    }
     int irva = drva + align(max1(dsize), SECTION_ALIGN), iptr = dptr + align(dfile, SECTION_ALIGN);
     data_rva = drva;
     image_length = iptr + isize;
@@ -8551,18 +8568,23 @@ void layout_elf() {
     int sizes = 24 + 3 * w + 4;                     // the size of this header, of a program header, their number
     put16(sizes, eh);
     put16(sizes + 2, ph);
-    put16(sizes + 4, 6);
-    int interp = eh + 6 * ph;
+    put16(sizes + 4, nph);
+    int interp = eh + nph * ph;
     elf_phdr(eh, 3, interp, interp, nloader, nloader, 4);                     // PT_INTERP: the dynamic loader
     put_str(interp, loader);
     elf_phdr(eh + ph, 1, 0, 0, CODE_RVA + csize, CODE_RVA + csize, 5);       // PT_LOAD: the headers and the code
-    elf_phdr(eh + 2 * ph, 1, dptr, drva, dfile, dsize, 6);                    // PT_LOAD: the data
-    elf_phdr(eh + 3 * ph, 1, iptr, irva, isize, isize, 6);                    // PT_LOAD: the dynamic part
-    elf_phdr(eh + 4 * ph, 2, iptr, irva, 2 * w * ndyn, 2 * w * ndyn, 6);      // PT_DYNAMIC
-    elf_phdr(eh + 5 * ph, 0x6474E551, 0, 0, 0, 0, 6);                         // PT_GNU_STACK: the stack does not run
+    int at = eh + 2 * ph;
+    if (high_stack()) {
+        elf_phdr(at, 1, dptr, stack_rva, 0, STACK_SIZE, 6);                   // PT_LOAD: the own stack
+        at += ph;
+    }
+    elf_phdr(at, 1, dptr, drva, dfile, dsize, 6);                             // PT_LOAD: the data
+    elf_phdr(at + ph, 1, iptr, irva, isize, isize, 6);                        // PT_LOAD: the dynamic part
+    elf_phdr(at + 2 * ph, 2, iptr, irva, 2 * w * ndyn, 2 * w * ndyn, 6);      // PT_DYNAMIC
+    elf_phdr(at + 3 * ph, 0x6474E551, 0, 0, 0, 0, 6);                         // PT_GNU_STACK: the stack does not run
     // the dynamic section: the libraries (DT_NEEDED), DT_HASH, DT_STRTAB, DT_SYMTAB, DT_STRSZ, DT_SYMENT, DT_REL,
     // DT_RELSZ, DT_RELENT (x64: DT_RELA, DT_RELASZ, DT_RELAENT), DT_NULL
-    int at = iptr;
+    at = iptr;
     for (int d = 0; d < nd; d++) {
         at = elf_dyn(at, 1, (unsigned)dlls[d].name_place);
         if (dlls[d].token >= 0) put_text(iptr + strtab + dlls[d].name_place, dlls[d].token);
@@ -8628,7 +8650,7 @@ int macho_uleb(int at, unsigned v, int writing) {
 
 // The bind opcodes for dyld at at, written or only counted: for each import its library (the number of its
 // LC_LOAD_DYLIB, from 1), its name with a "_" in front (as macOS names a function of C), a pointer, its slot in __got
-// (segment 2, __DATA_CONST, 8 bytes each), bind; at the end done. The place behind them.
+// (segment 3, __DATA_CONST, 8 bytes each), bind; at the end done. The place behind them.
 int macho_bind(int at, int writing) {
     for (int i = 0; i < import_count; i++) {
         int lib = imports[i].dll + 1;
@@ -8648,7 +8670,7 @@ int macho_bind(int at, int writing) {
         at += 2 + import_name_length(i) + 1;
         if (writing) {
             image[at] = 0x51;                                   // BIND_OPCODE_SET_TYPE_IMM: a pointer
-            image[at + 1] = 0x72;                               // BIND_OPCODE_SET_SEGMENT_AND_OFFSET_ULEB: 2
+            image[at + 1] = 0x73;                               // BIND_OPCODE_SET_SEGMENT_AND_OFFSET_ULEB: 3
         }
         at = macho_uleb(at + 2, (unsigned)(8 * i), writing);
         if (writing) image[at] = 0x90;                            // BIND_OPCODE_DO_BIND
@@ -8708,6 +8730,7 @@ int macho_section(int at, const char *name, const char *seg, int rva, int size, 
 // file and in memory:
 // __PAGEZERO  0 .. IMAGE_BASE: nothing (a null pointer faults)
 // __TEXT      the header, the load commands; at CODE_RVA the code (the start of the program is LC_MAIN)
+// __STACK     the own stack (high_stack), STACK_SIZE bytes, not in the file
 // __DATA_CONST  __got: a slot of 8 bytes for each import, filled in by dyld (call [rip + slot]); read only after that
 // __DATA      the data (data_layout); its arrays without a value are not in the file
 // __LINKEDIT  the bind opcodes | the symbols (an undefined one for each import, 16 bytes) | the indirect table (its
@@ -8726,8 +8749,10 @@ void layout_macho() {
     if (arm) page = 0x4000;
     int dsize = data_size, dfile = data_file, ni = import_count, nd = dll_count;
     int csize = code_length;
-    int grva = align(CODE_RVA + max1(csize), page), gsize = align(max1(8 * ni), page);
-    int drva = grva + gsize, dptr = drva;
+    int grva = align(CODE_RVA + max1(csize), page), gsize = align(max1(8 * ni), page), gptr = grva;
+    stack_rva = grva;
+    grva += STACK_SIZE;
+    int drva = grva + gsize, dptr = gptr + gsize;
     int lrva = drva + align(max1(dsize), page), lptr = dptr + align(max1(dfile), page);
     if (arm) {
         if (lrva > MACHO_HEAP) fail(1, "macOS on Apple Silicon: the code and the data reach the heap at 256 MB");
@@ -8759,11 +8784,11 @@ void layout_macho() {
         put32(at - 72 + 32, 0);                                 // vmsize 4 GB
         put32(at - 72 + 36, 1);
     }
-    int text_end = grva;
-    at = macho_segment(at, "__TEXT", 0, text_end, 0, text_end, 5, 1);
+    at = macho_segment(at, "__TEXT", 0, stack_rva, 0, stack_rva, 5, 1);
     at = macho_section(at, "__text", "__TEXT", CODE_RVA, csize, CODE_RVA, 4, 0x80000400);
-    at = macho_segment(at, "__DATA_CONST", grva, gsize, grva, gsize, 3, 1);
-    at = macho_section(at, "__got", "__DATA_CONST", grva, 8 * ni, grva, 3, 6);         // S_NON_LAZY_SYMBOL_POINTERS
+    at = macho_segment(at, "__STACK", stack_rva, STACK_SIZE, 0, 0, 3, 0);
+    at = macho_segment(at, "__DATA_CONST", grva, gsize, gptr, gsize, 3, 1);
+    at = macho_section(at, "__got", "__DATA_CONST", grva, 8 * ni, gptr, 3, 6);         // S_NON_LAZY_SYMBOL_POINTERS
     at = macho_segment(at, "__DATA", drva, align(max1(dsize), page), dptr, dfile, 3, 0);
     if (arm) at = macho_segment(at, "__HEAP", MACHO_HEAP, MACHO_HEAP_SIZE, 0, 0, 3, 0);
     at = macho_segment(at, "__LINKEDIT", lrva, align(lsize, page), lptr, lsize, 1, 0);
@@ -8821,9 +8846,9 @@ void layout_macho() {
         at += size;
     }
     if (at > CODE_RVA) fail(1, "macOS: more libraries than the header of the Mach-O has room for");
-    // the number of the load commands: 5 segments, dyld info, symtab, dysymtab, dylinker, main, the libraries; on
-    // Apple Silicon also __HEAP and the build version
-    put32(16, (unsigned)(10 + 2 * arm + nd));
+    // the number of the load commands: 6 segments (with __STACK), dyld info, symtab, dysymtab, dylinker, main, the
+    // libraries; on Apple Silicon also __HEAP and the build version
+    put32(16, (unsigned)(11 + 2 * arm + nd));
     put32(20, (unsigned)(at - 32));
     // __LINKEDIT: the bind opcodes, the symbols (n_strx, N_UNDF | N_EXT, its library in the upper byte of n_desc), the
     // indirect table, the names

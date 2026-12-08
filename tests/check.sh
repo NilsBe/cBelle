@@ -120,13 +120,11 @@ cmp "$T/cbelle_m8a" "$T/cbelle_m8c"
 cmp "$T/console_test_m8a" "$T/console_test_m8c"
 
 # The programs of Linux for target $1 into $T/<name>_$2 (from the gcc build); with $3 they run, through $4 (an
-# emulator, or nothing): board_test, struct_test, stage_a_test, console_test (and locals_test where the stack lies
-# below 4 GB: linux-x86, linux-arm) give their .out, the tests of the libraries the text of their line "// output:",
-# the examples hello, args, runs their "// expect-output:" lines.
+# emulator, or nothing): board_test, struct_test, stage_a_test, locals_test, console_test give their .out, the tests
+# of the libraries the text of their line "// output:", the examples hello, args, runs their "// expect-output:" lines.
 linux_check() {
     L="-I lib/linux/ -I lib/"  # with the / at the end: else cbelle puts a \ between a folder and a name
-    P="board_test struct_test stage_a_test"
-    case $1 in linux-x86|linux-arm) P="$P locals_test";; esac
+    P="board_test struct_test stage_a_test locals_test"
     for p in $P console_test; do
         "$T/cbelle_a" tests/$p.c "$T/${p}_$2" --target $1 $L
     done
@@ -162,7 +160,7 @@ linux_check() {
     done
 }
 
-echo "8. linux-x86 and linux-x64: board_test.c, struct_test.c, stage_a_test.c, locals_test.c (linux-x86),"
+echo "8. linux-x86 and linux-x64: board_test.c, struct_test.c, stage_a_test.c, locals_test.c,"
 echo "   console_test.c, the tests of the libraries, malloc_test.c and the examples hello, args, runs of $EX/common as"
 echo "   ELF programs, linked against the 32-bit libc (/lib/ld-linux.so.2)"
 if [ -e /lib/ld-linux.so.2 ] && [ "$(uname -m)" = "x86_64" -o "$(uname -m)" = "i686" ]; then

@@ -247,11 +247,10 @@ fc /b bin\cbelle.map "%T%\c64.map" > nul || (echo cbelle.c for x64: its map is n
 fc /b "%T%\cbelle_x64.exe" "%T%\cbelle_x64b.exe" > nul || (echo cbelle.c for x64 does not translate itself into itself & goto failed)
 :no_x64
 
-echo 14. linux-x86 and linux-x64: board_test.c, struct_test.c, stage_a_test.c, console_test.c, the tests of the libraries, the examples of common\ without the network and cbelle.c translate into ELF programs (check.sh runs them on Linux); locals_test.c for linux-x86 (on linux-x64 the stack lies above 4 GB)
-for %%p in (board_test struct_test stage_a_test console_test) do (
+echo 14. linux-x86 and linux-x64: board_test.c, struct_test.c, stage_a_test.c, locals_test.c, console_test.c, the tests of the libraries, the examples of common\ without the network and cbelle.c translate into ELF programs (check.sh runs them on Linux)
+for %%p in (board_test struct_test stage_a_test locals_test console_test) do (
     bin\cbelle.exe tests\%%p.c "%T%\%%p_lx" --target linux-x86 -I lib\linux -I lib || goto failed
 )
-bin\cbelle.exe tests\locals_test.c "%T%\locals_test_lx" --target linux-x86 -I lib\linux -I lib || goto failed
 for %%p in (tests\lib\*_test.c) do (
     bin\cbelle.exe %%p "%T%\%%~np_lx" --target linux-x86 -I lib\linux -I lib || goto failed
 )
@@ -259,7 +258,7 @@ for %%p in (args bench blink hello runs) do (
     bin\cbelle.exe %EXC%\%%p.c "%T%\ex_%%p_lx" --target linux-x86 -I lib\linux -I lib || goto failed
 )
 bin\cbelle.exe cbelle.c "%T%\cbelle_lx" --target linux-x86 || goto failed
-for %%p in (board_test struct_test stage_a_test console_test) do (
+for %%p in (board_test struct_test stage_a_test locals_test console_test) do (
     bin\cbelle.exe tests\%%p.c "%T%\%%p_l6" --target linux-x64 -I lib\linux -I lib || goto failed
 )
 for %%p in (tests\lib\*_test.c) do (
@@ -270,11 +269,10 @@ for %%p in (args bench blink hello runs) do (
 )
 bin\cbelle.exe cbelle.c "%T%\cbelle_l6" --target linux-x64 || goto failed
 bin\cbelle.exe tests\longlong_test.c "%T%\longlong_test_l6" --target linux-x64 || goto failed
-echo 15. linux-arm and linux-arm64: the same programs translate into ELF programs for ARM (armhf) and ARM64 (check.sh runs them in qemu-arm and qemu-aarch64 or on an ARM Linux); locals_test.c for linux-arm
-for %%p in (board_test struct_test stage_a_test console_test) do (
+echo 15. linux-arm and linux-arm64: the same programs translate into ELF programs for ARM (armhf) and ARM64 (check.sh runs them in qemu-arm and qemu-aarch64 or on an ARM Linux)
+for %%p in (board_test struct_test stage_a_test locals_test console_test) do (
     bin\cbelle.exe tests\%%p.c "%T%\%%p_la" --target linux-arm -I lib\linux -I lib || goto failed
 )
-bin\cbelle.exe tests\locals_test.c "%T%\locals_test_la" --target linux-arm -I lib\linux -I lib || goto failed
 for %%p in (tests\lib\*_test.c) do (
     bin\cbelle.exe %%p "%T%\%%~np_la" --target linux-arm -I lib\linux -I lib || goto failed
 )
@@ -282,7 +280,7 @@ for %%p in (args bench blink hello runs) do (
     bin\cbelle.exe %EXC%\%%p.c "%T%\ex_%%p_la" --target linux-arm -I lib\linux -I lib || goto failed
 )
 bin\cbelle.exe cbelle.c "%T%\cbelle_la" --target linux-arm || goto failed
-for %%p in (board_test struct_test stage_a_test console_test) do (
+for %%p in (board_test struct_test stage_a_test locals_test console_test) do (
     bin\cbelle.exe tests\%%p.c "%T%\%%p_l8" --target linux-arm64 -I lib\linux -I lib || goto failed
 )
 for %%p in (tests\lib\*_test.c) do (
@@ -294,7 +292,7 @@ for %%p in (args bench blink hello runs) do (
 bin\cbelle.exe cbelle.c "%T%\cbelle_l8" --target linux-arm64 || goto failed
 bin\cbelle.exe tests\longlong_test.c "%T%\longlong_test_l8" --target linux-arm64 || goto failed
 echo 15b. macos-x64: the same programs translate into Mach-O programs for macOS on Intel (tests\check_macos.sh runs them on a Mac)
-for %%p in (board_test struct_test stage_a_test console_test) do (
+for %%p in (board_test struct_test stage_a_test locals_test console_test) do (
     bin\cbelle.exe tests\%%p.c "%T%\%%p_m6" --target macos-x64 -I lib\macos -I lib || goto failed
 )
 for %%p in (tests\lib\*_test.c) do (
