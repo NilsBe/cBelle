@@ -18,7 +18,11 @@
 // The language. Every program of it is a program of C with the same meaning, if int has 32 bits and char is
 // unsigned (gcc -funsigned-char):
 //
-//   types        int, unsigned, char *, int *, unsigned *, struct name *; void for a function without a value
+//   types        int, unsigned, char *, int *, unsigned *, struct name *; void for a function without a value; each
+//                pointer with more stars (char **argv, int **pp, struct node **link): &p of a pointer, *pp and pp[i]
+//                are pointers; arrays of pointers (char *names[10]) at the top level, as locals and as fields, with
+//                strings as values (char *w[] = {"a", "b"}); char *msg = "hi" at the top level: main stores the
+//                addresses at its start (emit_pointer_values)
 //   long long    the targets of 64 bits (windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64,
 //                macos-arm64; an error elsewhere): long long,
 //                unsigned long long, long long *, unsigned long long *: a local (two slots), a global (a first value of
@@ -43,7 +47,10 @@
 //                A function that is declared and has no body in the file is a function of a DLL: of kernel32.dll
 //                (stdcall), or of the one the last "#pragma import <file> [cdecl]" above it names (C ignores the
 //                #pragma). cdecl: the caller takes the arguments off (msvcrt.dll); for a DLL only there "...": int
-//                printf(char *format, ...); takes any int, unsigned or pointer behind the format.
+//                printf(char *format, ...); takes any int, unsigned or pointer behind the format. Only the functions
+//                main reaches are in the program (called, &f, passed); each one is translated and checked.
+//   main         int main(), void main(), int main(int argc, char **argv) (with console.c: argv[0] the name of the
+//                program, then the words of args(); main calls con_main_args(&argc) at its start)
 //   ...          a function of the program: int sum(int n, ...) reads the rest after #include <stdarg.h> (known
 //                without a file) with va_list ap; va_start(ap, n); va_arg(ap, int); va_end(ap); va_copy(b, a).
 //                va_arg takes int, unsigned, a pointer, long long; the arguments behind ... are computed first,
@@ -756,9 +763,13 @@ enum { TK_NAME = 0, TK_NUMBER = 1, TK_STRING = 2, TK_OP = 3, TK_EOF = 4, TK_PRAG
 // (only on the targets with 64-bit registers); TY_PI64, TY_PU64 the pointers to them; TY_N64 a number of the source
 // with 64 bits up to 0x7FFFFFFFFFFFFFFF, which goes with long long and unsigned long long (as TY_NUMBER with int and
 // unsigned; a larger one is an unsigned long long). TY_TCHARP: the char * of a typedef, only as its type and as the
-// base of a declaration (TY_PCHAR is char alone there); a declarator makes it TY_PCHAR.
+// base of a declaration (TY_PCHAR is char alone there); a declarator makes it TY_PCHAR. The parser asks about a type
+// through is_pointer, is_struct_ptr, is_struct_val, has_struct, struct_of, pointed_to, not through these numbers.
+// t + k * TY_DEEP: the pointer t (TY_PCHAR .. TY_PU64, TY_SPTR + n) with k stars more: char ** is TY_PCHAR + TY_DEEP,
+// struct node ** TY_SPTR + n + TY_DEEP; its element is a pointer (4 bytes on every target).
 enum { TY_NONE = 0, TY_NUMBER = 1, TY_I32 = 2, TY_U32 = 3, TY_PCHAR = 4, TY_PINT = 5, TY_PU32 = 6, TY_I64 = 7,
-       TY_U64 = 8, TY_PI64 = 9, TY_PU64 = 10, TY_N64 = 11, TY_TCHARP = 12, TY_SPTR = 1000, TY_SVAL = 2000 };
+       TY_U64 = 8, TY_PI64 = 9, TY_PU64 = 10, TY_N64 = 11, TY_TCHARP = 12, TY_SPTR = 1000, TY_SVAL = 2000,
+       TY_DEEP = 65536 };
 enum { MESSAGE_ROOM = 1024 };
 char *source = 0;
 int source_length = 0;
@@ -862,9 +873,39 @@ int find_typedef(int k) {
     return -1;
 }
 
+// The questions to a type go through these functions, not through the numbers: a pointer to a struct, a struct, the
+// number n of its struct, what *p gives (pointed_to) and what &x gives (pointer_to)
+int is_struct_ptr(int t) {
+    return t >= TY_SPTR && t < TY_SVAL;
+}
+
+int is_struct_val(int t) {
+    return t >= TY_SVAL && t < TY_DEEP;
+}
+
+// a struct or a pointer to one
+int has_struct(int t) {
+    return t >= TY_SPTR && t < TY_DEEP;
+}
+
+int struct_of(int t) {
+    if (t >= TY_SVAL) return t - TY_SVAL;
+    return t - TY_SPTR;
+}
+
 int is_pointer(int t) {
-    return t == TY_PCHAR || t == TY_PINT || t == TY_PU32 || t == TY_PI64 || t == TY_PU64 ||
-           (t >= TY_SPTR && t < TY_SVAL);
+    return t == TY_PCHAR || t == TY_PINT || t == TY_PU32 || t == TY_PI64 || t == TY_PU64 || is_struct_ptr(t) ||
+           t >= TY_DEEP;
+}
+
+// a pointer to struct n
+int struct_ptr(int n) {
+    return TY_SPTR + n;
+}
+
+// struct n itself
+int struct_val(int n) {
+    return TY_SVAL + n;
 }
 
 // a value of 64 bits: long long, unsigned long long, a number of 64 bits
@@ -886,13 +927,16 @@ const char *type_name(int t) {
 }
 
 void msg_type(int t) {
-    if (t >= TY_SPTR) {
+    if (t >= TY_DEEP) {
+        // char **: char * and a star
+        msg_type(t - TY_DEEP);
+        msg_str("*");
+        return;
+    }
+    if (has_struct(t)) {
         msg_str("struct ");
-        if (t >= TY_SVAL) msg_token(sdefs[t - TY_SVAL].name);
-        else {
-            msg_token(sdefs[t - TY_SPTR].name);
-            msg_str(" *");
-        }
+        msg_token(sdefs[struct_of(t)].name);
+        if (is_struct_ptr(t)) msg_str(" *");
         return;
     }
     msg_str(type_name(t));
@@ -2507,7 +2551,7 @@ int parse_base(int allow_void) {
     }
     if (is_word("struct")) {
         token++;
-        return TY_SVAL + struct_named();
+        return struct_val(struct_named());
     }
     if (is_word("int")) {
         token++;
@@ -2533,35 +2577,38 @@ int parse_base(int allow_void) {
     return TY_NONE;
 }
 
-// the type of a declarator with the words base (parse_base): with its "*" a pointer. A typedef of a pointer is one
-// already (a pointer to a pointer is not there).
+// the type of a declarator with the words base (parse_base): with its "*" a pointer, each further "*" a pointer to
+// it. A typedef of a pointer is one already (LPSTR *p: a pointer to a pointer).
 int declarator_type(int base) {
-    if (base == TY_TCHARP || (base != TY_PCHAR && is_pointer(base))) {
-        if (is_op("*")) err_here("a pointer to a pointer is not there (the typedef is a pointer already)");
-        if (base == TY_TCHARP) return TY_PCHAR;
-        return base;
-    }
-    if (base >= TY_SVAL) {
+    int t = base;
+    if (base == TY_TCHARP) t = TY_PCHAR;
+    else if (is_struct_val(base)) {
         if (!is_op("*"))
             err_here("a struct is used through a pointer here: struct name *p (a struct stands at the top level)");
         token++;
-        return TY_SPTR + base - TY_SVAL;
-    }
-    if (base == TY_PCHAR) {
+        t = struct_ptr(struct_of(base));
+    } else if (base == TY_PCHAR) {
         if (!is_op("*")) err_here("char alone is the element of an array at the top level: char *p");
         token++;
-        return TY_PCHAR;
+    } else if (!is_pointer(base)) {
+        if (!is_op("*")) return base;
+        token++;
+        if (base == TY_I32) t = TY_PINT;
+        else if (base == TY_I64) t = TY_PI64;
+        else if (base == TY_U64) t = TY_PU64;
+        else t = TY_PU32;
     }
-    if (!is_op("*")) return base;
-    token++;
-    if (base == TY_I32) return TY_PINT;
-    if (base == TY_I64) return TY_PI64;
-    if (base == TY_U64) return TY_PU64;
-    return TY_PU32;
+    // each further star: a pointer to it (char **argv)
+    while (is_op("*")) {
+        token++;
+        t = t + TY_DEEP;
+    }
+    return t;
 }
 
 // the pointer to an array of base (int, unsigned, long long, unsigned long long): the type of its name; else 0
 int array_type(int base) {
+    if (is_pointer(base)) return base + TY_DEEP;      // an array of pointers (char *names[10])
     if (base == TY_I32) return TY_PINT;
     if (base == TY_U32) return TY_PU32;
     if (base == TY_I64) return TY_PI64;
@@ -2575,6 +2622,13 @@ int element_type(int t) {
     if (t == TY_PI64) return TY_I64;
     if (t == TY_PU64) return TY_U64;
     return TY_I32;
+}
+
+// what *p gives for a pointer p: struct n for a pointer to it, else the element (element_type)
+int pointed_to(int t) {
+    if (t >= TY_DEEP) return t - TY_DEEP;
+    if (has_struct(t)) return struct_val(struct_of(t));
+    return element_type(t);
 }
 
 // "int", "unsigned", "char *", "int *", "unsigned *", "struct name *"; with allow_void also "void" (TY_NONE)
@@ -2633,7 +2687,7 @@ int parse_sizeof() {
         // the name of a typedef alone: the size of its type (a struct whole)
         int t = typedef_type[d];
         token++;
-        if (t >= TY_SVAL) n = 4 * sdefs[t - TY_SVAL].words;
+        if (is_struct_val(t)) n = 4 * sdefs[struct_of(t)].words;
         else if (t == TY_PCHAR) n = 1;
         else if (wide_type(t)) n = 8;
     } else if (is_word("char") && tok_is(token + 1, ")")) {
@@ -2910,14 +2964,14 @@ int eight_byte_struct(int n) {
 
 // a local of base (long long, a struct with one of 8 bytes) lies on a multiple of 8 in the frame
 int eight_byte_base(int base) {
-    return wide_type(base) || (base >= TY_SVAL && eight_byte_struct(base - TY_SVAL));
+    return wide_type(base) || (is_struct_val(base) && eight_byte_struct(struct_of(base)));
 }
 
 // the slots of 4 bytes of a local array of count elements of base (int, unsigned, long long, char, struct name), of
 // a struct (count 0)
 int block_slots(int base, int count) {
-    if (base >= TY_SVAL && count == 0) return sdefs[base - TY_SVAL].words;
-    if (base >= TY_SVAL) return count * sdefs[base - TY_SVAL].words;
+    if (is_struct_val(base) && count == 0) return sdefs[struct_of(base)].words;
+    if (is_struct_val(base)) return count * sdefs[struct_of(base)].words;
     if (base == TY_PCHAR) return (count + 3) / 4;
     if (wide_type(base)) return 2 * count;
     return count;
@@ -2942,7 +2996,7 @@ int block_slots_beyond(int k) {
         }
         if (toks[token].kind != TK_NAME) break;
         token++;
-        if (stars == 0 && (is_op("[") || base >= TY_SVAL)) {
+        if (is_op("[") || (stars == 0 && is_struct_val(base))) {
             int count = 0;
             if (is_op("[")) {
                 token++;
@@ -2950,7 +3004,9 @@ int block_slots_beyond(int k) {
                 else count = const_expr();
                 if (count < 1) count = 1;
             }
-            n += block_slots(base, count) - 1 + eight_byte_base(base);
+            // an array of pointers: a word each
+            if (stars > 0) n += count - 1;
+            else n += block_slots(base, count) - 1 + eight_byte_base(base);
         }
         // on to the "," or ";" behind the declarator
         int depth = 0;
@@ -3051,19 +3107,19 @@ int struct_body(int k) {
 // "typedef <type> NAME;" at the top level (also several: typedef unsigned DWORD, *LPDWORD;): from here on NAME stands
 // for the type, a word of a type with or without * (int, unsigned, unsigned char, char *, long long, struct name, the
 // name of another typedef). "typedef struct [name] { fields } NAME;" declares the struct too; without a name the
-// struct is called NAME (also behind struct). Not there: a typedef of an array or a function, a pointer to a pointer.
+// struct is called NAME (also behind struct). Not there: a typedef of an array or a function.
 void parse_typedef() {
     token++;
     int base = 0, anonymous = -1;
     if (is_word("struct") && tok_is(token + 1, "{")) {
         token++;
         anonymous = struct_body(-1);
-        base = TY_SVAL + anonymous;
+        base = struct_val(anonymous);
     } else if (is_word("struct") && tok_is(token + 2, "{")) {
         token++;
         int k = expect_name();
         if (find_struct(k) >= 0) fail_name(toks[k].line, k, ": the struct is there twice");
-        base = TY_SVAL + struct_body(k);
+        base = struct_val(struct_body(k));
     } else base = parse_base(0);
     while (1) {
         int t = base;
@@ -3171,6 +3227,31 @@ int values_count(int k) {
     return n + item;
 }
 
+// A string as the value of a pointer of the top level (char *msg = "hi"; char *names[] = {"a", "b"}): its word in the
+// data is 0, and main stores the address of the string there at its start, with the code of names[1] = "b"
+// (emit_pointer_values); so each back end puts the address in as it does in code. values_sym: the symbol whose values
+// are read; static_now: a static of a function is read (there it is not there yet).
+struct pointer_value {
+    int sym, index, string;
+};
+struct pointer_value *pointer_values = 0;
+int pointer_value_count = 0;
+int values_sym = -1;
+int static_now = 0;
+
+// the string at token as the value of element index of the global values_sym (k: its name, for a message)
+void add_pointer_value(int k, int index) {
+    if (static_now)
+        err_name(k, ": a string as the value of a static pointer is not there yet (at the top level it is)");
+    pointer_values = (struct pointer_value *)ensure_room((char *)pointer_values, pointer_value_count,
+                                                         sizeof(struct pointer_value));
+    pointer_values[pointer_value_count].sym = values_sym;
+    pointer_values[pointer_value_count].index = index;
+    pointer_values[pointer_value_count].string = token;
+    pointer_value_count++;
+    token++;
+}
+
 // the values of array k (its name token) of type t (TY_PCHAR, TY_PINT, TY_PU32, TY_PI64, TY_PU64) with count
 // elements behind its "=" (count 0: as many as there are): their bytes behind array_bytes, the rest of the array 0;
 // its count. A value is a constant, as at the top level of C (also in a local char array; a local array of int,
@@ -3178,7 +3259,7 @@ int values_count(int k) {
 // elements; char s[3] = "abc": without the 0, as in C).
 int array_values(int k, int t, int count) {
     expect("=");
-    if (t >= TY_SPTR) err_name(k, ": a struct gets its values one by one (there is no = { ... } for it yet)");
+    if (has_struct(t)) err_name(k, ": a struct gets its values one by one (there is no = { ... } for it yet)");
     int size = 4, n = 0, start = array_bytes_length;
     if (t == TY_PCHAR) size = 1;
     if (t == TY_PI64 || t == TY_PU64) size = 8;
@@ -3194,7 +3275,11 @@ int array_values(int k, int t, int count) {
         token++;
         while (!is_op("}")) {
             if (count > 0 && n >= count) err_name(k, ": more values than elements");
-            if (size == 8) {
+            if (t == TY_PCHAR + TY_DEEP && toks[token].kind == TK_STRING) {
+                // a string in an array of char *: main puts its address in
+                add_pointer_value(k, n);
+                array_value(0, 4);
+            } else if (size == 8) {
                 wide_value();
                 array_value(wide_low, 4);
                 array_value(wide_high, 4);
@@ -3221,6 +3306,7 @@ void parse_array_size(int s) {
     } else syms[s].count = array_size();
     if (is_op("=")) {
         syms[s].value = array_bytes_length;
+        values_sym = s;
         syms[s].count = array_values(syms[s].name, syms[s].type, syms[s].count);
         syms[s].high = array_bytes_length - syms[s].value;
     }
@@ -3229,14 +3315,14 @@ void parse_array_size(int s) {
 // one declarator of a variable of the top level behind the words base of its type (in line): int x = 5, char *p,
 // int a[10], unsigned u[4], char text[80], struct node g, struct node a[n], unsigned *sio = (unsigned *)0xD0000000
 void global_declarator(int base, int line) {
-    if (base >= TY_SVAL && !is_op("*")) {
+    if (is_struct_val(base) && !is_op("*")) {
         // struct name g; or struct name a[n];: its words in the data like an array of int; g alone is the struct
         // (TY_SVAL), a the address of the first one
-        int n = base - TY_SVAL, s = new_sym(expect_name(), SK_ARRAY, line);
-        syms[s].type = TY_SVAL + n;
+        int n = struct_of(base), s = new_sym(expect_name(), SK_ARRAY, line);
+        syms[s].type = base;
         if (is_op("[")) {
             parse_array_size(s);
-            syms[s].type = TY_SPTR + n;
+            syms[s].type = struct_ptr(n);
         } else syms[s].count = 1;
         syms[s].count = syms[s].count * sdefs[n].words;
         return;
@@ -3264,6 +3350,12 @@ void global_declarator(int base, int line) {
         // a pointer: 0 (the null pointer of C), or an address with a cast to its type, as C wants it
         // (the registers of a board: unsigned *sio = (unsigned *)0xD0000000;)
         int cast = 0;
+        if (t == TY_PCHAR && toks[token].kind == TK_STRING) {
+            // char *msg = "hi": main puts the address of the string in
+            values_sym = s;
+            add_pointer_value(k, 0);
+            return;
+        }
         if (is_pointer(t) && is_op("(") && type_start(token + 1)) {
             token++;
             if (parse_type(0) != t) fail_name(line, k, ": the cast names another type than the pointer");
@@ -3323,7 +3415,7 @@ void first_pass() {
             int start = token, base = parse_base(1);
             // a function: the type, its name, "(" (__stdcall between them: Windows calls it)
             int k = token;
-            if (is_op("*")) k++;
+            while (is_op_at(k, "*")) k++;
             if (tok_is(k, "__stdcall")) k++;
             if (tok_is(k + 1, "(")) {
                 token = start;
@@ -6585,13 +6677,10 @@ void map_code(int pos) {
 // the name of type t into the map: i32, u32, pchar (an int * is shown as its address), s:name* (a pointer to a
 // struct), s:name (a struct)
 void map_type(int t) {
-    if (t >= TY_SPTR) {
+    if (has_struct(t)) {
         map_str("s:");
-        if (t >= TY_SVAL) map_token(sdefs[t - TY_SVAL].name);
-        else {
-            map_token(sdefs[t - TY_SPTR].name);
-            map_str("*");
-        }
+        map_token(sdefs[struct_of(t)].name);
+        if (is_struct_ptr(t)) map_str("*");
     } else if (t == TY_PCHAR) map_str("pchar");
     else if (t == TY_I64) map_str("i64");
     else if (t == TY_U64) map_str("u64");
@@ -6602,7 +6691,7 @@ void map_type(int t) {
 // the element of an array of type t in the map: "char[", "u32[", "i64[", "u64[", "i32["
 void map_array(int t) {
     if (t == TY_PCHAR) map_str("char[");
-    else if (t == TY_PU32) map_str("u32[");
+    else if (t == TY_PU32 || t >= TY_DEEP) map_str("u32[");
     else if (t == TY_PI64) map_str("i64[");
     else if (t == TY_PU64) map_str("u64[");
     else map_str("i32[");
@@ -6663,13 +6752,13 @@ void map_globals() {
             map_address(data_rva + syms[i].offset);
             map_str(" ");
             int t = syms[i].type;
-            if (k == SK_GLOBAL || t >= TY_SVAL) map_type(t);
-            else if (t >= TY_SPTR) {
+            if (k == SK_GLOBAL || is_struct_val(t)) map_type(t);
+            else if (has_struct(t)) {
                 // an array of structs: the number of them
                 map_str("s:");
-                map_token(sdefs[t - TY_SPTR].name);
+                map_token(sdefs[struct_of(t)].name);
                 map_str("[");
-                map_int(syms[i].count / sdefs[t - TY_SPTR].words);
+                map_int(syms[i].count / sdefs[struct_of(t)].words);
                 map_str("]");
             } else {
                 map_array(syms[i].type);
@@ -7248,7 +7337,7 @@ int postfix(int k, int t, int keep) {
     chain_size = 0;
     chain_fields = 0;
     int first = token;
-    if (t >= TY_SVAL) {
+    if (is_struct_val(t)) {
         // a global struct: its address, the index 0
         emit_push();
         emit_number(0);
@@ -7256,12 +7345,12 @@ int postfix(int k, int t, int keep) {
     }
     while (is_op("[") || is_op(".") || is_op("->")) {
         if (is_op(".")) {
-            if (t < TY_SVAL) {
-                if (t >= TY_SPTR) err_here("a pointer to a struct takes ->: p->field");
+            if (!is_struct_val(t)) {
+                if (has_struct(t)) err_here("a pointer to a struct takes ->: p->field");
                 err_here(". stands behind a struct: g.field, a[i].field");
             }
         } else {
-            if (t >= TY_SVAL) err_here("a struct takes . and a field: g.field, a[i].field");
+            if (is_struct_val(t)) err_here("a struct takes . and a field: g.field, a[i].field");
             if (chain_size > 0) {
                 emit_element_load(chain_size);
                 chain_size = 0;
@@ -7270,24 +7359,22 @@ int postfix(int k, int t, int keep) {
         if (is_op("[")) {
             if (token > first && !is_pointer(t)) err_here("only a pointer or an array takes an index");
             int size = index_of(k, t);
-            if (t >= TY_SPTR) {
+            if (has_struct(t)) {
                 // a struct of an array: the index in words
-                int n = t - TY_SPTR;
+                int n = struct_of(t);
                 if (sdefs[n].words > 1) emit_operator_number('*', 1, (unsigned)sdefs[n].words);
-                t = TY_SVAL + n;
+                t = struct_val(n);
                 chain_size = 4;
             } else {
                 // an element: a char or an int (both int), an unsigned, a long long (8 bytes)
                 chain_size = size;
-                t = element_type(t);
+                t = pointed_to(t);
             }
         } else {
             int arrow = is_op("->");
-            if (arrow && !(t >= TY_SPTR && t < TY_SVAL)) err_here("-> stands behind a pointer to a struct: p->field");
+            if (arrow && !is_struct_ptr(t)) err_here("-> stands behind a pointer to a struct: p->field");
             token++;
-            int n = t - TY_SPTR;
-            if (!arrow) n = t - TY_SVAL;
-            int f = field_of(n), off = fdefs[f].offset;
+            int f = field_of(struct_of(t)), off = fdefs[f].offset;
             chain_fields = 1;
             t = fdefs[f].type;
             if (fdefs[f].count > 0) {
@@ -7320,7 +7407,7 @@ int postfix(int k, int t, int keep) {
     }
     chain_end = token;
     if (!keep && chain_size > 0) {
-        if (t >= TY_SVAL) err_here("a struct gives a value by a field (g.field) or by & (&g)");
+        if (is_struct_val(t)) err_here("a struct gives a value by a field (g.field) or by & (&g)");
         emit_element_load(chain_size);
         chain_size = 0;
     }
@@ -7394,17 +7481,20 @@ int address_of() {
             if (s < 0) fail_name(toks[k].line, k, " is not known");
         }
         int alone = !is_op("[") && !is_op(".") && !is_op("->");
-        if (alone && ((l >= 0 && locals[l].count > 0) || (l < 0 && syms[s].kind == SK_ARRAY && syms[s].type < TY_SVAL)))
+        int array = l >= 0 && locals[l].count > 0;
+        if (l < 0) array = syms[s].kind == SK_ARRAY && !is_struct_val(syms[s].type);
+        if (alone && array)
             err_name(k, " is an array: its name is the address already (a, &a[i])");
         if ((l >= 0 && locals[l].slots == 0 && alone) || (l < 0 && syms[s].kind == SK_GLOBAL && alone)) {
             // &x of a local or parameter (its place in the frame), of a global variable (its address)
             if (l >= 0) t = locals[l].type;
             else t = syms[s].type;
             int p = TY_PINT;
-            if (t == TY_U32) p = TY_PU32;
+            if (is_pointer(t)) p = t + TY_DEEP;
+            else if (t == TY_U32) p = TY_PU32;
             else if (t == TY_I64) p = TY_PI64;
             else if (t == TY_U64) p = TY_PU64;
-            else if (t != TY_I32) err_optype(op, ": not for ", t, " (there is no pointer to a pointer)");
+            else if (t != TY_I32) err_optype(op, ": not for ", t, "");
             if (l >= 0) emit_frame_address(l);
             else emit_address(s);
             return p;
@@ -7413,12 +7503,13 @@ int address_of() {
     }
     if (chain_size == 0) err_here("& takes a variable, an element, a field or a struct: &x, &p[i], &p->field, &g");
     int p = TY_PINT;
-    if (t >= TY_SVAL) p = TY_SPTR + t - TY_SVAL;
+    if (is_struct_val(t)) p = struct_ptr(struct_of(t));
+    else if (is_pointer(t)) p = t + TY_DEEP;
     else if (chain_size == 1) p = TY_PCHAR;
     else if (t == TY_U32) p = TY_PU32;
     else if (t == TY_I64) p = TY_PI64;
     else if (t == TY_U64) p = TY_PU64;
-    else if (t != TY_I32) err_optype(op, ": not for ", t, " (there is no pointer to a pointer)");
+    else if (t != TY_I32) err_optype(op, ": not for ", t, "");
     chain_address();
     return p;
 }
@@ -7431,14 +7522,14 @@ int dereference() {
     int op = token;
     token++;
     int t = unary();
-    if (t >= TY_SPTR && t < TY_SVAL) err_optype(op, ": not for ", t, " (a struct is no value: p->field)");
+    if (is_struct_ptr(t)) err_optype(op, ": not for ", t, " (a struct is no value: p->field)");
     if (!is_pointer(t)) err_optype(op, ": not for ", t, " (* takes a pointer)");
     emit_push();
     emit_number(0);
     chain_size = 4;
     if (t == TY_PCHAR) chain_size = 1;
     if (t == TY_PI64 || t == TY_PU64) chain_size = 8;
-    return element_type(t);
+    return pointed_to(t);
 }
 
 int unary() {
@@ -7535,7 +7626,7 @@ void var_to_second(int var_at) {
 
 // the bytes of what pointer type t points to (int *, unsigned *: 4; struct name *: the struct; char *: 1)
 int element_size(int t) {
-    if (t >= TY_SPTR && t < TY_SVAL) return 4 * sdefs[t - TY_SPTR].words;
+    if (is_struct_ptr(t)) return 4 * sdefs[struct_of(t)].words;
     if (t == TY_PCHAR) return 1;
     if (t == TY_PI64 || t == TY_PU64) return 8;
     return 4;
@@ -7546,7 +7637,7 @@ int sizeof_type = 0;
 
 // the size of what a place of type t holds: a struct its bytes, anything else 4 (an int, an unsigned, a pointer)
 int value_size(int t) {
-    if (t >= TY_SVAL) return 4 * sdefs[t - TY_SVAL].words;
+    if (is_struct_val(t)) return 4 * sdefs[struct_of(t)].words;
     if (wide_type(t)) return 8;
     return 4;
 }
@@ -7568,8 +7659,7 @@ int sizeof_operand() {
         sizeof_operand();
         int t = sizeof_type;
         if (!is_pointer(t)) err_type(token - 1, ": * takes a pointer, not ", t, "");
-        if (t >= TY_SPTR) sizeof_type = TY_SVAL + t - TY_SPTR;
-        else sizeof_type = element_type(t);
+        sizeof_type = pointed_to(t);
         if (t == TY_PCHAR) return 1;
         return value_size(sizeof_type);
     }
@@ -7587,7 +7677,7 @@ int sizeof_operand() {
         if (s < 0) fail_name(toks[k].line, k, " is not known");
         t = syms[s].type;
         if (syms[s].kind == SK_CONST) t = TY_NUMBER;
-        else if (syms[s].kind == SK_ARRAY && t >= TY_SPTR) n = 4 * syms[s].count;  // a struct, structs: count in words
+        else if (syms[s].kind == SK_ARRAY && has_struct(t)) n = 4 * syms[s].count;  // a struct, structs: count in words
         else if (syms[s].kind == SK_ARRAY) n = syms[s].count * element_size(t);
         else if (syms[s].kind == SK_GLOBAL) n = value_size(t);
         else err_name(k, " is a function: sizeof takes a variable");
@@ -7604,16 +7694,13 @@ int sizeof_operand() {
                 if (depth == 0) break;
             }
             n = element_size(t);
-            if (t >= TY_SPTR) t = TY_SVAL + t - TY_SPTR;
-            else t = element_type(t);
+            t = pointed_to(t);
         } else {
             int arrow = is_op("->");
-            if (arrow && !(t >= TY_SPTR && t < TY_SVAL)) err_here("-> stands behind a pointer to a struct: p->field");
-            if (!arrow && t < TY_SVAL) err_here(". stands behind a struct: g.field, a[i].field");
+            if (arrow && !is_struct_ptr(t)) err_here("-> stands behind a pointer to a struct: p->field");
+            if (!arrow && !is_struct_val(t)) err_here(". stands behind a struct: g.field, a[i].field");
             token++;
-            int sn = t - TY_SPTR;
-            if (!arrow) sn = t - TY_SVAL;
-            int f = field_of(sn);
+            int f = field_of(struct_of(t));
             t = fdefs[f].type;
             n = value_size(t);
             if (fdefs[f].count > 0) n = fdefs[f].count * element_size(t);
@@ -7829,8 +7916,8 @@ int conditional() {
     if (x == y) return x;
     if (x == TY_N64 && wide_type(y)) return y;
     if (y == TY_N64 && wide_type(x)) return x;
-    if (x == TY_NUMBER && !is_pointer(y) && y < TY_SVAL) return y;
-    if (y == TY_NUMBER && !is_pointer(x) && x < TY_SVAL) return x;
+    if (x == TY_NUMBER && !is_pointer(y) && !is_struct_val(y)) return y;
+    if (y == TY_NUMBER && !is_pointer(x) && !is_struct_val(x)) return x;
     if (mixed_sign(x, y)) return TY_U32;
     if (is_pointer(x) && y == TY_NUMBER && y_zero) return x;
     if (is_pointer(y) && x == TY_NUMBER && x_zero) return y;
@@ -7911,7 +7998,9 @@ void static_declaration(int line) {
         if (toks[k].kind == TK_NAME && (find_sym(k) >= 0 || find_typedef(k) >= 0))
             fail_name(toks[k].line, k, " is a name of the top level");
         if (is_op_at(k + 1, "(")) err_here("a function is declared at the top level, not in a function");
+        static_now = 1;
         global_declarator(base, line);
+        static_now = 0;
         int s = sym_total - 1;
         syms[s].in_function = 1;
         int l = add_local(syms[s].name, syms[s].type, 0);
@@ -7947,18 +8036,18 @@ int block_word(int l, int w) {
 // another block. An array with values (int t[] = {1, 2, 3}, char s[] = "abc") gets them at its declaration, each
 // time the code comes there: a store of each element (int, unsigned, long long: any expression), of each word of a
 // char array (its constants packed as a number). A struct gets its values one by one.
-void local_block(int base) {
-    int k = expect_name();
+void local_block(int base, int k, int pointers) {
     int t = base, count = 0;
     if (is_op("[")) {
         if (is_op_at(token + 1, "]") && is_op_at(token + 2, "=")) {
             count = values_count(token + 2);
             token += 2;
         } else count = array_size();
-        if (base >= TY_SVAL) t = TY_SPTR + base - TY_SVAL;
-        else if (base != TY_PCHAR) t = array_type(base);
+        if (is_struct_val(base)) t = struct_ptr(struct_of(base));
+        else if (base != TY_PCHAR || pointers) t = array_type(base);
     } else if (base == TY_PCHAR) err_here("char alone is the element of an array: char *p, char text[80]");
     int slots = block_slots(base, count);
+    if (pointers) slots = count;
     if (eight_byte_base(base)) local_slots += local_slots % 2;
     local_slots += slots;
     int l = add_local(k, t, -4 * local_slots);
@@ -7966,7 +8055,7 @@ void local_block(int base) {
     locals[l].count = count;
     if (!is_op("=")) return;
     if (count == 0) err_name(k, ": a struct gets its values one by one (there is no = { ... } for it yet)");
-    if (t != TY_PCHAR && t < TY_SPTR && is_op_at(token + 1, "{")) {
+    if (t != TY_PCHAR && !has_struct(t) && is_op_at(token + 1, "{")) {
         // int, unsigned, long long: any expressions, as in C (int t[2] = {a, b + 1}), each stored into its element,
         // the rest 0
         int size = 4, n = 0;
@@ -7976,7 +8065,7 @@ void local_block(int base) {
             if (n >= count) err_name(k, ": more values than elements");
             int r = expr();
             msg_token_start(k);
-            check_assign(element_type(t), r);
+            check_assign(pointed_to(t), r);
             // a long long: x64 stores it at its first word, ARM64 4 below the place of its second (a64_frame_access)
             int w = n;
             if (size == 8 && intel()) w = 2 * n;
@@ -8016,14 +8105,21 @@ void local_block(int base) {
 void declaration() {
     int base = parse_base(0);
     while (1) {
-        if (!is_op("*") && (base >= TY_SVAL || base == TY_PCHAR || (array_type(base) != 0 && tok_is(token + 1, "[")))) {
-            local_block(base);
+        int as_block = is_struct_val(base) || base == TY_PCHAR || (array_type(base) != 0 && tok_is(token + 1, "["));
+        if (!is_op("*") && as_block) {
+            local_block(base, expect_name(), 0);
             if (!is_op(",")) return;
             token++;
             continue;
         }
         int t = declarator_type(base), k = expect_name();
-        if (is_op("[")) err_here("an array holds int, unsigned, long long, char or structs, no pointers");
+        if (is_op("[")) {
+            // an array of pointers (char *names[10]): a word each
+            local_block(t, k, 1);
+            if (!is_op(",")) return;
+            token++;
+            continue;
+        }
         int has_value = is_op("=");
         if (has_value) {
             token++;
@@ -8174,7 +8270,7 @@ int assignment(int as_value, int pre_op) {
         fields = 1;
         end = chain_end;
         if (size == 0) err_here("a value in parentheses is assigned through its chain: (p + 1)->field, (p + 1)[i]");
-        if (t >= TY_SVAL) err_here("a struct or an array cannot be assigned: its fields or elements can");
+        if (is_struct_val(t)) err_here("a struct or an array cannot be assigned: its fields or elements can");
         emit_push();
     } else {
         // va_start(ap, n); va_end(ap); as a statement
@@ -8199,7 +8295,7 @@ int assignment(int as_value, int pre_op) {
             size = chain_size;
             fields = chain_fields;
             end = chain_end;
-            if (size == 0 || t >= TY_SVAL)
+            if (size == 0 || is_struct_val(t))
                 err_here("a struct or an array cannot be assigned: its fields or elements can");
             emit_push();
         } else if (l >= 0 && locals[l].slots > 0)
@@ -8726,6 +8822,36 @@ void xtensa_function_end(int s, int start) {
     lit_use_count = 0;
 }
 
+// the function with a body named name, or -1
+int function_of(const char *name) {
+    for (int i = 0; i < sym_total; i++) {
+        if (syms[i].kind == SK_FUNC && syms[i].body >= 0 && tok_is(syms[i].name, name)) return i;
+    }
+    return -1;
+}
+
+// main has the parameters int argc, char **argv
+int main_has_args(int m) {
+    int p = syms[m].first_param;
+    return syms[m].param_count == 2 && param_types[p] == TY_I32 && param_types[p + 1] == TY_PCHAR + TY_DEEP;
+}
+
+// at the start of main: the address of each string that is the value of a pointer of the top level into its place
+// (add_pointer_value), as names[i] = "..." stores it
+void emit_pointer_values() {
+    for (int i = 0; i < pointer_value_count; i++) {
+        emit_address(pointer_values[i].sym);
+        emit_push();
+        emit_number((unsigned)pointer_values[i].index);
+        emit_push();
+        strs = (struct str *)ensure_room((char *)strs, string_count, sizeof(struct str));
+        strs[string_count].token = pointer_values[i].string;
+        string_count++;
+        emit_string_address(string_count - 1);
+        emit_element_store(4);
+    }
+}
+
 void compile_function() {
     int line = toks[token].line;
     parse_type(1);
@@ -8758,6 +8884,9 @@ void compile_function() {
         most += 2;
         local_slots = 2;
     }
+    // int main(int argc, char **argv): the start passes nothing, the two are locals of its frame (below)
+    int args_of_main = tok_is(syms[s].name, "main") && syms[s].param_count == 2;
+    if (args_of_main) most += 2;
     emit_frame(most);
     probe_stack(most);
     if (thumb_callback) thumb(0x603D);                  // str r5, [r7, #0]
@@ -8781,6 +8910,10 @@ void compile_function() {
         if (toks[token].kind != TK_NAME) err_here("a parameter of a function with a body needs a name");
         int place = 8 + 4 * (np - 1 - i);
         if (syms[s].callback) place = 8 + 4 * i;
+        if (args_of_main) {
+            local_slots++;
+            place = -4 * local_slots;
+        }
         add_local(expect_name(), param_types[syms[s].first_param + i], place);
     }
     // the arguments of ... lie above the parameters (call_varargs); va_start finds them
@@ -8789,6 +8922,14 @@ void compile_function() {
         expect("...");
     }
     expect(")");
+    if (args_of_main) {
+        // argv = con_main_args(&argc)
+        emit_frame_address(local_count - 2);
+        emit_push();
+        emit_call(function_of("con_main_args"), 1);
+        emit_store_local(locals[local_count - 1].offset);
+    }
+    if (tok_is(syms[s].name, "main")) emit_pointer_values();
     goto_count = 0;
     block();
     goto_check();
@@ -8828,10 +8969,10 @@ void compile_function() {
         map_int(local_place(i));
         map_str(" ");
         int t = locals[i].type;
-        if (locals[i].count > 0 && t >= TY_SPTR) {
+        if (locals[i].count > 0 && has_struct(t)) {
             // an array of structs: the number of them
             map_str("s:");
-            map_token(sdefs[t - TY_SPTR].name);
+            map_token(sdefs[struct_of(t)].name);
             map_str("[");
             map_int(locals[i].count);
             map_str("]");
@@ -8858,6 +8999,88 @@ int find_main() {
     return -1;
 }
 
+// The functions main reaches (plan_sprache.md F1): a function that no reached function names (calls it, takes &f or
+// passes it) has no code in the program. reached: per symbol 1 when main reaches it; the names of the functions with
+// a body in a small hash table (fn_bucket: a symbol + 1 per bucket, fn_next: the next one in its bucket).
+enum { FN_BUCKETS = 1024 };
+int *reached = 0;
+int *fn_bucket = 0;
+int *fn_next = 0;
+
+int name_hash(int k) {
+    char *p = tok_text(k);
+    unsigned h = (unsigned)toks[k].length;
+    for (int i = 0; i < toks[k].length; i++) h = h * 31 + (unsigned)(p[i] & 255);
+    return (int)(h & (FN_BUCKETS - 1));
+}
+
+// the function with a body that token k names, or -1
+int function_named(int k) {
+    for (int s = fn_bucket[name_hash(k)] - 1; s >= 0; s = fn_next[s] - 1) {
+        if (toks_same(syms[s].name, k)) return s;
+    }
+    return -1;
+}
+
+// from main on: each reached function's tokens (from its head to the "}" of its body) are looked through for the
+// names of functions; a name counts wherever it stands (a call, &f, an argument), so nothing used is left out
+void mark_reached(int m) {
+    int n = sym_total;
+    reached = (int *)grow_bytes(0, 4 * n + 4);
+    fn_next = (int *)grow_bytes(0, 4 * n + 4);
+    fn_bucket = (int *)grow_bytes(0, 4 * FN_BUCKETS);
+    int *work = (int *)grow_bytes(0, 4 * n + 4);
+    for (int s = 0; s < n; s++) {
+        if (syms[s].kind == SK_FUNC && syms[s].body >= 0) {
+            int h = name_hash(syms[s].name);
+            fn_next[s] = fn_bucket[h];
+            fn_bucket[h] = s + 1;
+        }
+    }
+    int top = 0;
+    reached[m] = 1;
+    work[top++] = m;
+    if (main_has_args(m)) {
+        // main(int argc, char **argv): its start calls con_main_args
+        int c = function_of("con_main_args");
+        reached[c] = 1;
+        work[top++] = c;
+    }
+    while (top > 0) {
+        int k = syms[work[--top]].body, depth = 0;
+        while (!(toks[k].kind == TK_OP && tok_is(k, "{"))) k++;
+        while (1) {
+            if (toks[k].kind == TK_OP && tok_is(k, "{")) depth++;
+            else if (toks[k].kind == TK_OP && tok_is(k, "}")) {
+                depth--;
+                if (depth == 0) break;
+            } else if (toks[k].kind == TK_NAME) {
+                int f = function_named(k);
+                if (f >= 0 && !reached[f]) {
+                    reached[f] = 1;
+                    work[top++] = f;
+                }
+            }
+            k++;
+        }
+    }
+}
+
+// a function main does not reach: translated and checked as any other (an error in it is an error, as in C), then
+// its code, fixups, strings and map records taken back (WebAssembly: its entry in the functions too)
+void compile_unreached() {
+    int code = code_length, fixes = fixup_count, strings = string_count, map = map_length, file = map_file;
+    int funcs = wasm_func_count;
+    compile_function();
+    code_length = code;
+    fixup_count = fixes;
+    string_count = strings;
+    map_length = map;
+    map_file = file;
+    wasm_func_count = funcs;
+    compare_end = -1;
+}
+
 void second_pass() {
     map_str("asmonite-map 1\r\nsource ");
     map_str(source_name);
@@ -8873,9 +9096,14 @@ void second_pass() {
     // int main(): its value is the exit code; void main(): the exit code 0
     int m = find_main();
     if (m < 0 || syms[m].kind != SK_FUNC || is_pointer(syms[m].type) || syms[m].type == TY_U32 ||
-        wide_type(syms[m].type) || syms[m].param_count != 0)
-        fail(1, "the program needs int main() or void main() (the value is the exit code, else 0)");
+        wide_type(syms[m].type) || (syms[m].param_count != 0 && !main_has_args(m)))
+        fail(1, "the program needs int main(), int main(int argc, char **argv) or void main() (the value is the exit "
+                "code, else 0)");
+    if (main_has_args(m) && function_of("con_main_args") < 0)
+        fail(toks[syms[m].name].line, "main(int argc, char **argv) takes its arguments from the library: "
+                                      "#include \"console.c\"");
     emit_program_start(m, syms[m].type == TY_NONE);
+    mark_reached(m);
     token = 0;
     while (toks[token].kind != TK_EOF) {
         // a function with its body starts here, else a declaration: the first pass has read it
@@ -8883,7 +9111,8 @@ void second_pass() {
         for (int i = 0; i < sym_total; i++) {
             if (syms[i].body == token) s = i;
         }
-        if (s >= 0) compile_function();
+        if (s >= 0 && reached[s]) compile_function();
+        else if (s >= 0) compile_unreached();
         else if (toks[token].kind == TK_PRAGMA || toks[token].kind == TK_AT) token++;
         else {
             while (!is_op(";")) token++;
@@ -9083,7 +9312,7 @@ void data_layout() {
             // an array of long long, a struct with one: on a multiple of 8, 8 bytes each element
             int size = 4;
             if (t == TY_PI64 || t == TY_PU64) size = 8;
-            if (size == 8 || (t >= TY_SPTR && eight_byte_struct((t - TY_SPTR) % (TY_SVAL - TY_SPTR))))
+            if (size == 8 || (has_struct(t) && eight_byte_struct(struct_of(t))))
                 dsize = align(dsize, 8);
             syms[i].offset = dsize;
             dsize += size * syms[i].count;

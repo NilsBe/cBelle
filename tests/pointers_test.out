@@ -1,0 +1,48 @@
+sorted apple
+sorted banana
+sorted fig
+sorted pear
+sizeof words 16
+sizeof words[0] 4
+sizeof char ** 4
+argc 3
+arg one
+arg two
+longest banana
+p[1][0] 98
+**p 97
+*p[2] 102
+p++ banana
+p += 2 pear
+p - words 3
+p > words 1
+pick fig
+pick == words + 2 1
+**pp pear
+pp[0][0][1] 101
+*x 2
+*y 1
+b 7
+*slots[2] 6
+counts[1] 13
+global_list[3] pear
+greeting hello
+days mon
+days tue
+days wed
+sizeof days 12
+sparse[1] == 0 1
+sparse[4] == 0 1
+sparse[2] third
+named typedef
+days[1] thu
+sorted days[0] mon
+tp->names[1] right
+tp->names[0][3] 116
+np[0] left
+*q typedef
+list 321
+removed 2 31
+removed 3 1
+heads[0]->value 1
+(*hp)->value 2

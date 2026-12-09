@@ -55,3 +55,62 @@ void print_ip(char *c_p) {
         print_int(c_p[c_i]);
     }
 }
+
+// ---------- int main(int argc, char **argv) ----------
+// cbelle calls con_main_args(&argc) at the start of such a main; argv[0] is the name of the program (con_program, ""
+// on a board), the others are the words of args() (a text in "..." is one word, without its quotes), argv[argc] is 0.
+// At most 64 arguments. On Linux, macOS and WebAssembly args() puts a blank between the arguments, so an argument with
+// a blank in it becomes two there.
+char con_program_name[260];
+char *con_argv_list[65];
+char con_argv_text[4096];
+
+char *con_program() {
+#if defined(_WIN32)
+    char *c_p = GetCommandLineA();
+    int c_end = ' ', c_n = 0;
+    if (c_p[0] == '"') {
+        c_end = '"';
+        c_p = c_p + 1;
+    }
+    while (c_p[c_n] != 0 && c_p[c_n] != c_end && c_p[c_n] != '\t' && c_n < 259) {
+        con_program_name[c_n] = c_p[c_n];
+        c_n++;
+    }
+    con_program_name[c_n] = 0;
+    return con_program_name;
+#elif defined(__linux__) || defined(__APPLE__) || defined(__wasi__)
+    args();
+    return con_args;
+#else
+    con_program_name[0] = 0;
+    return con_program_name;
+#endif
+}
+
+char **con_main_args(int *c_count) {
+    char *c_p = args();
+    int c_n = 0, c_k = 0;
+    con_argv_list[0] = con_program();
+    c_n = 1;
+    while (1) {
+        while (c_p[0] == ' ' || c_p[0] == '\t') c_p = c_p + 1;
+        if (c_p[0] == 0 || c_n == 64 || c_k >= 4095) break;
+        con_argv_list[c_n] = con_argv_text + c_k;
+        c_n++;
+        int c_quoted = 0;
+        while (c_p[0] != 0 && (c_quoted || (c_p[0] != ' ' && c_p[0] != '\t'))) {
+            if (c_p[0] == '"') c_quoted = !c_quoted;
+            else if (c_k < 4094) {
+                con_argv_text[c_k] = c_p[0];
+                c_k++;
+            }
+            c_p = c_p + 1;
+        }
+        con_argv_text[c_k] = 0;
+        c_k++;
+    }
+    con_argv_list[c_n] = 0;
+    c_count[0] = c_n;
+    return con_argv_list;
+}

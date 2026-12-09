@@ -1,6 +1,6 @@
 # Inside cbelle.c
 
-The compiler sits in one file, `cbelle.c`, at roughly 9,200 lines. Its top comment documents the supported C subset and
+The compiler sits in one file, `cbelle.c`, at roughly 10,500 lines. Its top comment documents the supported C subset and
 lists the file sections. Groups start with `// ========== NAME ==========`, and sections start with
 `// ---------- name ----------`.
 
@@ -44,6 +44,16 @@ lists the file sections. Groups start with `// ========== NAME ==========`, and 
   peephole shortcuts that never cross a label: a literal or variable on the right can be used directly (`add eax, 5`,
   `cmp eax, [x]`); conditional jumps branch directly on flags; `/` and `%` by a power of two turn into shifts; x86 and
   x64 zero `eax` with `xor eax, eax`; `x++` or `x += n` on a variable emits a single memory instruction.
+- **Types are numbers.** A type is an `int` code (`TY_...`): `TY_I32`, `TY_PCHAR` (`char *`), `TY_PINT`
+  (`int *`), and so on; `TY_SPTR + n` is a pointer to struct n, `TY_SVAL + n` struct n itself. The parser asks about a
+  type only through a few functions: `is_pointer`, `is_struct_ptr`, `is_struct_val`, `has_struct`, `struct_of` (the
+  number n), `struct_ptr` and `struct_val` (the codes for struct n), `pointed_to` (what `*p` gives) and
+  `element_size`. A type needs no memory and the checks stay cheap; a new kind of type (such as `char **`) changes
+  these functions, not the parser.
+- **Only reached functions.** Before the second pass, `mark_reached` walks from `main` through the bodies and marks
+  every function whose name appears in a reached body (a small hash table of the names keeps it fast). An unreached
+  function is still compiled, so its errors are reported, and `compile_unreached` then takes back its code, fixups,
+  strings, map records and (WebAssembly) its function entry. No code moves, so this works the same on every back end.
 - **Table growth without a separate capacity field.** `ensure_room(p, n, size)` doubles a table to `2n + 1` entries
   whenever `n` is 0 or a power of two, growing one item at a time. Every table is an array of `struct` records: tokens,
   symbols, locals, fixups, literals, strings, and imports.

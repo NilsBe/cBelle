@@ -16,7 +16,7 @@ as on Windows.
 
 - **Types:** `int`, `unsigned`, `char *`, `int *`, `unsigned *`, `struct name *`. `void` applies to functions that
   return no value. On 64-bit targets, `long long`, `unsigned long long`, and pointers to them are also available; see
-  `long long` below.
+  `long long` below. Every pointer type takes further stars: `char **argv`, `int **pp`, `struct node **link`.
 - **Top-level declarations:** `enum { A = 1, B };`, `int x = 5;`, `char *p;`, `int a[10];`, `unsigned u[4];`,
   `char text[80];`, address-initialized pointers, and functions. A pointer can take a literal address directly, such as
   a board peripheral register block: `unsigned *sio = (unsigned *)0xD0000000;`. A single base type can take multiple
@@ -50,6 +50,10 @@ as on Windows.
   `kernel32.dll` as `stdcall` by default, or the DLL named by the nearest preceding `#pragma import <file> [cdecl]`.
   With `cdecl` (such as `msvcrt.dll`), the caller pops stack arguments, and a DLL function may be variadic only
   there: `int printf(char *format, ...);`. C compilers ignore unrecognized `#pragma` lines.
+- **Unused functions are left out:** the output contains only the functions `main` reaches (by a call, `&f`, or
+  passing `f` as an argument, directly or through other functions), so a library such as `<stdio.h>` costs only what
+  the program uses. Every function is still compiled and checked, so an error in an unused function is reported as
+  in C. The map lists only the functions in the output.
 - **Variadic functions of the program:** after `#include <stdarg.h>` (the only header cbelle knows without a file),
   a function with a body may end its parameters with `...` and read the rest with `va_list`, `va_start(ap, last)`,
   `va_arg(ap, type)`, `va_end(ap)` and `va_copy(to, from)`. `va_arg` takes `int`, `unsigned`, pointers and, on 64-bit
@@ -145,8 +149,8 @@ as on Windows.
   `typedef char *LPSTR;`, `typedef struct node NODE;`, `typedef struct node { ... } NODE;`. An unnamed struct in
   `typedef struct { int x, y; } POINT;` receives the name `POINT`, including in the map. Typedef names work in
   declarations, parameters, return types, casts like `(DWORD)x`, and `sizeof(POINT)`. Chained typedefs (`typedef DWORD
-  WORD32;`) and identical redefinitions are allowed. Typedefs of arrays or functions are not supported, and neither is a
-  pointer to a pointer such as `LPSTR *p`. The map records the underlying type (such as `unsigned` rather than `DWORD`).
+  WORD32;`) and identical redefinitions are allowed. Typedefs of arrays or functions are not supported; `LPSTR *p` is a
+  pointer to a pointer. The map records the underlying type (such as `unsigned` rather than `DWORD`).
   `unsigned char` matches `char`, which is unsigned in cBelle.
 - **Conditional compilation:** `#define NAME` (without value), `#ifdef NAME`, `#ifndef NAME`, `#if` and `#elif`
   with a condition, `#else`, and `#endif`, including nested blocks. Conditions use C's integer operators, numbers,
@@ -178,6 +182,18 @@ as on Windows.
 - **Pointers:** `p + n`, `p - n`, `p += n`, and `p++` advance in element units: 4 bytes for `int *`, the `struct` byte
   size for `struct name *`, and 1 byte for `char *`. `p - q` on pointers of the same type yields the element count
   between them, and `<`, `==`, and other relational/equality operators compare pointers of the same type.
+- **Pointers to pointers and arrays of pointers:** `char **argv`, `int **pp`, `struct node **link`, `char ***p` work
+  as variables, parameters, return types, fields, and casts. `&p` of a pointer yields a pointer to it (`swap(&x, &y)`
+  with `int **`); `*pp` and `pp[i]` are pointers again, and `p[i][j]` is a character. An array of pointers takes
+  4 bytes per element: `char *names[10];` at file scope, as a local, and as a field, also initialized with strings
+  (`char *words[] = {"pear", "fig"};`). File scope also accepts `char *msg = "hi";`: `main` stores the string
+  addresses at its start (as `words[0] = "pear";` would), so every back end resolves them as it does in code. A
+  `static` pointer inside a function takes no string yet.
+- **`int main(int argc, char **argv)`:** works on every target with `#include "console.c"`. `argv[0]` is the program
+  name (empty on a board), followed by the words of `args()` (text in `"..."` forms one word), and `argv[argc]` is 0.
+  cbelle keeps `argc` and `argv` in the frame of `main` and calls the library's `con_main_args(&argc)` at its start.
+  On Linux, macOS, and WebAssembly, `args()` joins the arguments with blanks, so an argument containing a blank
+  becomes two.
 - **`sizeof x`:** returns the byte size of a variable and its postfix chain, matching C: `char text[80]` is 80 and
   `int a[10]` is 40, including arrays inside a `struct`. `sizeof p[0]` and `sizeof *p` yield the element size,
   `sizeof p->name` yields the field size, and a pointer yields the pointee `struct` size. The operand is not evaluated
@@ -196,7 +212,7 @@ as on Windows.
   `char d[] = {'a', 'b', 0};`, `long long v[] = {1, -2};`; a trailing comma is allowed. A global array takes
   constants; its values lie in the data of the file. A local array gets its values each time its declaration runs;
   `int`, `unsigned` and `long long` take any expressions (`int p[2] = {a, b + 1};`), `char` constants and strings. `&x` gives the address of a local, a parameter or a global variable
-  (`swap(&a, &b)`); `&p` of a pointer is an error (there is no pointer to a pointer). On Windows a frame larger than a
+  (`swap(&a, &b)`); `&p` of a pointer is a pointer to a pointer. On Windows a frame larger than a
   page is touched page by page at the start of the function, as `__chkstk` does.
 - **`int` with `unsigned`:** they mix as in C: the `int` becomes an `unsigned` (the same 32 bits), in an operation,
   an assignment, an argument, a `return` and `?:`. Where that changes the result, cbelle warns and translates the

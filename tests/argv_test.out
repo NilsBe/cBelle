@@ -1,0 +1,7 @@
+argc 4
+argv[0] there 1
+argv[1] one
+argv[2] two
+argv[3] three
+argv[argc] == 0 1
+one two three
