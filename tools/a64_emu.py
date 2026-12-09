@@ -2,8 +2,8 @@
 emulator of the A64 instructions cbelle writes, the functions of the DLLs it imports as Python functions: the console
 (GetStdHandle, WriteFile, ReadFile), files in the current folder (CreateFileA, ReadFile, WriteFile, GetFileSize,
 SetFilePointer, CloseHandle), the heap, the command line, the time (from the steps: 1000 a millisecond, from 1000000
-on), ExitProcess; of msvcrt.dll printf, sprintf, strlen, fflush; of user32.dll CharUpperA. Its output goes to stdout
-as it is (the bytes); the exit code is the code of the program. A function it does not know ends the run with a
+on), ExitProcess; of msvcrt.dll printf, sprintf, strlen, fflush, malloc, calloc, realloc, free; of user32.dll
+CharUpperA. Its output goes to stdout as it is (the bytes); the exit code is the code of the program. A function it does not know ends the run with a
 message (exit code 99).
 
     python a64_emu.py <program.exe> [<argument> ...] [--steps N]
@@ -500,6 +500,21 @@ class Windows:
             return a
         if name == "HeapFree":
             return 1
+        if name == "malloc":                                        # msvcrt.dll (lib\windows\malloc.c)
+            return self.alloc(h32(x[0]))
+        if name == "calloc":
+            n = h32(x[0]) * h32(x[1])
+            a = self.alloc(n)
+            m.put(a, bytes(n))
+            return a
+        if name == "realloc":
+            old, n = x[0] & M64, h32(x[1])
+            a = self.alloc(n)
+            if old:
+                m.put(a, m.bytes_at(old, min(self.blocks.get(old, 0), n)))
+            return a
+        if name == "free":
+            return 0
         if name in ("GetTickCount", "timeGetTime"):
             return (1000000 + self.cpu.steps // 1000) & M32         # as Windows: not 0 at the start
         if name in ("timeBeginPeriod", "timeEndPeriod"):

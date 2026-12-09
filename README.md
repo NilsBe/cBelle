@@ -158,7 +158,10 @@ and instructions on how to run them.
 
 cBelle supports a subset of C99 with 32-bit `int`: `int`, `unsigned`, `char`, pointers, `struct`, `typedef`, `enum`,
 arrays, `long long` on 64-bit targets, `#define`, `#ifdef`, `#if`, and standard C statements and operators. It omits
-floating point and function-like macros; local arrays and structs and `&x` of a local work on every target. Every cBelle
+floating point and function-like macros; local arrays and structs and `&x` of a local work on every target. Functions
+with `...` read their arguments with `<stdarg.h>`, and `#include <stdio.h>` brings `printf`, `getchar` and `putchar`
+as in the book of Kernighan and Ritchie; `stdio.h`, `stdlib.h`, `string.h`, `ctype.h` and four more headers are in
+[`lib/include`](lib/include), their functions written in cBelle and the same on every target. Every cBelle
 program matches standard C semantics with unsigned `char` (equivalent to `-funsigned-char`). Some rules are stricter
 than C: mixing `long long` and `int`, for instance, requires an explicit cast. `int` and `unsigned` mix as in C, with a
 warning where the result differs from that of two `int`s (`<`, `/`, `%` ...). See [language](docs/language.md) for the

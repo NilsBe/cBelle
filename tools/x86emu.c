@@ -37,11 +37,16 @@ static void die(const char *msg, uint32_t v) {
     exit(99);
 }
 
+/* the n bytes at a lie in the area of size bytes at base (in 64 bits: a block larger than the area does not wrap) */
+static int inside(uint32_t a, uint32_t n, uint32_t base, uint32_t size) {
+    return a >= base && (uint64_t)(a - base) + n <= size;
+}
+
 static uint8_t *mem(uint32_t a, uint32_t n) {
-    if (a >= image_base && a - image_base <= image_size - n && n <= image_size) return image + (a - image_base);
-    if (a >= STACK_BASE && a - STACK_BASE <= STACK_SIZE - n) return stack + (a - STACK_BASE);
-    if (a >= HEAP_BASE && a - HEAP_BASE + n <= heap_used) return heap + (a - HEAP_BASE);
-    if (a >= ARGS_BASE && a - ARGS_BASE <= ARGS_SIZE - n) return args + (a - ARGS_BASE);
+    if (inside(a, n, image_base, image_size)) return image + (a - image_base);
+    if (inside(a, n, STACK_BASE, STACK_SIZE)) return stack + (a - STACK_BASE);
+    if (inside(a, n, HEAP_BASE, heap_used)) return heap + (a - HEAP_BASE);
+    if (inside(a, n, ARGS_BASE, ARGS_SIZE)) return args + (a - ARGS_BASE);
     die("bad address", a);
     return 0;
 }

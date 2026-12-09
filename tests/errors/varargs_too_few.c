@@ -1,7 +1,7 @@
-#pragma import msvcrt.dll cdecl
-int printf(char *format, ...);
-int main() {
-    printf();
-    return 0;
+int f(int a, int b, ...) {
+    return a + b;
 }
-// expect: (4): printf takes at least 1 argument(s)
+int main() {
+    return f(1);
+}
+// expect: (5): f takes at least 2 argument(s)

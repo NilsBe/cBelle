@@ -2,4 +2,4 @@
 int main() {
     return 0;
 }
-// expect: (1): #include "file": the name has no end
+// expect: (1): #include: the name has no end

@@ -90,15 +90,16 @@ def write_boards(out):
         json.dump(names, f)
 
 
-# the library: lib/*.c and the folders of the systems (all, or those named), { 'lib/pico/console.c': text }
+# the library: lib/*.c, the headers of lib/include and the folders of the systems (all, or those named),
+# { 'lib/pico/console.c': text }
 def library(systems=None):
     lib = {}
     folders = ['lib'] + ['lib/' + d for d in sorted(os.listdir(os.path.join(ROOT, 'lib')))
                          if os.path.isdir(os.path.join(ROOT, 'lib', d)) and d != 'delphi'
-                         and (systems is None or d in systems)]
+                         and (systems is None or d in systems or d == 'include')]
     for folder in folders:
         for name in sorted(os.listdir(os.path.join(ROOT, folder))):
-            if name.endswith('.c'):
+            if name.endswith('.c') or name.endswith('.h'):
                 lib[f'{folder}/{name}'] = text(os.path.join(ROOT, folder, name))
     return lib
 

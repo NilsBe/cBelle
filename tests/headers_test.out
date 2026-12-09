@@ -1,0 +1,28 @@
+puts: a line
+p
+EOF -1, EXIT 0 1
+abs 7 7, atoi -123 42 0
+rand: in range 1, again the same after srand 1
+size_t 3, bool 1 0
+limits 2147483647 -2147483648 4294967295 8 255
+strlen 5, strcpy hello
+strcat hello, world (12)
+strncpy abc
+strncat abcxy
+strcmp -1 0 1
+strncmp 0 -1
+strchr o, world, strrchr orld, strstr world
+not found: NULL
+memset -----
+memcpy 123--
+memmove ababcdeh
+memcmp -1 0
+memchr me
+97: 01101100110 Aa
+90: 01110000110 Zz
+53: 10100100110 55
+32: 00000010100   
+95: 00000000111 __
+9: 00000011000 tt
+126: 00000000111 ~~
+malloc: on the heap

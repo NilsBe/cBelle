@@ -36,12 +36,18 @@
 //                functions; several declarators behind one type, each with its own *: int a, b = 2, *p, c[4];
 //   files       #include "file.c": its text in the place of the line, as in C; next to the file with the line, else
 //                in a folder of -I; only at the top level, each file once (twice is an error: C would have its
-//                definitions twice)
+//                definitions twice). #include <stdio.h>: a header of cBelle in the folder include of a folder of -I
+//                (lib/include: stdio.h, stdlib.h, string.h, ctype.h ...); a header and the files it brings are read
+//                once, again they are left out (as their guards do in C). <stdarg.h> is known without a file
 //   functions    int f(int a, char *s) { ... }; a function is declared above its use: int f(int a, char *s);
 //                A function that is declared and has no body in the file is a function of a DLL: of kernel32.dll
 //                (stdcall), or of the one the last "#pragma import <file> [cdecl]" above it names (C ignores the
-//                #pragma). cdecl: the caller takes the arguments off (msvcrt.dll); only there "...": int printf(char
-//                *format, ...); takes any int, unsigned or pointer behind the format.
+//                #pragma). cdecl: the caller takes the arguments off (msvcrt.dll); for a DLL only there "...": int
+//                printf(char *format, ...); takes any int, unsigned or pointer behind the format.
+//   ...          a function of the program: int sum(int n, ...) reads the rest after #include <stdarg.h> (known
+//                without a file) with va_list ap; va_start(ap, n); va_arg(ap, int); va_end(ap); va_copy(b, a).
+//                va_arg takes int, unsigned, a pointer, long long; the arguments behind ... are computed first,
+//                from the last one (C leaves the order open)
 //   windows      a function that Windows calls (a window procedure; all four Windows targets): int __stdcall
 //                WndProc(unsigned hwnd, unsigned message, unsigned wparam, unsigned lparam) { ... } takes its
 //                arguments as Windows passes them (x86: on the stack, off itself with ret 16; x64: rcx, rdx, r8, r9
@@ -662,6 +668,7 @@ void out(const char *s) {
 enum { LINE_BITS = 20, LINE_MASK = 0xFFFFF };
 struct file {
     int name, start, end;
+    int library;    // 1: a header of #include <...> or a file it brings (read once, again it is left out)
 };
 char *file_text = 0;
 int file_text_length = 0;
@@ -1217,7 +1224,7 @@ void help() {
         "options:\n"
         "  --target <target>   the system the program is for (the source can say it too: #pragma target pico)\n"
         "  --map <file.map>    also write the map for the Asmonite debugger (lines, functions, variables)\n"
-        "  -I <folder>         an extra folder for #include \"...\" (may be given more than once)\n"
+        "  -I <folder>         an extra folder for #include \"...\", its folder include for <...> (more than once)\n"
         "  --help, -h          this help\n"
         "  --version           the version of cBelle\n"
         "\n"
@@ -1332,6 +1339,7 @@ int read_into_source(char *name) {
     files[f].name = file_text_length;
     files[f].start = start;
     files[f].end = source_length;
+    files[f].library = 0;
     file_count++;
     int i = 0;
     while (1) {
@@ -1562,8 +1570,8 @@ int same_name(char *s, char *t) {
 char path_text[NAME_ROOM];
 
 // the name of an #include (source[start..stop-1]) into path_text: try t -1 in the folder of file parent, else in
-// the folder t of -I; a name with a drive or from the root as it is
-void include_path(int t, int parent, int start, int stop) {
+// the folder t of -I (header: in its folder include); a name with a drive or from the root as it is
+void include_path(int t, int parent, int start, int stop, int header) {
     int n = 0;
     int absolute = (stop - start >= 2 && source[start + 1] == ':') || source[start] == '\\' || source[start] == '/';
     if (!absolute) {
@@ -1586,6 +1594,17 @@ void include_path(int t, int parent, int start, int stop) {
             path_text[n] = path_slash;
             n++;
         }
+        if (header && n > 0 && n < NAME_ROOM - 10) {
+            // the folder include, then the slash the folder ends with (-I lib/ in check.sh: a /)
+            int slash = path_text[n - 1];
+            const char *sub = "include";
+            for (int k = 0; k < 7; k++) {
+                path_text[n] = sub[k];
+                n++;
+            }
+            path_text[n] = slash;
+            n++;
+        }
     }
     for (int k = start; k < stop && n < NAME_ROOM - 1; k++) {
         path_text[n] = source[k];
@@ -1596,30 +1615,44 @@ void include_path(int t, int parent, int start, int stop) {
 
 void lex_file(int f);
 
-// #include "name" (source[i] at the quote): the file next to the file of the line, else in a folder of -I. It is
-// lexed here, its tokens in the place of the line, as C does. A file that is there already is an error: C would get
-// its definitions twice. The index behind the line.
+// 1 after #include <stdarg.h>: va_list is a type (char *), va_start, va_arg, va_end and va_copy are known
+int stdarg = 0;
+
+// #include "name" or <name> (source[i] at the quote or the <). "name": the file next to the file of the line, else in
+// a folder of -I. <name>: a header of cBelle in the folder include of a folder of -I (lib/include); <stdarg.h> is
+// known without a file (as in every compiler: the arguments of ... are its own business). The file is lexed here, its
+// tokens in the place of the line, as C does. A file of the program that is there already is an error: C would get
+// its definitions twice. A header and the files it brings are read once; again they are left out, as the guards of a
+// header do in C. The index behind the line.
 int lex_include(int i, int line) {
     // (inside a function its lines would be of two files: the map has one file for each function)
     if (lex_depth > 0) fail(line, "#include stands at the top level, not inside { }");
-    if (source[i] != '"') fail(line, "#include \"file\": the name in quotes (no <...>: there are no system headers)");
+    int header = source[i] == '<';
+    if (!header && source[i] != '"')
+        fail(line, "#include: the name in quotes (#include \"file\") or in <> (#include <stdio.h>)");
     int start = i + 1;
     i = start;
-    while (source[i] != '"') {
+    while ((header && source[i] != '>') || (!header && source[i] != '"')) {
         if (source[i] == 0 || source[i] == '\n' || source[i] == '\r')
-            fail(line, "#include \"file\": the name has no end");
+            fail(line, "#include: the name has no end");
         i++;
     }
     int stop = i;
     i = skip_blanks(i + 1);
-    if (source[i] != 0 && source[i] != '\n' && source[i] != '\r')
-        fail(line, "#include \"file\": nothing else on the line");
-    if (stop - start + 1 >= NAME_ROOM) fail(line, "#include: the name is too long");
+    if (source[i] != 0 && source[i] != '\n' && source[i] != '\r' && !(source[i] == '/' && source[i + 1] == '/'))
+        fail(line, "#include: nothing else on the line");
+    if (stop - start + 1 >= NAME_ROOM - 10) fail(line, "#include: the name is too long");
+    if (header && stop - start == 8 && same_chars(source + start, "stdarg.h", 8)) {
+        stdarg = 1;
+        return i;
+    }
+    int parent = line >> LINE_BITS;
     int f = -1;
-    for (int t = -1; f < 0 && t < include_dir_count; t++) {
-        include_path(t, line >> LINE_BITS, start, stop);
+    for (int t = -1 + header; f < 0 && t < include_dir_count; t++) {
+        include_path(t, parent, start, stop, header);
         for (int k = 0; k < file_count; k++) {
             if (same_name(path_text, file_text + files[k].name)) {
+                if (header || files[parent].library || files[k].library) return i;
                 msg_start();
                 for (int m = start; m < stop; m++) msg_char(source[m]);
                 msg_str(" is included twice (C would have its definitions twice)");
@@ -1631,10 +1664,13 @@ int lex_include(int i, int line) {
     if (f < 0) {
         msg_start();
         msg_str("#include: ");
+        if (header) msg_char('<');
         for (int k = start; k < stop; k++) msg_char(source[k]);
-        msg_str(" not found");
+        if (header) msg_str("> not found (the headers of cBelle are in lib/include: -I lib)");
+        else msg_str(" not found");
         fail(line, message);
     }
+    files[f].library = header || files[parent].library;
     lex_file(f);
     return i;
 }
@@ -2404,7 +2440,8 @@ int is_keyword(int k) {
 
 // a type starts at token k: a word of a type or the name of a typedef
 int type_start(int k) {
-    return toks[k].kind == TK_NAME && (token_in(k, "int unsigned char struct long ") || find_typedef(k) >= 0);
+    return toks[k].kind == TK_NAME &&
+           (token_in(k, "int unsigned char struct long ") || find_typedef(k) >= 0 || (stdarg && tok_is(k, "va_list")));
 }
 
 // the index of the name token
@@ -2417,7 +2454,7 @@ int expect_name() {
 // the type of a variable starts here
 int is_type_word() {
     return is_word("int") || is_word("unsigned") || is_word("char") || is_word("struct") || is_word("long") ||
-           find_typedef(token) >= 0;
+           find_typedef(token) >= 0 || (stdarg && is_word("va_list"));
 }
 
 // the struct named by the token at token (declared above it); the token behind it
@@ -2452,6 +2489,11 @@ int parse_long(int sign) {
 // cbelle), "struct name" (TY_SVAL + its number), the name of a typedef (its type); with allow_void also "void"
 // (TY_NONE)
 int parse_base(int allow_void) {
+    // va_list (#include <stdarg.h>): a char * that walks over the arguments of ..., as gcc has it on x86
+    if (stdarg && is_word("va_list")) {
+        token++;
+        return TY_TCHARP;
+    }
     int d = find_typedef(token);
     if (d >= 0) {
         token++;
@@ -3260,7 +3302,7 @@ void first_pass() {
             declare_function(start, t, k, toks[k].line);
             int s = find_sym(k);
             if (syms[s].body >= 0) fail_name(toks[k].line, k, " is at an address (#pragma at): it has no body");
-            if (syms[s].varargs) fail_name(toks[k].line, k, ": ... only for a function of a DLL (cdecl)");
+            if (syms[s].varargs) fail_name(toks[k].line, k, ": ... not for a function at an address");
             int most_at = 4;                // Thumb: r0 .. r3; Xtensa: a10 .. a15; RISC-V: a0 .. a7
             if (xtensa()) most_at = 6;
             if (riscv()) most_at = 8;
@@ -3300,14 +3342,15 @@ void first_pass() {
             }
         }
     }
-    // a function without a body is one of a DLL; ... only there, with cdecl (C passes the arguments of ... so)
+    // a function without a body is one of a DLL; ... there only with cdecl (C passes the arguments of ... so), in the
+    // program with any function but one Windows calls
     for (int i = 0; i < sym_total; i++) {
         if (syms[i].kind == SK_FUNC && syms[i].body < 0) syms[i].kind = SK_EXTERN;
         if (syms[i].callback && syms[i].kind == SK_EXTERN)
             fail_name(syms[i].line, syms[i].name, ": __stdcall is for a function with a body that Windows calls "
                                                   "(a function of a DLL is stdcall anyway)");
-        if (syms[i].kind == SK_FUNC && syms[i].varargs)
-            fail_name(syms[i].line, syms[i].name, " has a body: ... only for a function of a DLL (cdecl)");
+        if (syms[i].kind == SK_FUNC && syms[i].varargs && syms[i].callback)
+            fail_name(syms[i].line, syms[i].name, ": __stdcall has no ... (Windows passes a fixed number)");
         if (syms[i].kind == SK_EXTERN && syms[i].varargs && wasm())
             fail_name(syms[i].line, syms[i].name, ": ... not for an import of WebAssembly (its type is fixed)");
         if (syms[i].kind == SK_EXTERN && syms[i].varargs && !syms[i].is_cdecl && !libc_os())
@@ -6662,6 +6705,7 @@ int local_count = 0, local_slots = 0;
 int expr();
 int comma_expr();
 int place_end(int i);
+int closing_end(int i);
 int assign_op_at(int k);
 int assignment(int as_value, int pre_op);
 
@@ -6922,9 +6966,147 @@ void err_args(int s) {
     err_msg();
 }
 
+// the token behind an argument of a call that starts at token k: its "," or the ")" of the call
+int argument_end(int k) {
+    while (!tok_is(k, ",") && !tok_is(k, ")")) {
+        if (toks[k].kind == TK_EOF) err_here("\")\" expected");
+        if (tok_is(k, "(") || tok_is(k, "[")) k = closing_end(k);
+        else k++;
+    }
+    return k;
+}
+
+// the symbol of the function the second pass translates
+int current_function = 0;
+
+// the tokens where the arguments of a call of call_varargs start, from arg_token_top on (a call in an argument puts
+// its own behind them)
+int *arg_token = 0;
+int arg_token_top = 0;
+
+// argument i of a call (token at its start) onto the stack as call_func pushes it: its type checked against
+// parameter i of function s (behind its ... any value), at arg_wide[at] whether it has 64 bits
+void push_argument(int s, int i, int at) {
+    int t = expr();
+    if (i < syms[s].param_count) {
+        msg_start();
+        msg_str("argument ");
+        msg_number(i + 1);
+        msg_str(" of ");
+        msg_token(syms[s].name);
+        int want = param_types[syms[s].first_param + i];
+        check_assign(want, t);
+        t = want;
+    } else if (t == TY_NONE) err_here("a function without a value as an argument");
+    wide = wide_type(t);
+    emit_push();
+    wide = 0;
+    arg_wide = ensure_room_int(arg_wide, at);
+    arg_wide[at] = wide_type(t);
+    arg_pointer = ensure_room_int(arg_pointer, at);
+    arg_pointer[at] = is_pointer(t);
+}
+
+// A call of function s of the program that has ... (token at the "("). The arguments behind the ... go onto the
+// stack first, from the last one to the first, then the others as for any call: so its parameters lie where they lie
+// without ... (the last one nearest), the first argument of ... right above them and each next one above that one,
+// where va_arg finds them. (C leaves the order of the arguments open; here those of ... are computed first.)
+int call_varargs(int s) {
+    int base = arg_token_top, n = 0, k = token + 1, np = syms[s].param_count;
+    if (!tok_is(k, ")")) {
+        while (1) {
+            arg_token = ensure_room_int(arg_token, base + n);
+            arg_token[base + n] = k;
+            n++;
+            k = argument_end(k);
+            if (!tok_is(k, ",")) break;
+            k++;
+        }
+    }
+    int paren = k, calls = call_base;
+    if (n < np) {
+        token = paren;
+        err_args(s);
+    }
+    arg_token_top = base + n;
+    for (int j = 0; j < n; j++) {
+        int i = n - 1 - j;                  // first the last one of ..., then the parameters from the first one
+        if (j >= n - np) i = j - (n - np);
+        token = arg_token[base + i];
+        push_argument(s, i, calls + j);
+        if (token != argument_end(arg_token[base + i])) err_here("\",\" or \")\" expected");
+        call_base = calls + j + 1;
+    }
+    token = paren + 1;
+    arg_token_top = base;
+    call_base = calls;
+    emit_call(s, n);
+    return syms[s].type;
+}
+
+// the bytes of an argument of a function of the program on the stack: 4, on x64 8, on ARM64 16
+int arg_bytes() {
+    if (arm64()) return 16;
+    if (x64()) return 8;
+    return 4;
+}
+
+// va_start, va_arg, va_end or va_copy at token k (after #include <stdarg.h>)
+int va_word(int k) {
+    return stdarg && toks[k].kind == TK_NAME && token_in(k, "va_start va_arg va_end va_copy ") && tok_is(k + 1, "(");
+}
+
+// the local va_list named at token: its number
+int va_local() {
+    int k = expect_name(), l = find_variable(k);
+    if (l < 0 || locals[l].slots > 0 || locals[l].type != TY_PCHAR) err_name(k, " is no local va_list");
+    return l;
+}
+
+// va_start(ap, last), va_arg(ap, type), va_end(ap), va_copy(to, from) (token at the name). The arguments of ... lie
+// above the parameters (the first parameter is the deepest of them), the first argument of ... nearest
+// (call_varargs), arg_bytes each; ap points at the next one: va_start puts it above the first parameter (C names the
+// last one there), va_arg reads the value there and moves ap on. va_end has nothing to do. The type (of va_arg; the
+// others have no value).
+int va_builtin() {
+    int k = token, t = TY_NONE;
+    token += 2;
+    int l = va_local();
+    if (tok_is(k, "va_start")) {
+        expect(",");
+        int p = expect_name(), q = find_variable(p), s = current_function;
+        if (!syms[s].varargs) err_name(k, ": va_start only in a function with ...");
+        if (q != syms[s].param_count - 1) err_name(p, " is not the last parameter, the one in front of the ...");
+        emit_frame_address(0);                          // the first parameter is local 0
+        emit_operator_number('+', 0, (unsigned)arg_bytes());
+        emit_store_local(locals[l].offset);
+    } else if (tok_is(k, "va_arg")) {
+        expect(",");
+        int at = token;
+        t = parse_type(0);
+        if (t != TY_I32 && t != TY_U32 && !is_pointer(t) && !wide_type(t))
+            err_name(at, ": va_arg takes int, unsigned, a pointer or long long (C passes the others so)");
+        emit_load_local(locals[l].offset);
+        emit_operator_number('+', 0, (unsigned)arg_bytes());
+        emit_store_local(locals[l].offset);
+        emit_operator_number('-', 0, (unsigned)arg_bytes());
+        emit_push();
+        emit_number(0);
+        if (wide_type(t)) emit_element_load(8);
+        else emit_element_load(4);
+    } else if (tok_is(k, "va_copy")) {
+        expect(",");
+        emit_load_local(locals[va_local()].offset);
+        emit_store_local(locals[l].offset);
+    }
+    expect(")");
+    return t;
+}
+
 int call_func(int s) {
     if (syms[s].callback)
         err_name(syms[s].name, " is __stdcall: Windows calls it (the program can with CallWindowProcA)");
+    if (syms[s].varargs && syms[s].kind == SK_FUNC) return call_varargs(s);
     expect("(");
     int n = 0;
     // the arguments of this call in arg_wide from base on (a call in an argument puts its own behind them)
@@ -7174,6 +7356,10 @@ int primary() {
         emit_string_address(string_count - 1);
         token++;
         return TY_PCHAR;
+    }
+    if (va_word(token)) {
+        int k = token;
+        return postfix(k, va_builtin(), 0);
     }
     int end = place_end(token);
     if (end >= 0 && (tok_is(end, "++") || tok_is(end, "--"))) return assignment(1, -1);    // x++, p[i]--, (*p)++
@@ -7680,7 +7866,7 @@ struct loop {
     int continue_to, break_to;
 };
 struct loop *loops = 0;
-int loop_count = 0, current_function = 0;
+int loop_count = 0;
 
 void statement();
 
@@ -7985,6 +8171,11 @@ int assignment(int as_value, int pre_op) {
         if (t >= TY_SVAL) err_here("a struct or an array cannot be assigned: its fields or elements can");
         emit_push();
     } else {
+        // va_start(ap, n); va_end(ap); as a statement
+        if (va_word(token) && !as_value && pre_op < 0) {
+            va_builtin();
+            return TY_NONE;
+        }
         k = expect_name();
         l = find_variable(k);
         if (l < 0) {
@@ -8585,6 +8776,11 @@ void compile_function() {
         int place = 8 + 4 * (np - 1 - i);
         if (syms[s].callback) place = 8 + 4 * i;
         add_local(expect_name(), param_types[syms[s].first_param + i], place);
+    }
+    // the arguments of ... lie above the parameters (call_varargs); va_start finds them
+    if (syms[s].varargs) {
+        expect(",");
+        expect("...");
     }
     expect(")");
     goto_count = 0;

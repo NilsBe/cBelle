@@ -1,5 +1,5 @@
-#include <stdio.h>
+#include <conio.h>
 int main() {
     return 0;
 }
-// expect: (1): #include "file": the name in quotes (no <...>: there are no system headers)
+// expect: (1): #include: <conio.h> not found (the headers of cBelle are in lib/include: -I lib)

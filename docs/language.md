@@ -48,8 +48,25 @@ as on Windows.
   or 0 via `test rax, rax` or `cmp x0, #0`. `longlong_test.c` tests each operation against gcc.
 - **Functions:** declare functions before calling them. A function declaration without a body imports from a DLL:
   `kernel32.dll` as `stdcall` by default, or the DLL named by the nearest preceding `#pragma import <file> [cdecl]`.
-  With `cdecl` (such as `msvcrt.dll`), the caller pops stack arguments, and variadic `...` is permitted only there:
-  `int printf(char *format, ...);`. C compilers ignore unrecognized `#pragma` lines.
+  With `cdecl` (such as `msvcrt.dll`), the caller pops stack arguments, and a DLL function may be variadic only
+  there: `int printf(char *format, ...);`. C compilers ignore unrecognized `#pragma` lines.
+- **Variadic functions of the program:** after `#include <stdarg.h>` (the only header cbelle knows without a file),
+  a function with a body may end its parameters with `...` and read the rest with `va_list`, `va_start(ap, last)`,
+  `va_arg(ap, type)`, `va_end(ap)` and `va_copy(to, from)`. `va_arg` takes `int`, `unsigned`, pointers and, on 64-bit
+  targets, `long long`. A `va_list` (a `char *`, as gcc has it on x86) may be passed to another function. The
+  arguments behind the `...` are evaluated first, from the last one; C leaves the order unspecified. `__stdcall`
+  functions and functions at an address (`#pragma at`) cannot be variadic.
+- **`printf` on every target:** `#include "printf.c"` after `console.c` adds `printf`, `sprintf`, `snprintf`,
+  `vprintf`, `vsprintf` and `vsnprintf` from `lib/printf.c` (written in cBelle, output through `print`). It supports
+  `%d %i %u %o %x %X %c %s %p %%`, the flags `-`, `+`, space, `#`, `0`, width and precision (also `*`), the length
+  modifiers `hh h l j z t` and, on 64-bit targets, `ll`; not `%f`/`%e`/`%g` (no floating point) or `%n`. `%p`
+  prints `0x` and hex digits, `(nil)` for a null pointer, as glibc does.
+- **Standard headers:** `#include <name>` is looked up in the `include` subfolder of each `-I` folder, so `-I lib`
+  finds the headers of `lib/include`: `stdio.h` (the printf family, `getchar`, `putchar`, `puts`, `EOF`), `stdlib.h`
+  (`exit`, `abs`, `atoi`, `rand`, `srand`, and `malloc`/`calloc`/`realloc`/`free` except on boards), `string.h`
+  (the str and mem functions, with `char *` instead of `void *` and `int` lengths), `ctype.h`, `stddef.h`,
+  `stdbool.h` and `limits.h`. A header, and every file it includes, is read only once; a repeated include is
+  skipped, as include guards would do. Including one of the program's own files twice is still an error.
 - **Windows callbacks and subsystems (all four Windows targets):** functions called by Windows, such as window
   procedures, use `__stdcall`:
   `int __stdcall WndProc(unsigned hwnd, unsigned message, unsigned wparam, unsigned lparam) { ... }`. On x86 Windows,

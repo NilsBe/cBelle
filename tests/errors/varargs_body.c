@@ -1,7 +1,7 @@
-int f(int a, ...) {
+int __stdcall f(int a, ...) {
     return a;
 }
 int main() {
     return 0;
 }
-// expect: (1): f has a body: ... only for a function of a DLL (cdecl)
+// expect: (1): f: __stdcall has no ... (Windows passes a fixed number)

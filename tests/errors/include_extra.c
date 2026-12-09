@@ -2,4 +2,4 @@
 int main() {
     return 0;
 }
-// expect: (1): #include "file": nothing else on the line
+// expect: (1): #include: nothing else on the line
