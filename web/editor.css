@@ -1,0 +1,29 @@
+/* The editor of C with colours (editor.mjs), the same on every page: the playground, the page of the language and
+   asmonite.com/flash/. It takes --panel, --line, --fg and --accent of the page; its colours are here. */
+:root {
+    --c-comment: #6a737d; --c-pre: #8250df; --c-string: #0a3069; --c-number: #0550ae; --c-keyword: #cf222e;
+    --c-type: #953800; --c-call: #6639ba;
+}
+@media (prefers-color-scheme: dark) {
+    :root { --c-comment: #8b949e; --c-pre: #d2a8ff; --c-string: #a5d6ff; --c-number: #79c0ff;
+            --c-keyword: #ff7b72; --c-type: #ffa657; --c-call: #d2a8ff; }
+}
+.editor { margin: 10px 0 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+/* an editor of a fixed height (data-height on the textarea) scrolls and can be made taller at its corner */
+.editor.fixed { overflow: auto; resize: vertical; }
+.editor > div { position: relative; }
+.editor pre, .editor textarea { margin: 0; padding: 10px 12px; border: 0; border-radius: 0; width: 100%;
+    min-height: 3em; font: 14px/1.5 ui-monospace, Consolas, monospace; tab-size: 4; white-space: pre-wrap;
+    overflow-wrap: anywhere; overflow: hidden; }
+.editor pre { position: absolute; inset: 0; pointer-events: none; color: var(--fg); background: transparent; }
+.editor textarea { position: relative; display: block; resize: none; background: transparent;
+                   color: transparent; caret-color: var(--fg); outline: none; }
+.editor:focus-within { border-color: var(--accent); }
+.editor textarea::selection { background: rgba(31, 111, 235, .25); color: transparent; }
+.c-comment { color: var(--c-comment); font-style: italic; }
+.c-pre { color: var(--c-pre); }
+.c-string { color: var(--c-string); }
+.c-number { color: var(--c-number); }
+.c-keyword { color: var(--c-keyword); font-weight: 600; }
+.c-type { color: var(--c-type); font-weight: 600; }
+.c-call { color: var(--c-call); }

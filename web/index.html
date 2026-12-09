@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>cBelle in the browser</title>
+<link rel="stylesheet" href="editor.css">
 <style>
     :root {
         --bg: #fafafa; --fg: #1d1d1f; --muted: #666; --line: #d0d0d0; --accent: #1f6feb; --panel: #fff;
@@ -31,7 +32,6 @@
     #args, #send { flex: 1; min-width: 160px; }
     #port-name, #no-serial { color: var(--muted); }
     textarea, pre { width: 100%; font: 14px/1.45 ui-monospace, Consolas, monospace; }
-    #source { height: 420px; padding: 10px; resize: vertical; tab-size: 4; white-space: pre; }
     #stdin { height: 60px; padding: 6px 10px; resize: vertical; }
     pre#output { min-height: 120px; max-height: 480px; overflow: auto; margin: 0; padding: 10px; white-space: pre-wrap;
                  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
@@ -87,7 +87,7 @@
         <button id="stop" disabled>Stop</button>
         <span id="status">Loading the compiler …</span>
     </div>
-    <textarea id="source" spellcheck="false" autocomplete="off" aria-label="C source"></textarea>
+    <textarea id="source" spellcheck="false" autocomplete="off" aria-label="C source" data-height="420px"></textarea>
     <div class="bar">
         <label for="args">Arguments</label>
         <input id="args" spellcheck="false" placeholder="the text args() returns, e.g. one two">

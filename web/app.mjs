@@ -2,6 +2,7 @@
 // source on "Compile and run" with the target chosen and shows what comes back: the output of a WebAssembly program
 // that ran here, or the files of a program for another target to download. Stop ends the worker and starts a new one.
 import * as board from './board.mjs';
+import { makeEditor } from './editor.mjs';
 
 const $ = id => document.getElementById(id);
 const source = $('source'), output = $('output'), status = $('status'), downloads = $('downloads');
@@ -240,12 +241,10 @@ function targetChanged() {
     $('ram').classList.remove('next');
 }
 
-// Tab inserts four blanks, Ctrl+Enter runs
+// the editor with the colours of C (Tab, the indentation), Ctrl+Enter runs
+makeEditor(source);
 source.addEventListener('keydown', event => {
-    if (event.key === 'Tab' && !event.shiftKey) {
-        event.preventDefault();
-        source.setRangeText('    ', source.selectionStart, source.selectionEnd, 'end');
-    } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
         run();
     }
