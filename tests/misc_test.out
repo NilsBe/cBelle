@@ -1,0 +1,24 @@
+octal 10 65
+octal2 7 63
+octal3 255 0
+octal string 66 49048
+octal stop 8 49
+octal len 0 56
+escapes 708 1211
+question 63 517
+weigh 840 398
+chars 60 14
+if octal 1 10
+words 20 257
+statement 1 2
+statement2 21 5
+value 9 20
+while 321 0
+if 7 1
+for 308 12
+for cond 6 25
+do 5 10
+switch 2 3
+cond 9 18
+cond2 6 3
+args 11 9

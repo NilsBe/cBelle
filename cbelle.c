@@ -73,9 +73,10 @@
 //   #define      #define PORT 23457, #define NAME "asmodbg", #define MASK (A | B): from there on the name stands for
 //                the tokens of its value, as in C; no parameters, no #undef, a second #define with another value is
 //                an error
-//   const        left out (C's const only forbids writing; cbelle does not check it); static at the top level left
-//                out (the program is one file), in a function a global with a local name: static int n = 0; keeps
-//                its value. 12u, 0xCCu: an unsigned. unsigned char is char (char is unsigned)
+//   const        left out (C's const only forbids writing; cbelle does not check it), as inline, register and
+//                volatile; static at the top level left out (the program is one file), in a function a global with
+//                a local name: static int n = 0; keeps its value. 12u, 0xCCu: an unsigned. unsigned char is char
+//                (char is unsigned). Escapes as in C: \n \t \0 \012 (octal) \x41 \a \b \f \v \\ \' \" \?
 //   typedef      at the top level: typedef unsigned DWORD, *LPDWORD; typedef char *LPSTR; typedef struct node NODE;
 //                typedef struct [name] { fields } POINT; (without a name the struct is called POINT): the name stands
 //                for the type wherever a type may stand; no typedef of an array or a function, no pointer to a
@@ -83,21 +84,20 @@
 //   statements   { }  if else  while  do while  for  switch case default  break  continue  return  x = e;
 //                int x = e, *q;  x += e;  x++;  ++x;  p[i] = e;  p->value = e;  g.counts[2] += e;  *p = e;  (*p)++;
 //                *p++ = e;  f(x);  goto end;  end: (a label);  arrays with values: int t[] = {1, 2};  char s[] = "abc";
+//                a = 1, b = 2;  (the comma: each part a statement)
 //   expressions  ?:  || && | ^ & == != < <= > >= << >> + - * / %   - ~ !   (int)x (unsigned)x (char *)x (int *)x
 //                (unsigned *)x (struct name *)x   *p (the same as p[0]: not of a struct name *, which takes ->)
 //                f(x)  p[i]  p->next->value  g.name  nodes[i].value  &g  &x  &nodes[i]  &p->value  &text[i]
 //                sizeof(int) sizeof x sizeof *p  12  0x1F  'c'  "text" ("abc" "def" is one string, as in C: a long
 //                text over lines); an assignment and ++ / -- also as a value: a = b = 0, if ((p = f()) != 0),
 //                while ((c = s[i]) != 0), p[n++] = c, *p++ = c, c = *p++, ++x (as in C; an expression alone as a
-//                statement only as an assignment or a call)
+//                statement only as an assignment or a call); the comma operator: while (c = next(), c != 0)
 //   not there    the preprocessor (but #include "...", #define, the switches and #pragma import, target, at), macros
-//                with parameters,
-//                floats, a struct as a value (copied, passed, returned), a field of one char, the comma operator
-//                (but in the init and step of for)
+//                with parameters, floats, a struct as a value (copied, passed, returned), a field of one char
 //   warnings     int with unsigned in < <= > >= / %: the int becomes an unsigned, as in C (-1 a large number)
 //   stricter     long long does not mix with int or unsigned without a cast; a local has no name of the top level
 //                and none of another local that lives; p + n (not n + p); a struct is declared above its use (a
-//                field may point to its own struct); escapes \n \r \t \0 \\ \' \" and \x with two hex digits only
+//                field may point to its own struct); \x with two hex digits only
 //
 // The parts of this file, in four groups, in the order a program goes through them (each part begins with a line
 // "// ---------- name ----------", each group with "// ========== NAME =========="):
@@ -1391,6 +1391,49 @@ int op_length(char *s) {
     return 0;
 }
 
+// the escape at source[i], the character behind a backslash: its value; escape_end the index behind it. As in C: \n
+// \r \t \a \b \f \v \\ \' \" \?, an octal number of 1 to 3 digits (\012 is 10, \0 alone 0; at most \377), \x with
+// two hex digits
+int escape_end = 0;
+int escape_value(int i, int line) {
+    int c = source[i], v = 0;
+    escape_end = i + 1;
+    if (c >= '0' && c <= '7') {
+        int n = 0;
+        while (n < 3 && source[i + n] >= '0' && source[i + n] <= '7') {
+            v = v * 8 + (source[i + n] - '0');
+            n++;
+        }
+        if (v > 255) fail(line, "an octal escape is at most \\377 (one byte)");
+        escape_end = i + n;
+        return v;
+    }
+    switch (c) {
+    case 'n': return 10;
+    case 'r': return 13;
+    case 't': return 9;
+    case 'a': return 7;
+    case 'b': return 8;
+    case 'f': return 12;
+    case 'v': return 11;
+    case '\\': return 92;
+    case '\'': return 39;
+    case '"': return 34;
+    case '?': return 63;
+    case 'x':
+        // exactly two hex digits; in C a third one would belong to the number too (\x41B is no character)
+        if (!is_hex(source[i + 1]) || !is_hex(source[i + 2]) || is_hex(source[i + 3]))
+            fail(line, "\\x needs two hex digits, not more");
+        escape_end = i + 3;
+        return hex_pair(source + i + 1);
+    }
+    msg_start();
+    msg_str("unknown escape \\");
+    msg_char(c);
+    fail(line, message);
+    return 0;
+}
+
 // one character of a string or of a char at source[i] onto the pool: itself, or the escape behind a backslash; the
 // index behind it
 int lex_char(int i, int line) {
@@ -1405,34 +1448,8 @@ int lex_char(int i, int line) {
     // C joins the two lines (the backslash and the line end go away): not in this language
     if (c == '\n' || c == '\r' || c == 0)
         fail(line, "a \\ at the end of a line in a string: a long text is \"abc\" \"def\" (the lines one string)");
-    int v = 0;
-    switch (c) {
-    case 'n': v = 10; break;
-    case 'r': v = 13; break;
-    case 't': v = 9; break;
-    case '0':
-        // in C, \0 with more digits is an octal number (\012 is 10): not in this language
-        if (source[i + 1] >= '0' && source[i + 1] <= '7') fail(line, "\\0 with more digits: octal is not there");
-        v = 0;
-        break;
-    case '\\': v = 92; break;
-    case '\'': v = 39; break;
-    case '"': v = 34; break;
-    case 'x':
-        // exactly two hex digits; in C a third one would belong to the number too (\x41B is no character)
-        if (!is_hex(source[i + 1]) || !is_hex(source[i + 2]) || is_hex(source[i + 3]))
-            fail(line, "\\x needs two hex digits, not more");
-        v = hex_pair(source + i + 1);
-        i += 2;
-        break;
-    default:
-        msg_start();
-        msg_str("unknown escape \\");
-        msg_char(c);
-        fail(line, message);
-    }
-    pool_add(v);
-    return i + 1;
+    pool_add(escape_value(i, line));
+    return escape_end;
 }
 
 // a number at source[i]; the index behind it. On a target with long long a number has up to 64 bits (cbelle itself
@@ -1929,19 +1946,14 @@ void pp_next(int expand) {
         return;
     }
     if (c == '\'') {
-        // a character: 'a', '\n', '\t', '\r', '\0', '\\', '\''
+        // a character: 'a', or an escape as in a string ('\n', '\012', '\x41')
         pp_at++;
         int v = source[pp_at] & 255;
         if (v == '\\') {
-            pp_at++;
-            v = source[pp_at];
-            if (v == 'n') v = 10;
-            else if (v == 't') v = 9;
-            else if (v == 'r') v = 13;
-            else if (v == '0') v = 0;
-        }
-        pp_at++;
-        if (source[pp_at] != '\'') fail(pp_line, "#if: a character in ' ' (one, or an escape \\n \\t \\r \\0)");
+            v = escape_value(pp_at + 1, pp_line);
+            pp_at = escape_end;
+        } else pp_at++;
+        if (source[pp_at] != '\'') fail(pp_line, "#if: a character in ' ' (one, or an escape as \\n \\012 \\x41)");
         pp_at++;
         pp_value = v;
         return;
@@ -2181,8 +2193,10 @@ int lex_directive(int i, int line) {
 void lex_value(int d, int line);
 
 // The token at source[i] (a name, a number, a character, a string or an operator), of the line; the index behind
-// it. C's const only forbids writing: the word is left out. static at the top level is left out too (the program is
-// one file for C as well); in a function it stays: the parser makes a global with a local name (static_declaration).
+// it. C's const only forbids writing: the word is left out, as inline, register and volatile (hints to a compiler
+// that optimizes; cbelle reads and writes each access as it stands). static at the top level is left out too (the
+// program is one file for C as well); in a function it stays: the parser makes a global with a local name
+// (static_declaration).
 // A name with a #define value: the tokens of the value instead.
 int lex_token(int i, int line) {
     int c = source[i];
@@ -2191,6 +2205,8 @@ int lex_token(int i, int line) {
         while (is_name_char(source[j])) j++;
         int n = j - i;
         if (n == 5 && same_chars(source + i, "const", 5)) return j;
+        if (n == 6 && same_chars(source + i, "inline", 6)) return j;
+        if (n == 8 && (same_chars(source + i, "register", 8) || same_chars(source + i, "volatile", 8))) return j;
         if (n == 6 && lex_depth == 0 && same_chars(source + i, "static", 6)) return j;
         if (define_values > 0) {
             int d = find_define(i, n);
@@ -6644,6 +6660,7 @@ struct local *locals = 0;
 int local_count = 0, local_slots = 0;
 
 int expr();
+int comma_expr();
 int place_end(int i);
 int assign_op_at(int k);
 int assignment(int as_value, int pre_op);
@@ -7127,7 +7144,7 @@ int postfix(int k, int t, int keep) {
 int paren_postfix(int keep) {
     int k = token;
     token++;
-    int t = expr();
+    int t = comma_expr();
     expect(")");
     return postfix(k, t, keep);
 }
@@ -7605,7 +7622,7 @@ int conditional() {
     int lelse = new_label(), lend = new_label();
     to_condition(t);
     emit_jump_unless(lelse);
-    int x = expr(), x_zero = expr_is_zero;
+    int x = comma_expr(), x_zero = expr_is_zero;
     expect(":");
     emit_jump(JUMP, lend);
     emit_label(lelse);
@@ -7641,6 +7658,18 @@ int expr() {
     }
     t = conditional();
     expr_is_zero = zero_from(first);
+    return t;
+}
+
+// The comma operator, where C reads an expression and no list stands (a condition, return, (e), the middle of ?:):
+// a, b computes a, then b; the value and the type are those of b (the value of a stays in eax and goes: no code).
+// The arguments of a call and the values of an array are lists: their commas part them.
+int comma_expr() {
+    int t = expr();
+    while (is_op(",")) {
+        token++;
+        t = expr();
+    }
     return t;
 }
 
@@ -8058,7 +8087,7 @@ void simple_statement() {
 // "(e)" of if and while: the code that jumps to lfalse if the value is 0
 void paren_condition(int lfalse) {
     expect("(");
-    int t = expr();
+    int t = comma_expr();
     if (t == TY_NONE) err_here("a function without a value as a condition");
     expect(")");
     to_condition(t);
@@ -8116,7 +8145,7 @@ void for_loop() {
     token = test;
     emit_label(ltest);
     if (!is_op(";")) {
-        int t = expr();
+        int t = comma_expr();
         if (t == TY_NONE) err_here("a function without a value as a condition");
         to_condition(t);
         emit_jump_unless(lend);
@@ -8208,7 +8237,7 @@ void switch_statement() {
     int k = token;
     token++;
     expect("(");
-    int t = expr();
+    int t = comma_expr();
     if (t != TY_I32 && t != TY_U32 && t != TY_NUMBER) err_type(k, " takes an int or an unsigned, not ", t, "");
     expect(")");
     if (!is_op("{")) err_here("\"{\" expected: switch (e) { case 1: ... }");
@@ -8371,7 +8400,7 @@ void statement() {
             if (syms[f].type != TY_NONE) err_type(syms[f].name, " returns a value (", syms[f].type, "): return x;");
         } else {
             if (syms[f].type == TY_NONE) err_name(syms[f].name, " has no value (it is void)");
-            int t = expr();
+            int t = comma_expr();
             msg_start();
             msg_str("return");
             check_assign(syms[f].type, t);
@@ -8392,7 +8421,14 @@ void statement() {
         if (is_op("}")) err_here("a label stands in front of a statement: end: ;");
         statement();
     } else {
+        // the comma operator in a statement (a = 1, b = 2; i++, j--;): each part a statement, as in the step of a for
+        int is_decl = is_type_word();
         simple_statement();
+        while (!is_decl && is_op(",")) {
+            token++;
+            if (is_type_word()) err_here("a declaration stands at the start of a statement, not behind a comma");
+            simple_statement();
+        }
         expect(";");
     }
 }

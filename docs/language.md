@@ -117,7 +117,9 @@ as on Windows.
   and `#undef` are not supported. Repeating the exact same `#define` is allowed; changing the value for an existing name
   is an error. Value macros add no runtime overhead because token expansion happens in the lexer.
 - **`const` and `static`:** `const` is ignored in forms like `const char *p`, `char *const p`, and `(const char *)x`
-  without write checking. `static` on globals or functions is ignored because cBelle programs are single C files.
+  without write checking. `inline`, `register`, and `volatile` are ignored as well: they are hints to an optimizing
+  compiler, and cbelle reads and writes every access as written (`volatile unsigned *reg` on board registers works).
+  `static` on globals or functions is ignored because cBelle programs are single C files.
   `static` inside a function keeps its value between calls, as in C: `static int calls = 0;` is a global variable
   named like a local of its block, initialized once from a constant in the data. All global types work, including
   arrays with values, buffers and `struct`s; the address stays valid after `return`. The map lists it as a global, so
@@ -143,13 +145,17 @@ as on Windows.
   in front of a statement and has a name space of its own). `for` initializers and steps allow comma-separated lists:
   `for (i = 0, j = n; i < j; i++, j--)`. Local declarations may include initializers. Assignments (`=`, `+=`, and other
   compound operators) and `++`/`--` work on variables, elements `p[i]`, fields `p->f`, and dereferences `*p` (including
-  `(*p)++`). Function calls can also stand as statements.
+  `(*p)++`). Function calls can also stand as statements. Several of them may be joined with commas (`a = 1, b = 2;`).
 - **Expressions:** `?:`, `|| && | ^ & == != < <= > >= << >> + - * / %`, unary `- ~ ! & *`, casts `(int)`, `(unsigned)`,
   `(char *)`, `(int *)`, `(unsigned *)`, `(struct name *)`, calls, indexing, member access (`.` and `->`),
   `sizeof(type)`, `sizeof x`, decimal and hex literals, `'c'`, and `"text"`. `*p` behaves like `p[0]` in both semantics
   and generated code. Dereferencing a `struct name *` with `*p` is an error (use `p->field`). Assignments and `++` /
   `--` are expressions as in C: `a = b = 0`, `if ((p = f()) != 0)`, `while ((c = s[i]) != 0)`, `p[n++] = c`, `*p++ = c`,
   `c = *p++`, `++x`; `x++` yields the old value. An expression alone is a statement only as an assignment or a call.
+  The comma operator works as in C: `while (c = next(), c != 0)`, `x = (a++, a * 2)`; the left side runs first and the
+  value is the right one. In call arguments and array values the comma separates items. Escapes follow C:
+  `\n \r \t \a \b \f \v \0 \\ \' \" \?`, octal with up to three digits (`\012`, at most `\377`), and `\x` with two
+  hex digits.
   Adjacent string literals concatenate as in C (`"abc"` `"def"`), across lines and around comments. A trailing `\` at
   line end inside a string is rejected rather than joining lines as in C.
 - **Pointers:** `p + n`, `p - n`, `p += n`, and `p++` advance in element units: 4 bytes for `int *`, the `struct` byte
@@ -161,7 +167,7 @@ as on Windows.
   and emits no code.
 - **Omitted features:** preprocessor directives other than `#include`, `#define`, conditionals, and `#pragma import`,
   `target`, `at`, and `subsystem`; function-like macros, `#undef`; typedefs for arrays or functions;
-  comma expressions outside `for`; `sizeof` on expressions like `sizeof(a + 1)`;
+  `sizeof` on expressions like `sizeof(a + 1)`;
   floating point; passing, copying, or returning `struct` values; 1-byte `char` `struct` fields; `= { ... }` for a
   `struct`.
 - **Local arrays and structs, `&x`:** a function can have `char buf[80]`, `int a[n]`, `long long a[n]`,
@@ -196,8 +202,7 @@ as on Windows.
   - Hex literals from `0x80000000` upward have type `unsigned` as in C, as do literals with `u` or `U` (`0xCCu`,
     `3000000000u`). On 64-bit targets, values above 32 bits have type `unsigned long long`. `UL` is rejected because
     `long` does not exist.
-  - Escape sequences are limited to `\n \r \t \0 \\ \' \"` and `\x` with two hex digits. Octal escapes are absent, and
-    digits right after `\0` are rejected.
+  - `\x` takes exactly two hex digits (C takes any number, so `\x41B` would be one character there).
 
 ## Known limitations
 
