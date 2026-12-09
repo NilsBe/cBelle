@@ -50,6 +50,13 @@ as on Windows.
   occupies a word with zeros above its value; `&c` is a `char *` to its byte (`read(fd, &c, 1)`), and `&s` is a
   `short *`. `sizeof(c)` is 1 and `sizeof(s)` is 2. The debugger shows them. `char` is unsigned (as with
   `-funsigned-char`); `signed char` is not supported.
+- **Arrays of more dimensions** (`int m[3][4]`, `short cube[2][3][4]`, `char names[3][8]`, `struct p grid[2][3]`)
+  work as globals, locals, and `static` variables on every target. `m[i][j]` is element `i * 4 + j`, and `m[i]` is
+  the address of its row (an `int *`). Initializers follow C, with inner braces (`{{1, 2}, {3}}`, the rest of a row
+  is 0) or flat; a string fills a row of `char` (`char names[3][8] = {"one", "two"}`), and the first size may be
+  left open when values follow (`int m[][2] = {...}`). A parameter `int m[][4]` (or `int m[3][4]`) is a pointer that
+  knows the sizes; `int a[]` as a parameter is an `int *`. `sizeof m` gives all elements and `sizeof m[0]` one row.
+  Not supported yet: as a `struct` field. The map and the debugger show the elements as one array.
 - **`long long`** is available only on the 64-bit targets: `windows-x64`, `windows-arm64`, `linux-x64`,
   `linux-arm64`, `macos-x64`, and `macos-arm64`.
   Types are `long long`, `unsigned long long` (also `long long int`), `long long *`, and `unsigned long long *`. A local

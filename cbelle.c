@@ -47,6 +47,11 @@
 //                array of int, unsigned, char, short or pointers, laid out as in C: each on a multiple of its size,
 //                the struct rounded up to its largest field; struct { char a; short b; int c; } 8 bytes)
 //                functions; several declarators behind one type, each with its own *: int a, b = 2, *p, c[4];
+//   dimensions   int m[3][4], short cube[2][3][4], char names[3][8], struct p grid[2][3]: global, local, static; the
+//                type is an array of all the elements (12 int), the sizes are at the variable (dim_list); m[i][j] the
+//                element i * 4 + j, m[i] the address of its row (an int *); values {{1, 2}, {3}} or flat, a string a
+//                row of chars, int m[][2] = {...}; a parameter int m[][4] is a pointer with the sizes (int a[] too);
+//                sizeof m, m[0]; not a field of a struct; the map has the elements as one array
 //   files       #include "file.c": its text in the place of the line, as in C; next to the file with the line, else
 //                in a folder of -I; only at the top level, each file once (twice is an error: C would have its
 //                definitions twice). #include <stdio.h>: a header of cBelle in the folder include of a folder of -I
@@ -2505,6 +2510,7 @@ struct sym {
     int varargs;        // a function: 1 if its parameters end with ... (only cdecl)
     int callback;       // a function with a body that Windows calls: __stdcall (windows-x86)
     int in_function;    // a static variable of a function: 1 (find_sym leaves it out; a local names it)
+    int dims, ndims;    // an array of more dimensions (int m[3][4]): its sizes in dim_list from dims on, ndims of them
 };
 struct sym *syms = 0;
 int sym_total = 0, *param_types = 0, param_total = 0;
@@ -2758,6 +2764,7 @@ int sizeof_operand();
 int is_op_at(int k, const char *s);
 
 int values_count(int k);
+int values_count_rows(int k, int row);
 
 // sizeof(type) at token: 4 for int, unsigned and each pointer, 8 for long long, 1 for char, the bytes of a struct
 // (struct name); without a type word in the parentheses the size of an expression (sizeof_operand: sizeof x,
@@ -2884,6 +2891,8 @@ int new_sym(int k, int kind, int line) {
     syms[s].offset = -1;
     syms[s].body = -1;
     syms[s].in_function = 0;
+    syms[s].dims = 0;
+    syms[s].ndims = 0;
     sym_total++;
     return s;
 }
@@ -2909,6 +2918,20 @@ int parse_params() {
         param_types[param_total] = t;
         param_total++;
         if (toks[token].kind == TK_NAME) expect_name();
+        if (is_op("[")) {
+            // int a[], int m[][4], int m[3][4]: a pointer to the first element (the body reads the sizes)
+            if (t == TY_U8) t = TY_PCHAR;
+            else t = array_type(t);
+            if (t == 0) err_here("an array parameter holds int, unsigned, char, short, long long or pointers");
+            param_types[param_total - 1] = t;
+            while (is_op("[")) {
+                while (!is_op("]")) {
+                    if (toks[token].kind == TK_EOF) err_here("\"]\" expected");
+                    token++;
+                }
+                token++;
+            }
+        }
         n++;
     }
     token++;
@@ -3039,6 +3062,48 @@ int array_size() {
     return n;
 }
 
+// The sizes of the arrays of more dimensions (int m[3][4]: 3, 4), those of each one behind the other: an array names
+// the first one (dims) and their number (ndims). Its type is that of an array of all its elements (12 int), so it lies
+// in the data and in the frame as one; an index goes through the sizes (m[i][j]: element i * 4 + j).
+int *dim_list = 0;
+int dim_total = 0;
+int dims_n = 1;             // parse_more_dims: the number of the sizes
+int dims_inner = 1;         // parse_more_dims: the product of the sizes behind the first one
+
+// the elements behind index i (from 0) of an array of nd sizes from dim_list[d] on: the product of the sizes behind i
+int dims_below(int d, int nd, int i) {
+    int p = 1;
+    for (int j = i + 1; j < nd; j++) p = p * dim_list[d + j];
+    return p;
+}
+
+// the sizes behind the first one (the [4][5] behind int m[3]; first: the first one, 0 when it is open, int m[][4]):
+// all into dim_list, their place there; dims_n their number (1: there are none, nothing is stored), dims_inner the
+// product of those behind the first
+int parse_more_dims(int first) {
+    dims_n = 1;
+    dims_inner = 1;
+    if (!is_op("[")) return 0;
+    int d = dim_total;
+    dim_list = ensure_room_int(dim_list, dim_total);
+    dim_list[dim_total] = first;
+    dim_total++;
+    while (is_op("[")) {
+        int n = array_size();
+        dim_list = ensure_room_int(dim_list, dim_total);
+        dim_list[dim_total] = n;
+        dim_total++;
+        dims_n++;
+        dims_inner = dims_inner * n;
+    }
+    return d;
+}
+
+// a field with a second size (int m[3][4]): not there yet
+void no_field_dims() {
+    if (is_op("[")) err_here("an array of more dimensions is not a field yet: int m[12], m[i * 4 + j]");
+}
+
 // field f has 8 bytes (a long long, unsigned long long) or is an array of them: on a multiple of 8 in its struct
 int eight_byte_field(int f) {
     int t = fdefs[f].type;
@@ -3093,8 +3158,16 @@ int block_slots_beyond(int k) {
             int count = 0;
             if (is_op("[")) {
                 token++;
-                if (is_op("]") && is_op_at(token + 1, "=")) count = values_count(token + 1);
-                else count = const_expr();
+                int open_first = is_op("]") && (is_op_at(token + 1, "=") || is_op_at(token + 1, "["));
+                if (!open_first) count = const_expr();
+                // the sizes behind the first one (int m[3][4]): all the elements
+                int inner = 1;
+                while (is_op("]") && is_op_at(token + 1, "[")) {
+                    token += 2;
+                    inner = inner * const_expr();
+                }
+                if (open_first) count = values_count_rows(token + 1, inner);
+                else count = count * inner;
                 if (count < 1) count = 1;
             }
             // an array of pointers: a word each
@@ -3181,6 +3254,7 @@ int struct_body(int k) {
                     t = TY_PCHAR;
                     if (short_base(base)) t = array_type(base);
                     count = array_size();
+                    no_field_dims();
                     bytes = count * step;
                 } else {
                     // (as access_size: 1 a char, 2 an unsigned short, 3 a short)
@@ -3201,6 +3275,7 @@ int struct_body(int k) {
                     if (array_type(t) == 0) err_here("an array holds int, unsigned or char");
                     t = array_type(t);
                     count = array_size();
+                    no_field_dims();
                     bytes = count * bytes;
                     if (t == TY_PI64 || t == TY_PU64) step = 8;
                 }
@@ -3342,6 +3417,29 @@ int values_count(int k) {
     return n + item;
 }
 
+// values_count of an array of more dimensions with row elements behind its first index (int m[][3] = {{1, 2}, {3}}:
+// 6): an inner { } (or a string, a row of chars) takes a whole row from a multiple of row on, the rest one element
+int values_count_rows(int k, int row) {
+    if (row == 1) return values_count(k);
+    k++;
+    if (!is_op_at(k, "{")) return 0;
+    k++;
+    int n = 0;
+    while (toks[k].kind != TK_EOF && !is_op_at(k, "}")) {
+        if (is_op_at(k, "{") || toks[k].kind == TK_STRING) n = (n + row - 1) / row * row + row;
+        else n++;
+        // on to the "," or the "}" behind the value
+        int depth = 0;
+        while (toks[k].kind != TK_EOF && !(depth == 0 && (is_op_at(k, ",") || is_op_at(k, "}")))) {
+            if (is_op_at(k, "(") || is_op_at(k, "[") || is_op_at(k, "{")) depth++;
+            else if (is_op_at(k, ")") || is_op_at(k, "]") || is_op_at(k, "}")) depth--;
+            k++;
+        }
+        if (is_op_at(k, ",")) k++;
+    }
+    return (n + row - 1) / row * row;
+}
+
 // A string as the value of a pointer of the top level (char *msg = "hi"; char *names[] = {"a", "b"}): its word in the
 // data is 0, and main stores the address of the string there at its start, with the code of names[1] = "b"
 // (emit_pointer_values); so each back end puts the address in as it does in code. values_sym: the symbol whose values
@@ -3353,6 +3451,8 @@ struct pointer_value *pointer_values = 0;
 int pointer_value_count = 0;
 int values_sym = -1;
 int static_now = 0;
+// the sizes of the array whose values are read (dims, ndims as in struct sym; values_nd 0: one dimension)
+int values_dims = 0, values_nd = 0;
 
 // the string at token as the value of element index of the global values_sym (k: its name, for a message)
 void add_pointer_value(int k, int index) {
@@ -3372,6 +3472,71 @@ void add_pointer_value(int k, int index) {
 // its count. A value is a constant, as at the top level of C (also in a local char array; a local array of int,
 // unsigned or long long takes any expression: local_block); a char array also takes a string (char s[] = "abc": 4
 // elements; char s[3] = "abc": without the 0, as in C).
+// an element 0 of size bytes behind array_bytes
+void zero_value(int size) {
+    if (size == 8) {
+        array_value(0, 4);
+        array_value(0, 4);
+    } else array_value(0, size);
+}
+
+// elements 0 behind the n elements of array_bytes up to a multiple of row: the new n
+int values_pad(int n, int row, int size) {
+    while (n % row != 0) {
+        zero_value(size);
+        n++;
+    }
+    return n;
+}
+
+// The values in { } at token of array k (type t, elements of size bytes) on level (0 the whole array; of the sizes
+// values_dims, values_nd): each a constant, or on an inner level an inner { } (a char array also a string) that takes
+// a row from a multiple of its size, the rest of the row 0, as in C. limit: the elements there are room for (0: any),
+// at: the element of the whole array the first one is.
+// Their bytes behind array_bytes; the number of the elements.
+int values_in_braces(int k, int t, int size, int level, int limit, int at) {
+    if (!is_op("{")) err_name(k, ": the values of an array stand in { }: int t[] = {1, 2, 3}");
+    token++;
+    int n = 0, row = 1;
+    if (values_nd > 1 && level + 1 < values_nd) row = dims_below(values_dims, values_nd, level);
+    while (!is_op("}")) {
+        if (limit > 0 && n >= limit) err_name(k, ": more values than elements");
+        int string_row = t == TY_PCHAR && toks[token].kind == TK_STRING && level + 2 == values_nd;
+        if (row > 1 && (is_op("{") || string_row)) {
+            n = values_pad(n, row, size);
+            if (limit > 0 && n >= limit) err_name(k, ": more values than elements");
+            int m = 0;
+            if (string_row) {
+                int s = token, length = toks[s].length;
+                if (length > row) err_name(k, ": the string is longer than the array");
+                for (int i = 0; i < length; i++) array_byte(pool[toks[s].start + i]);
+                token++;
+                m = length;
+            } else m = values_in_braces(k, t, size, level + 1, row, at + n);
+            if (m == 0) {
+                zero_value(size);
+                m = 1;
+            }
+            n = values_pad(n + m, row, size);
+        } else {
+            if (t == TY_PCHAR + TY_DEEP && toks[token].kind == TK_STRING) {
+                // a string in an array of char *: main puts its address in
+                add_pointer_value(k, at + n);
+                array_value(0, 4);
+            } else if (size == 8) {
+                wide_value();
+                array_value(wide_low, 4);
+                array_value(wide_high, 4);
+            } else array_value((unsigned)const_expr(), size);
+            n++;
+        }
+        if (!is_op(",")) break;
+        token++;
+    }
+    expect("}");
+    return n;
+}
+
 int array_values(int k, int t, int count) {
     expect("=");
     if (has_struct(t)) err_name(k, ": a struct gets its values one by one (there is no = { ... } for it yet)");
@@ -3386,26 +3551,9 @@ int array_values(int k, int t, int count) {
         if (count > 0 && length > count) err_name(k, ": the string is longer than the array");
         for (int i = 0; i < length; i++) array_byte(pool[toks[s].start + i]);
         n = length;
-    } else {
-        if (!is_op("{")) err_name(k, ": the values of an array stand in { }: int t[] = {1, 2, 3}");
-        token++;
-        while (!is_op("}")) {
-            if (count > 0 && n >= count) err_name(k, ": more values than elements");
-            if (t == TY_PCHAR + TY_DEEP && toks[token].kind == TK_STRING) {
-                // a string in an array of char *: main puts its address in
-                add_pointer_value(k, n);
-                array_value(0, 4);
-            } else if (size == 8) {
-                wide_value();
-                array_value(wide_low, 4);
-                array_value(wide_high, 4);
-            } else array_value((unsigned)const_expr(), size);
-            n++;
-            if (!is_op(",")) break;
-            token++;
-        }
-        expect("}");
-    }
+    } else n = values_in_braces(k, t, size, 0, count, 0);
+    // an open first size of an array of more dimensions: whole rows
+    if (count == 0 && values_nd > 1) n = values_pad(n, dims_below(values_dims, values_nd, 0), size);
     if (count == 0) count = n + (t == TY_PCHAR && toks[token - 1].kind == TK_STRING);
     if (count == 0) err_name(k, ": an array has at least one element");
     while (array_bytes_length < start + count * size) array_byte(0);
@@ -3416,15 +3564,28 @@ int array_values(int k, int t, int count) {
 // (value) and the number of their bytes (high; 0: an array without values, all 0 at the start)
 void parse_array_size(int s) {
     syms[s].kind = SK_ARRAY;
-    if (is_op_at(token + 1, "]") && is_op_at(token + 2, "=")) {
+    int open_first = is_op_at(token + 1, "]") && (is_op_at(token + 2, "=") || is_op_at(token + 2, "["));
+    if (open_first) {
         token += 2;
         syms[s].count = 0;
     } else syms[s].count = array_size();
+    // int m[3][4]: 12 elements, the sizes at the symbol
+    int d = parse_more_dims(syms[s].count);
+    if (dims_n > 1) {
+        syms[s].dims = d;
+        syms[s].ndims = dims_n;
+        syms[s].count = syms[s].count * dims_inner;
+        if (open_first && !is_op("=")) err_here("an open first size takes values: int m[][2] = {{1, 2}, {3, 4}}");
+    }
     if (is_op("=")) {
         syms[s].value = array_bytes_length;
         values_sym = s;
+        values_dims = syms[s].dims;
+        values_nd = syms[s].ndims;
         syms[s].count = array_values(syms[s].name, syms[s].type, syms[s].count);
+        values_nd = 0;
         syms[s].high = array_bytes_length - syms[s].value;
+        if (syms[s].ndims > 1) dim_list[d] = syms[s].count / dims_below(d, syms[s].ndims, 0);
     }
 }
 
@@ -6965,6 +7126,7 @@ struct local {
     int slots;          // an array, a struct: its slots of 4 bytes one behind the other (else 0)
     int count;          // an array: its elements (its type is that of a pointer to them: char buf[80] TY_PCHAR)
     int global;         // a static variable (offset 0): its symbol, a global with the name of a local; else -1
+    int dims, ndims;    // an array of more dimensions, also a parameter int m[][4]: as in struct sym
 };
 struct local *locals = 0;
 int local_count = 0, local_slots = 0;
@@ -7420,6 +7582,10 @@ int call_func(int s) {
     return value_type(syms[s].type);
 }
 
+// the name emit_name loaded last (its token) when it is an array of more dimensions, its sizes (dims, ndims); postfix
+// takes them for the chain behind that name
+int dims_token = -1, dims_at = 0, dims_count = 0;
+
 // a short variable of type t just loaded: its sign (its word holds it with zeros above); not a variable alone for an
 // operation with it in memory then (right_operand_alone)
 void small_load(int t) {
@@ -7431,6 +7597,16 @@ void small_load(int t) {
 // the value of the name of token k (local l, else symbol s) into eax; its type. An array is the address of its first
 // element.
 int emit_name(int k, int l, int s) {
+    dims_token = -1;
+    if (l >= 0 && locals[l].ndims > 1) {
+        dims_token = k;
+        dims_at = locals[l].dims;
+        dims_count = locals[l].ndims;
+    } else if (l < 0 && syms[s].ndims > 1) {
+        dims_token = k;
+        dims_at = syms[s].dims;
+        dims_count = syms[s].ndims;
+    }
     var_start = code_length;
     var_fixups = fixup_count;
     var_local = l;
@@ -7539,7 +7715,12 @@ int field_of(int n) {
 int postfix(int k, int t, int keep) {
     chain_size = 0;
     chain_fields = 0;
-    int first = token;
+    int first = token, md = 0, nd = 0;
+    if (dims_token == k) {
+        md = dims_at;
+        nd = dims_count;
+    }
+    dims_token = -1;
     if (is_struct_val(t)) {
         // a global struct: its address, the index 0
         emit_push();
@@ -7561,7 +7742,29 @@ int postfix(int k, int t, int keep) {
         }
         if (is_op("[")) {
             if (token > first && !is_pointer(t)) err_here("only a pointer or an array takes an index");
-            int size = index_of(k, t);
+            int size = index_of(k, t), row = 0, array = t;
+            if (nd > 1) {
+                // an array of more dimensions: the index of the element (m[i][j]: i * 4 + j); fewer indices give
+                // the address of the first element of their row
+                int used = 1;
+                while (used < nd && is_op("[")) {
+                    emit_operator_number('*', 1, (unsigned)dim_list[md + used]);
+                    emit_push();
+                    token++;
+                    int i = expr();
+                    if (i == TY_NONE || is_pointer(i)) err_here("the index is a number");
+                    if (wide_type(i)) err_here("the index is an int: a long long takes a cast, p[(int)i]");
+                    expect("]");
+                    emit_right_operand();
+                    emit_operator('+', 0);
+                    used++;
+                }
+                if (used < nd) {
+                    row = dims_below(md, nd, used - 1);
+                    emit_operator_number('*', 1, (unsigned)row);
+                }
+                nd = 0;
+            }
             if (has_struct(t)) {
                 // a struct of an array: the index in words; in bytes when its size is no multiple of 4 (only chars
                 // and shorts in it)
@@ -7578,6 +7781,11 @@ int postfix(int k, int t, int keep) {
                 // an element: a char or an int (both int), an unsigned, a long long (8 bytes)
                 chain_size = size;
                 t = pointed_to(t);
+            }
+            if (row > 0) {
+                // a row: the address of its first element, a pointer as the array is
+                chain_address();
+                t = array;
             }
         } else {
             int arrow = is_op("->");
@@ -7896,8 +8104,10 @@ int sizeof_operand() {
         err_here("sizeof takes a type or a variable: sizeof(int), sizeof x, sizeof p[0], sizeof *p, sizeof p->field");
     int k = token;
     token++;
-    int t = TY_NONE, n = 4, l = find_variable(k);
+    int t = TY_NONE, n = 4, l = find_variable(k), md = 0, nd = 0, used = 0;
     if (l >= 0) {
+        md = locals[l].dims;
+        nd = locals[l].ndims;
         t = locals[l].type;
         n = value_size(t);
         if (locals[l].count > 0) n = locals[l].count * element_size(t);      // an array: all its elements
@@ -7905,6 +8115,8 @@ int sizeof_operand() {
         int s = variable_sym(k);
         if (s < 0) fail_name(toks[k].line, k, " is not known");
         t = syms[s].type;
+        md = syms[s].dims;
+        nd = syms[s].ndims;
         if (syms[s].kind == SK_CONST) t = TY_NUMBER;
         else if (syms[s].kind == SK_ARRAY && has_struct(t)) n = syms[s].count * sdefs[struct_of(t)].size;
         else if (syms[s].kind == SK_ARRAY) n = syms[s].count * element_size(t);
@@ -7922,8 +8134,12 @@ int sizeof_operand() {
                 token++;
                 if (depth == 0) break;
             }
-            n = element_size(t);
-            t = pointed_to(t);
+            used++;
+            if (used < nd) n = dims_below(md, nd, used - 1) * element_size(t);     // a row: its elements
+            else {
+                n = element_size(t);
+                t = pointed_to(t);
+            }
         } else {
             int arrow = is_op("->");
             if (arrow && !is_struct_ptr(t)) err_here("-> stands behind a pointer to a struct: p->field");
@@ -8213,6 +8429,8 @@ int add_local(int k, int t, int off) {
     locals[local_count].slots = 0;
     locals[local_count].count = 0;
     locals[local_count].global = -1;
+    locals[local_count].dims = 0;
+    locals[local_count].ndims = 0;
     local_count++;
     return local_count - 1;
 }
@@ -8262,18 +8480,59 @@ int block_word(int l, int w) {
     return locals[l].offset + 4 * (locals[l].slots - 1 - w);
 }
 
+// The values in { } at token of the local array l (name k, type t: int, unsigned, long long, size bytes each) on
+// level (as values_in_braces), from element at on, limit elements at most: each expression stored into its element, an
+// inner { } a row from a multiple of its size; the number of the elements.
+int local_values(int k, int l, int t, int size, int level, int at, int limit) {
+    token++;
+    int n = 0, row = 1;
+    if (values_nd > 1 && level + 1 < values_nd) row = dims_below(values_dims, values_nd, level);
+    while (!is_op("}")) {
+        if (n >= limit) err_name(k, ": more values than elements");
+        if (row > 1 && is_op("{")) {
+            n = (n + row - 1) / row * row;
+            if (n >= limit) err_name(k, ": more values than elements");
+            local_values(k, l, t, size, level + 1, at + n, row);
+            n += row;
+        } else {
+            int r = expr();
+            msg_token_start(k);
+            check_assign(pointed_to(t), r);
+            // a long long: x64 stores it at its first word, ARM64 4 below the place of its second (a64_frame_access)
+            int w = at + n;
+            if (size == 8 && intel()) w = 2 * (at + n);
+            else if (size == 8) w = 2 * (at + n) + 1;
+            wide = size == 8;
+            emit_store_local(block_word(l, w));
+            wide = 0;
+            n++;
+        }
+        if (!is_op(",")) break;
+        token++;
+    }
+    expect("}");
+    return n;
+}
+
 // a local array or struct (char buf[80], int a[n], long long a[n], struct node s, struct node a[n]; n a constant):
 // its slots one behind the other in the frame (a long long, a struct with one: from a multiple of 8), not reused by
 // another block. An array with values (int t[] = {1, 2, 3}, char s[] = "abc") gets them at its declaration, each
 // time the code comes there: a store of each element (int, unsigned, long long: any expression), of each word of a
 // char array (its constants packed as a number). A struct gets its values one by one.
 void local_block(int base, int k, int pointers) {
-    int t = base, count = 0;
+    int t = base, count = 0, d = 0, nd = 0;
     if (is_op("[")) {
-        if (is_op_at(token + 1, "]") && is_op_at(token + 2, "=")) {
-            count = values_count(token + 2);
-            token += 2;
-        } else count = array_size();
+        int open_first = is_op_at(token + 1, "]") && (is_op_at(token + 2, "=") || is_op_at(token + 2, "["));
+        if (open_first) token += 2;
+        else count = array_size();
+        // int m[3][4]: 12 elements, the sizes at the local
+        d = parse_more_dims(count);
+        nd = dims_n;
+        if (open_first) {
+            count = values_count_rows(token, dims_inner);
+            if (nd > 1) dim_list[d] = count / dims_inner;
+        } else count = count * dims_inner;
+        if (open_first && !is_op("=")) err_here("an open first size takes values: int m[][2] = {{1, 2}, {3, 4}}");
         if (is_struct_val(base)) t = struct_ptr(struct_of(base));
         else if (base != TY_PCHAR || pointers) t = array_type(base);
     }
@@ -8284,31 +8543,31 @@ void local_block(int base, int k, int pointers) {
     int l = add_local(k, t, -4 * local_slots);
     locals[l].slots = slots;
     locals[l].count = count;
+    if (nd > 1) {
+        locals[l].dims = d;
+        locals[l].ndims = nd;
+    }
     if (!is_op("=")) return;
+    values_dims = d;
+    values_nd = 0;
+    if (nd > 1) values_nd = nd;
     if (count == 0) err_name(k, ": a struct gets its values one by one (there is no = { ... } for it yet)");
     if (t != TY_PCHAR && !short_pointer(t) && !has_struct(t) && is_op_at(token + 1, "{")) {
         // int, unsigned, long long: any expressions, as in C (int t[2] = {a, b + 1}), each stored into its element,
         // the rest 0
-        int size = 4, n = 0;
+        int size = 4;
         if (t == TY_PI64 || t == TY_PU64) size = 8;
-        token += 2;
-        while (!is_op("}")) {
-            if (n >= count) err_name(k, ": more values than elements");
-            int r = expr();
-            msg_token_start(k);
-            check_assign(pointed_to(t), r);
-            // a long long: x64 stores it at its first word, ARM64 4 below the place of its second (a64_frame_access)
-            int w = n;
-            if (size == 8 && intel()) w = 2 * n;
-            else if (size == 8) w = 2 * n + 1;
-            wide = size == 8;
-            emit_store_local(block_word(l, w));
-            wide = 0;
-            n++;
-            if (!is_op(",")) break;
-            token++;
+        token++;
+        // more dimensions: all 0 first (a row in { } leaves the rest of it 0)
+        if (nd > 1) {
+            for (int w = 0; w < slots; w++) {
+                emit_number(0);
+                emit_store_local(block_word(l, w));
+            }
         }
-        expect("}");
+        int n = local_values(k, l, t, size, 0, 0, count);
+        values_nd = 0;
+        if (nd > 1) return;
         for (int w = n * size / 4; w < slots; w++) {
             emit_number(0);
             emit_store_local(block_word(l, w));
@@ -8317,6 +8576,7 @@ void local_block(int base, int k, int pointers) {
     }
     int start = array_bytes_length;
     array_values(k, t, count);
+    values_nd = 0;
     for (int w = 0; w < slots; w++) {
         unsigned v = 0;
         for (int b = 3; b >= 0; b--) {
@@ -9165,7 +9425,18 @@ void compile_function() {
             local_slots++;
             place = -4 * local_slots;
         }
-        add_local(expect_name(), param_types[syms[s].first_param + i], place);
+        int l = add_local(expect_name(), param_types[syms[s].first_param + i], place);
+        if (is_op("[")) {
+            // int m[][4]: a pointer with the sizes behind the first one (the first one does not count)
+            int first = 1;
+            if (is_op_at(token + 1, "]")) token += 2;
+            else first = array_size();
+            int d = parse_more_dims(first);
+            if (dims_n > 1) {
+                locals[l].dims = d;
+                locals[l].ndims = dims_n;
+            }
+        }
     }
     // the arguments of ... lie above the parameters (call_varargs); va_start finds them
     if (syms[s].varargs) {
