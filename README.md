@@ -110,7 +110,7 @@ removable volumes for the Picos, which macOS asks for once.
 
 | Group | Role |
 |---|---|
-| **Front end** | Lexer with `#include`, `#define`, `#ifdef`, and `#pragma`; first pass collects declarations |
+| **Front end** | Lexer with `#include`, `#define`, `#ifdef`, `#if`, and `#pragma`; first pass collects declarations |
 | **Code generation** | One back end per architecture: Thumb, Xtensa, RISC-V, A64, x64; x86 lives in the operations the parser calls |
 | **Parser** | Second pass: reads each function and emits machine code immediately without building a syntax tree |
 | **Output** | File writers for PE, ELF, and board images, plus the debugger map |
@@ -157,12 +157,12 @@ and instructions on how to run them.
 ## Language
 
 cBelle supports a subset of C99 with 32-bit `int`: `int`, `unsigned`, `char`, pointers, `struct`, `typedef`, `enum`,
-arrays, `long long` on 64-bit targets, `#define`, `#ifdef`, and standard C statements and operators. It omits floating
-point, `goto`, and function-like macros; local arrays and structs and `&x` of a local work on every target. Every cBelle
-program matches standard C semantics with unsigned `char` (equivalent to `-funsigned-char`). Some rules are stricter
-than C: mixing `long long` and `int`, for instance, requires an explicit cast. `int` and `unsigned` mix as in C, with a
-warning where the result differs from that of two `int`s (`<`, `/`, `%` ...). See [language](docs/language.md) for the
-full specification.
+arrays, `long long` on 64-bit targets, `#define`, `#ifdef`, `#if`, and standard C statements and operators. It omits
+floating point, `goto`, and function-like macros; local arrays and structs and `&x` of a local work on every target.
+Every cBelle program matches standard C semantics with unsigned `char` (equivalent to `-funsigned-char`). Some rules are
+stricter than C: mixing `long long` and `int`, for instance, requires an explicit cast. `int` and `unsigned` mix as in
+C, with a warning where the result differs from that of two `int`s (`<`, `/`, `%` ...). See [language](docs/language.md)
+for the full specification.
 
 ## Examples
 
