@@ -129,8 +129,10 @@ as on Windows.
   WORD32;`) and identical redefinitions are allowed. Typedefs of arrays or functions are not supported, and neither is a
   pointer to a pointer such as `LPSTR *p`. The map records the underlying type (such as `unsigned` rather than `DWORD`).
   `unsigned char` matches `char`, which is unsigned in cBelle.
-- **Conditional compilation:** `#define NAME` (without value), `#ifdef NAME`, `#ifndef NAME`, `#else`, and `#endif`,
-  including nested blocks. Skipped branches are not tokenized or parsed (so `#include` or `#pragma` inside them are
+- **Conditional compilation:** `#define NAME` (without value), `#ifdef NAME`, `#ifndef NAME`, `#if` and `#elif`
+  with a condition, `#else`, and `#endif`, including nested blocks. Conditions use C's integer operators, numbers,
+  character constants, `defined(NAME)` and `defined NAME`; value macros expand in place, cBelle's predefined names are
+  1 and unknown names 0. Arithmetic is 32-bit `int` (C uses `intmax_t`), and `&&`, `||` and `?:` short-circuit. Skipped branches are not tokenized or parsed (so `#include` or `#pragma` inside them are
   skipped), though line numbers still increment. Each `#ifdef` must close with `#endif` in the same file. cBelle
   predefines `__CBELLE__`, standard system macros (`_WIN32`, `_WIN64`, `__linux__`, `__i386__`, `__x86_64__`,
   `__aarch64__`, `__arm__` for ARM Linux and Picos, `__xtensa__`, `__riscv`), and `CBELLE_` plus the uppercase target
@@ -157,7 +159,7 @@ as on Windows.
   `sizeof p->name` yields the field size, and a pointer yields the pointee `struct` size. The operand is not evaluated
   and emits no code.
 - **Omitted features:** preprocessor directives other than `#include`, `#define`, conditionals, and `#pragma import`,
-  `target`, `at`, and `subsystem`; function-like macros, `#undef`, `#if`, `#elif`; typedefs for arrays or functions;
+  `target`, `at`, and `subsystem`; function-like macros, `#undef`; typedefs for arrays or functions;
   `goto`; comma expressions outside `for`; `sizeof` on expressions like `sizeof(a + 1)`;
   floating point; passing, copying, or returning `struct` values; 1-byte `char` `struct` fields; `= { ... }` for a
   `struct`.

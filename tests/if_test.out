@@ -1,0 +1,21 @@
+1: read
+0: else
+order of * and +
+#define 1 + 2 read in place: SUM * 3 is 7
+values inside values
+hex, octal, a suffix, characters
+unary operators
+bits
+division
+comparisons
+?:
+defined
+an unknown name is 0
+0 && 1 / 0
+1 || 1 / 0
+0 ? 1 / 0 : 5
+level 3
+#else behind #elif
+#elif behind #ifdef
+nested groups
+inner #elif

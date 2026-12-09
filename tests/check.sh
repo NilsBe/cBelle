@@ -121,11 +121,11 @@ cmp "$T/console_test_m8a" "$T/console_test_m8c"
 
 # The programs of Linux for target $1 into $T/<name>_$2 (from the gcc build); with $3 they run, through $4 (an
 # emulator, or nothing): board_test, struct_test, stage_a_test, locals_test, assign_test, values_test, static_test,
-# console_test give their .out, the tests of the libraries the text of their line "// output:", the examples hello,
-# args, runs their "// expect-output:" lines.
+# if_test, console_test give their .out, the tests of the libraries the text of their line "// output:", the examples
+# hello, args, runs their "// expect-output:" lines.
 linux_check() {
     L="-I lib/linux/ -I lib/"  # with the / at the end: else cbelle puts a \ between a folder and a name
-    P="board_test struct_test stage_a_test locals_test assign_test values_test static_test"
+    P="board_test struct_test stage_a_test locals_test assign_test values_test static_test if_test"
     for p in $P console_test; do
         "$T/cbelle_a" tests/$p.c "$T/${p}_$2" --target $1 $L
     done
@@ -452,7 +452,7 @@ else
 fi
 
 echo "14. wasm32-wasi: bin/cbelle.wasm is the one of cbelle.c; test.c (the output of gcc), hello.c, args.c (with two"
-echo "    arguments), board_test.c, struct_test.c, stage_a_test.c, locals_test.c, assign_test.c, values_test.c, static_test.c, console_test.c, malloc_test.c and"
+echo "    arguments), board_test.c, struct_test.c, stage_a_test.c, locals_test.c, assign_test.c, values_test.c, static_test.c, if_test.c, console_test.c, malloc_test.c and"
 echo "    heap_test.c in node"
 echo "    (node:wasi, tests/wasm_run.mjs); cbelle.wasm in node translates cbelle.c into the cbelle.exe of stage B and"
 echo "    into itself; the page of web/ (web/test_web.mjs: its examples and the same two fixed points)"
@@ -461,7 +461,7 @@ cmp bin/cbelle.wasm "$T/cbelle.wasm" || { echo "bin/cbelle.wasm is not the one o
 EXC=../examples/common
 [ -f $EXC/hello.c ] || EXC=examples/common
 "$T/cbelle_a" tests/test.c "$T/test.wasm" --target wasm32-wasi
-for p in tests/board_test.c tests/struct_test.c tests/stage_a_test.c tests/locals_test.c tests/assign_test.c tests/values_test.c tests/static_test.c tests/console_test.c \
+for p in tests/board_test.c tests/struct_test.c tests/stage_a_test.c tests/locals_test.c tests/assign_test.c tests/values_test.c tests/static_test.c tests/if_test.c tests/console_test.c \
          tests/malloc_test.c tests/heap_test.c $EXC/hello.c $EXC/args.c; do
     # (with the / at the end, as in step 7b: else cbelle_a puts a \ between a folder and a name)
     "$T/cbelle_a" $p "$T/$(basename $p .c).wasm" --target wasm32-wasi -I lib/wasi/ -I lib/
@@ -474,7 +474,7 @@ if command -v node > /dev/null && node -e "$NODE_OK" 2> /dev/null; then
     set -e
     [ "$G" = "$TEST_RC" ] || { echo "test.wasm: exit code $G, $TEST_RC wanted"; exit 1; }
     cmp "$T/gcc.out" "$T/test.wasm.out"
-    for b in board_test struct_test stage_a_test locals_test assign_test values_test static_test; do
+    for b in board_test struct_test stage_a_test locals_test assign_test values_test static_test if_test; do
         node tests/wasm_run.mjs "$T/$b.wasm" > "$T/$b.wasm.out"
         tr -d '\r' < tests/$b.out | cmp - "$T/$b.wasm.out"
     done

@@ -66,8 +66,8 @@
 //   boards       #pragma target pico (or another name of --target): the system the program is for. A board has
 //                no DLLs: "#pragma at <address>" above the declaration of a function without a body puts it there
 //                (the console of the Pico: #pragma at 0x20039E20 / void put_char(int c);).
-//   switches     #define NAME, #ifdef NAME, #ifndef NAME, #else, #endif: a group the condition leaves out is not
-//                read. cbelle defines __CBELLE__, the names of gcc for the system (_WIN32, _WIN64, __linux__,
+//   switches     #define NAME, #ifdef NAME, #ifndef NAME, #if / #elif with a condition (defined, numbers, C's
+//                operators), #else, #endif: a group the condition leaves out is not read. cbelle defines __CBELLE__, the names of gcc for the system (_WIN32, _WIN64, __linux__,
 //                __i386__, __x86_64__, __aarch64__, __arm__, __xtensa__, __riscv) and CBELLE_ with the target in
 //                capitals (CBELLE_WINDOWS_X86, CBELLE_LINUX_ARM, CBELLE_PICO2, CBELLE_ESP32S3)
 //   #define      #define PORT 23457, #define NAME "asmodbg", #define MASK (A | B): from there on the name stands for
@@ -91,7 +91,7 @@
 //                while ((c = s[i]) != 0), p[n++] = c, *p++ = c, c = *p++, ++x (as in C; an expression alone as a
 //                statement only as an assignment or a call)
 //   not there    the preprocessor (but #include "...", #define, the switches and #pragma import, target, at), macros
-//                with parameters, #if, #elif, goto,
+//                with parameters, goto,
 //                floats, a struct as a value (copied, passed, returned), a field of one char, the comma operator
 //                (but in the init and step of for)
 //   warnings     int with unsigned in < <= > >= / %: the int becomes an unsigned, as in C (-1 a large number)
@@ -1692,6 +1692,7 @@ int lex_at(int i, int line) {
 enum { COND_ROOM = 32, DEFINE_DEPTH = 16 };
 struct cond {
     int line, negated, has_else;
+    int taken;          // a group of it was read (#if, #elif: one at most; #else only without one)
 };
 struct cond conds[COND_ROOM];
 int cond_count = 0, cond_skip = 0, cond_base = 0;
@@ -1823,10 +1824,14 @@ int lex_ifdef(int i, int line, int negated) {
     conds[cond_count].line = line;
     conds[cond_count].negated = negated;
     conds[cond_count].has_else = 0;
+    conds[cond_count].taken = 1;
     cond_count++;
     if (cond_skip == 0) {
         target_asked = 1;
-        if (is_defined(i, stop - i) == negated) cond_skip = cond_count;
+        if (is_defined(i, stop - i) == negated) {
+            cond_skip = cond_count;
+            conds[cond_count - 1].taken = 0;
+        }
     }
     return end;
 }
@@ -1843,20 +1848,299 @@ int lex_else_endif(int i, int line, int is_endif) {
     }
     if (conds[cond_count - 1].has_else) fail(line, "a second #else of one #ifdef");
     conds[cond_count - 1].has_else = 1;
-    if (cond_skip == cond_count) cond_skip = 0;
+    if (cond_skip == cond_count && !conds[cond_count - 1].taken) cond_skip = 0;
     else if (cond_skip == 0) cond_skip = cond_count;
     return i;
 }
 
+// ---------- #if and #elif: a condition the lexer computes ----------
+// The condition is read from the source, not from the tokens (its line does not become tokens of the program):
+// pp_next reads its next token into pp_kind (PP_END, PP_NUMBER, PP_NAME, PP_OP), pp_value, pp_start and pp_length.
+// A name with a #define value is replaced by its value, read in place as C does (#define N 1 + 2 makes N * 3 7); not
+// behind defined. A name of cbelle (_WIN32, __CBELLE__) is 1, as gcc defines them; another name is 0, as in C. The
+// values are int (C computes with intmax_t, 64 bits). pp_end: the end of the value being read (-1: the line itself),
+// pp_back and pp_stop: the place behind a name whose value is read and the end around it; pp_dead > 0: the part is
+// not computed (behind a 0 &&, a 1 ||, the other side of ?:), where a division by 0 gives 0.
+enum { PP_END = 0, PP_NUMBER = 1, PP_NAME = 2, PP_OP = 3 };
+int pp_at = 0, pp_end = -1, pp_line = 0, pp_kind = 0, pp_value = 0, pp_start = 0, pp_length = 0;
+int pp_frames = 0, pp_dead = 0;
+int pp_back[DEFINE_DEPTH], pp_stop[DEFINE_DEPTH];
+
+// on behind blanks and /* */, out of each value that ends
+void pp_blanks() {
+    while (1) {
+        if (pp_end >= 0 && pp_at >= pp_end) {
+            pp_frames--;
+            pp_at = pp_back[pp_frames];
+            pp_end = pp_stop[pp_frames];
+        } else if (source[pp_at] == ' ' || source[pp_at] == '\t') pp_at++;
+        else if (source[pp_at] == '/' && source[pp_at + 1] == '*') {
+            int k = pp_at + 2;
+            while (source[k] != 0 && source[k] != '\n' && source[k] != '\r'
+                   && !(source[k] == '*' && source[k + 1] == '/'))
+                k++;
+            if (source[k] != '*') fail(pp_line, "a comment /* */ in the line of an #if ends on its line");
+            pp_at = k + 2;
+        } else return;
+    }
+}
+
+// the next token of the condition; a name with a value is replaced by it when expand is 1
+void pp_next(int expand) {
+    pp_blanks();
+    int c = source[pp_at];
+    pp_start = pp_at;
+    if (c == 0 || c == '\n' || c == '\r' || (c == '/' && source[pp_at + 1] == '/')) {
+        pp_kind = PP_END;
+        return;
+    }
+    if (is_alpha(c)) {
+        while (is_name_char(source[pp_at])) pp_at++;
+        pp_length = pp_at - pp_start;
+        int d = find_define(pp_start, pp_length);
+        if (expand && d >= 0 && define_value[d] >= 0) {
+            if (pp_frames >= DEFINE_DEPTH) fail(pp_line, "#if: the values of #define inside 16 others");
+            pp_back[pp_frames] = pp_at;
+            pp_stop[pp_frames] = pp_end;
+            pp_frames++;
+            pp_at = define_value[d];
+            pp_end = define_value_end[d];
+            pp_next(1);
+            return;
+        }
+        pp_kind = PP_NAME;
+        return;
+    }
+    pp_kind = PP_NUMBER;
+    if (is_digit(c)) {
+        unsigned v = 0;
+        if (c == '0' && (source[pp_at + 1] == 'x' || source[pp_at + 1] == 'X')) {
+            pp_at += 2;
+            if (!is_hex(source[pp_at])) fail(pp_line, "#if: 0x without hex digits");
+            while (is_hex(source[pp_at])) v = v * 16 + (unsigned)hex_value(source[pp_at++]);
+        } else if (c == '0') {
+            while (source[pp_at] >= '0' && source[pp_at] <= '7') v = v * 8 + (unsigned)(source[pp_at++] - '0');
+        } else {
+            while (is_digit(source[pp_at])) v = v * 10 + (unsigned)(source[pp_at++] - '0');
+        }
+        while (char_in(source[pp_at], "uUlL")) pp_at++;
+        if (is_name_char(source[pp_at])) fail(pp_line, "#if: a number with letters behind it");
+        pp_value = (int)v;
+        return;
+    }
+    if (c == '\'') {
+        // a character: 'a', '\n', '\t', '\r', '\0', '\\', '\''
+        pp_at++;
+        int v = source[pp_at] & 255;
+        if (v == '\\') {
+            pp_at++;
+            v = source[pp_at];
+            if (v == 'n') v = 10;
+            else if (v == 't') v = 9;
+            else if (v == 'r') v = 13;
+            else if (v == '0') v = 0;
+        }
+        pp_at++;
+        if (source[pp_at] != '\'') fail(pp_line, "#if: a character in ' ' (one, or an escape \\n \\t \\r \\0)");
+        pp_at++;
+        pp_value = v;
+        return;
+    }
+    pp_kind = PP_OP;
+    pp_length = 1;
+    int d = source[pp_at + 1];
+    if ((c == '&' && d == '&') || (c == '|' && d == '|') || (d == '=' && char_in(c, "=!<>")) ||
+        (c == '<' && d == '<') || (c == '>' && d == '>'))
+        pp_length = 2;
+    else if (!char_in(c, "()!~-+*/%<>&|^?:")) fail(pp_line, "#if: a character that is no part of a condition");
+    pp_at += pp_length;
+}
+
+// the token is one of the operators of the list (each with a blank behind it)
+int pp_in(const char *list) {
+    if (pp_kind != PP_OP) return 0;
+    for (int i = 0; list[i] != 0; i++) {
+        int n = 0;
+        while (list[i + n] != ' ') n++;
+        if (n == pp_length && same_chars(source + pp_start, list + i, n)) return 1;
+        i += n;
+    }
+    return 0;
+}
+
+// the operators of each level, the one that binds weakest first (as in C)
+const char *pp_operators(int level) {
+    if (level == 0) return "|| ";
+    if (level == 1) return "&& ";
+    if (level == 2) return "| ";
+    if (level == 3) return "^ ";
+    if (level == 4) return "& ";
+    if (level == 5) return "== != ";
+    if (level == 6) return "< <= > >= ";
+    if (level == 7) return "<< >> ";
+    if (level == 8) return "+ - ";
+    return "* / % ";
+}
+
+int pp_condition();
+
+// a value: a number, a character, (condition), defined NAME, defined(NAME), a name; with ! ~ - + in front
+int pp_unary() {
+    if (pp_in("! ~ - + ")) {
+        int op = source[pp_start];
+        pp_next(1);
+        int v = pp_unary();
+        if (op == '!') return v == 0;
+        if (op == '~') return ~v;
+        if (op == '-') return (int)(0u - (unsigned)v);
+        return v;
+    }
+    int v = 0;
+    if (pp_in("( ")) {
+        pp_next(1);
+        v = pp_condition();
+        if (!pp_in(") ")) fail(pp_line, "#if: \")\" expected");
+    } else if (pp_kind == PP_NUMBER) v = pp_value;
+    else if (pp_kind == PP_NAME && pp_length == 7 && same_chars(source + pp_start, "defined", 7)) {
+        pp_next(0);
+        int paren = pp_in("( ");
+        if (paren) pp_next(0);
+        if (pp_kind != PP_NAME) fail(pp_line, "defined needs a name: defined(_WIN32), defined FAST");
+        v = is_defined(pp_start, pp_length);
+        if (paren) {
+            pp_next(1);
+            if (!pp_in(") ")) fail(pp_line, "#if: \")\" expected behind defined(NAME");
+        }
+    } else if (pp_kind == PP_NAME) {
+        // a name without a value: 1 for a name of cbelle (as gcc has _WIN32 1), else 0 (C: a name it does not know)
+        if (find_define(pp_start, pp_length) >= 0)
+            fail(pp_line, "#if: a name of #define without a value (defined(NAME) asks for it)");
+        v = predefined(source + pp_start, pp_length);
+    } else if (pp_kind == PP_END) fail(pp_line, "#if: the condition ends too early");
+    else fail(pp_line, "#if: a value expected");
+    pp_next(1);
+    return v;
+}
+
+// a op b, op the text at s (one or two characters)
+int pp_apply(const char *s, int n, int a, int b) {
+    int c = s[0];
+    if (n == 2 && s[1] == c && (c == '|' || c == '&')) return c == '|' ? (a != 0 || b != 0) : (a != 0 && b != 0);
+    if (n == 2 && c == '<' && s[1] == '<') return (int)((unsigned)a << (b & 31));
+    if (n == 2 && c == '>' && s[1] == '>') return a >> (b & 31);
+    if (n == 2) {
+        if (c == '=') return a == b;
+        if (c == '!') return a != b;
+        if (c == '<') return a <= b;
+        return a >= b;
+    }
+    if (c == '|') return a | b;
+    if (c == '^') return a ^ b;
+    if (c == '&') return a & b;
+    if (c == '<') return a < b;
+    if (c == '>') return a > b;
+    if (c == '+') return (int)((unsigned)a + (unsigned)b);
+    if (c == '-') return (int)((unsigned)a - (unsigned)b);
+    if (c == '*') return (int)((unsigned)a * (unsigned)b);
+    if (b == 0) {
+        if (pp_dead > 0) return 0;
+        fail(pp_line, "#if: a division by 0");
+    }
+    if (b == -1) return c == '/' ? (int)(0u - (unsigned)a) : 0;
+    if (c == '/') return a / b;
+    return a % b;
+}
+
+// the operators of level and below; behind a 0 && or a 1 || the right side is not computed
+int pp_level(int level) {
+    if (level > 9) return pp_unary();
+    int a = pp_level(level + 1);
+    while (pp_in(pp_operators(level))) {
+        int at = pp_start, n = pp_length;
+        int dead = (level == 0 && a != 0) || (level == 1 && a == 0);
+        pp_next(1);
+        pp_dead += dead;
+        int b = pp_level(level + 1);
+        pp_dead -= dead;
+        a = pp_apply(source + at, n, a, b);
+    }
+    return a;
+}
+
+// a condition, also c ? a : b
+int pp_condition() {
+    int c = pp_level(0);
+    if (!pp_in("? ")) return c;
+    pp_next(1);
+    pp_dead += c == 0;
+    int a = pp_condition();
+    pp_dead -= c == 0;
+    if (!pp_in(": ")) fail(pp_line, "#if: ? without its :");
+    pp_next(1);
+    pp_dead += c != 0;
+    int b = pp_condition();
+    pp_dead -= c != 0;
+    if (c != 0) return a;
+    return b;
+}
+
+// the condition of the #if or #elif at source[i] (behind the word): 1 or 0; pp_start: the end of its line
+int pp_line_value(int i, int line) {
+    pp_at = i;
+    pp_end = -1;
+    pp_frames = 0;
+    pp_dead = 0;
+    pp_line = line;
+    target_asked = 1;
+    pp_next(1);
+    if (pp_kind == PP_END) fail(line, "#if and #elif need a condition: #if N > 2, #if defined(_WIN32)");
+    int v = pp_condition();
+    if (pp_kind != PP_END) fail(line, "#if: more text behind the condition");
+    return v != 0;
+}
+
+// "#if condition" at source[i] (behind the word): its group is read when the condition is not 0; in a group that is
+// left out it is not computed. The index behind the line (in a group left out: behind the word).
+int lex_if(int i, int line) {
+    if (cond_count >= COND_ROOM) fail(line, "#ifdef inside 32 others");
+    conds[cond_count].line = line;
+    conds[cond_count].negated = 2;         // (an #if: for the message when its #endif is missing)
+    conds[cond_count].has_else = 0;
+    conds[cond_count].taken = 0;
+    cond_count++;
+    if (cond_skip > 0) return i;
+    if (pp_line_value(i, line)) conds[cond_count - 1].taken = 1;
+    else cond_skip = cond_count;
+    return pp_start;
+}
+
+// "#elif condition" of the last open #if (or #ifdef) of the file: its group is read when no group above was and the
+// condition is not 0; it is computed only then. The index behind the line (or behind the word).
+int lex_elif(int i, int line) {
+    if (cond_count <= cond_base) fail(line, "#elif without #if");
+    struct cond *c = &conds[cond_count - 1];
+    if (c->has_else) fail(line, "#elif behind the #else of its #if");
+    if (cond_skip > 0 && cond_skip < cond_count) return i;      // the group around it is left out
+    if (c->taken) {
+        cond_skip = cond_count;
+        return i;
+    }
+    if (pp_line_value(i, line)) {
+        c->taken = 1;
+        cond_skip = 0;
+    }
+    return pp_start;
+}
+
 // A line with # (the # at source[i], at the start of its line): #include "file" (lex_include), the switches #define,
-// #ifdef, #ifndef, #else, #endif, "#pragma target <board>" (lex_target), "#pragma at <address>" (lex_at), or
+// #if, #elif, #ifdef, #ifndef, #else, #endif, "#pragma target <board>" (lex_target), "#pragma at <address>" (lex_at), or
 // "#pragma import <file> [cdecl]": a token TK_PRAGMA, its text the name of the file, its value 1 with cdecl. C ignores
 // a #pragma it does not know, so the program stays C. Every other line with # is an error: there is no preprocessor.
-// In a group an #ifdef leaves out only the switches #ifdef, #ifndef, #else, #endif count. The index behind the line,
+// In a group an #ifdef leaves out only the switches #if, #elif, #ifdef, #ifndef, #else, #endif count. The index behind the line,
 // or behind the # in a group that is left out.
 int lex_directive(int i, int line) {
-    const char *form = "no preprocessor: of the lines with # only #include \"file\", #define, #ifdef, #ifndef, "
-                       "#else, #endif and #pragma import, target, at, subsystem";
+    const char *form = "no preprocessor: of the lines with # only #include \"file\", #define, #if, #elif, #ifdef, "
+                       "#ifndef, #else, #endif and #pragma import, target, at, subsystem";
     for (int b = i - 1; b >= files[line >> LINE_BITS].start && source[b] != '\n' && source[b] != '\r'; b--) {
         if (source[b] != ' ' && source[b] != '\t') {
             if (cond_skip > 0) return i + 1;
@@ -1864,6 +2148,8 @@ int lex_directive(int i, int line) {
         }
     }
     i = skip_blanks(i + 1);
+    if (source_word(i, "if")) return lex_if(i + 2, line);
+    if (source_word(i, "elif")) return lex_elif(i + 4, line);
     if (source_word(i, "ifdef")) return lex_ifdef(skip_blanks(i + 5), line, 0);
     if (source_word(i, "ifndef")) return lex_ifdef(skip_blanks(i + 6), line, 1);
     if (source_word(i, "else")) return lex_else_endif(i + 4, line, 0);
@@ -2009,6 +2295,7 @@ void lex_file(int f) {
     }
     if (cond_count > cond_base) {
         struct cond *last = &conds[cond_count - 1];
+        if (last->negated == 2) fail(last->line, "#if without #endif");
         fail(last->line, last->negated ? "#ifndef without #endif" : "#ifdef without #endif");
     }
     cond_base = outer_base;
