@@ -1,0 +1,40 @@
+globals 44 -25536
+gu gz 65535 0
+gn 0 0
+stored 65 32767
+gu 4464 0
+locals 255 -1
+u 65535 0
+++ 0 0
+u++ 0 0
+-- 255 -1
+u-- 65535 0
++= 44 -32768
+*= 16960 0
+s *= 25536 0
+>>= 127 0
+s >>= -1 0
+u >>= 4096 0
+as value 255 -25536
+c++ value 255 0
+s++ ++s 32767 -32767
+u-- --u 0 65534
+&r 107 0
+next_char 0 98
+twice -25536 -6
+add_u 1 700
+as_int 165536 9804459
+(char) 120 255
+(short) 22136 -1
+(unsigned short) 22136 65534
+(unsigned char) 44 86
+&c 113 113
+&s 5 0
+&s neg -7 -7
+&u 65534 65534
+sizeof c s 1 2
+sizeof u gc 2 1
+static 3 0
+compare 1 0
+mix -40000 -66
+ushort compare 1 -10000

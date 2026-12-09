@@ -31,13 +31,21 @@
 //                number that does not fit in 32 bits is a long long (hex from 0x8000000000000000 an unsigned long
 //                long), LL and ULL behind it make it one; it goes with both. (long long)i widens with the sign,
 //                (unsigned long long)u and a pointer with zeros, (int)x keeps the low half
+//   short        short and unsigned short (also short int): 2 bytes, an element of an array (short a[10], also with
+//                values) and behind a pointer (short *p), read as an int with its sign or with zeros, stored as its
+//                low 16 bits; sizeof(short) 2. A short alone is a field of a struct or a variable (below)
+//   char, short  variables alone (char c = 'a'; short s; unsigned short u;): a local, a global, static, a parameter, a
+//                return value; an int when read, each store narrows it (char c = 300: 44), so do a parameter, return
+//                and a cast ((char)x, (short)x, (unsigned short)x); in a word with zeros above (&c a char * to its
+//                byte, &s a short *); without a value 0; sizeof(c) 1, sizeof(s) 2
 //   long         an int (unsigned long an unsigned) where C gives it 32 bits: Windows, the targets of 32 bits, the
 //                boards, wasm; an error on linux-x64, linux-arm64 and macOS, where C gives it 64 bits
 //   top level    enum { A = 1, B };   int x = 5;   char *p;   int a[10];   unsigned u[4];   char text[80];
 //                unsigned *sio = (unsigned *)0xD0000000; (an address with a cast: the registers of a board)
 //                struct node { int value; struct node *next; int counts[3]; char name[8]; };  struct node g;
-//                struct node nodes[10]; (a field is an int, an unsigned or a pointer, or an array of int, unsigned or
-//                char; a struct variable or an array of them only at the top level, else a pointer)
+//                struct node nodes[10]; (a field is an int, an unsigned, a pointer, a char or a short alone, or an
+//                array of int, unsigned, char, short or pointers, laid out as in C: each on a multiple of its size,
+//                the struct rounded up to its largest field; struct { char a; short b; int c; } 8 bytes)
 //                functions; several declarators behind one type, each with its own *: int a, b = 2, *p, c[4];
 //   files       #include "file.c": its text in the place of the line, as in C; next to the file with the line, else
 //                in a folder of -I; only at the top level, each file once (twice is an error: C would have its
@@ -767,10 +775,14 @@ enum { TK_NAME = 0, TK_NUMBER = 1, TK_STRING = 2, TK_OP = 3, TK_EOF = 4, TK_PRAG
 // base of a declaration (TY_PCHAR is char alone there); a declarator makes it TY_PCHAR. The parser asks about a type
 // through is_pointer, is_struct_ptr, is_struct_val, has_struct, struct_of, pointed_to, not through these numbers.
 // t + k * TY_DEEP: the pointer t (TY_PCHAR .. TY_PU64, TY_SPTR + n) with k stars more: char ** is TY_PCHAR + TY_DEEP,
-// struct node ** TY_SPTR + n + TY_DEEP; its element is a pointer (4 bytes on every target).
+// struct node ** TY_SPTR + n + TY_DEEP; its element is a pointer (4 bytes on every target). TY_I16, TY_U16: short,
+// unsigned short, the base of a declaration (short *p, short a[10]) and the type of a variable alone; TY_PI16, TY_PU16
+// the pointers to them (an element of 2 bytes, read as an int: with its sign, with zeros). TY_U8: a char variable
+// alone. A variable of 1 or 2 bytes (small_size) lies in a word, its value with zeros above it: each store narrows it
+// (& 0xFF, & 0xFFFF), a load of a short gives its sign; its value is an int (value_type), as C widens it.
 enum { TY_NONE = 0, TY_NUMBER = 1, TY_I32 = 2, TY_U32 = 3, TY_PCHAR = 4, TY_PINT = 5, TY_PU32 = 6, TY_I64 = 7,
-       TY_U64 = 8, TY_PI64 = 9, TY_PU64 = 10, TY_N64 = 11, TY_TCHARP = 12, TY_SPTR = 1000, TY_SVAL = 2000,
-       TY_DEEP = 65536 };
+       TY_U64 = 8, TY_PI64 = 9, TY_PU64 = 10, TY_N64 = 11, TY_TCHARP = 12, TY_I16 = 13, TY_U16 = 14, TY_PI16 = 15,
+       TY_PU16 = 16, TY_U8 = 17, TY_SPTR = 1000, TY_SVAL = 2000, TY_DEEP = 65536 };
 enum { MESSAGE_ROOM = 1024 };
 char *source = 0;
 int source_length = 0;
@@ -834,16 +846,24 @@ void msg_token(int k) {
 }
 
 // ---------- structs ----------
-// The structs of the program: sdefs[n] (its name, its size in words, its fields in fdefs from first on). A field has
-// 4 bytes: an int, an unsigned, a pointer; or it is an array (count elements, type its pointer type as with an array
-// of the top level: int, unsigned, char; char rounded up to whole words). offset: its place in words.
+// The structs of the program: sdefs[n] (its name, its size, its fields in fdefs from first on), laid out as C does it:
+// each field on a multiple of its alignment (a char 1, a short 2, an int, an unsigned, a pointer 4, a long long 8), the
+// struct rounded up to its largest one (struct { char a; short b; int c; } 8 bytes, struct { char a, b, c; } 3). A
+// field is an int, an unsigned, a pointer, a long long, a char or a short alone (type TY_I32, read as an int: access
+// its access_size), or an array (count elements, type its pointer type as with an array of the top level).
 struct sdef {
     int name;       // its token
-    int words, first, fields;
+    int words;      // the words it takes as a local or a global alone: its size rounded up
+    int size;       // its bytes (sizeof), the step from one to the next in an array
+    int align;      // the alignment of its largest field
+    int first, fields;
 };
 struct fdef {
     int name;       // its token
-    int type, offset;
+    int type;
+    int offset;     // its place in words (a field on a multiple of 4: its place in bytes / 4)
+    int bytes;      // its place in bytes
+    int access;     // a char or a short alone: its access_size (1, 2, 3); else 0
     int count;      // an array: the number of its elements; else 0
 };
 struct sdef *sdefs = 0;
@@ -895,8 +915,33 @@ int struct_of(int t) {
 }
 
 int is_pointer(int t) {
-    return t == TY_PCHAR || t == TY_PINT || t == TY_PU32 || t == TY_PI64 || t == TY_PU64 || is_struct_ptr(t) ||
-           t >= TY_DEEP;
+    return t == TY_PCHAR || t == TY_PINT || t == TY_PU32 || t == TY_PI64 || t == TY_PU64 || t == TY_PI16 ||
+           t == TY_PU16 || is_struct_ptr(t) || t >= TY_DEEP;
+}
+
+// short *, unsigned short *: an element of 2 bytes
+int short_pointer(int t) {
+    return t == TY_PI16 || t == TY_PU16;
+}
+
+// short, unsigned short (the base of a declaration)
+int short_base(int t) {
+    return t == TY_I16 || t == TY_U16;
+}
+
+// a variable of 1 or 2 bytes (char c, short s, unsigned short u): as access_size 1 a char, 2 an unsigned short, 3 a
+// short; else 0
+int small_size(int t) {
+    if (t == TY_U8) return 1;
+    if (t == TY_U16) return 2;
+    if (t == TY_I16) return 3;
+    return 0;
+}
+
+// the type of the value of a variable of type t: an int for one of 1 or 2 bytes, else t
+int value_type(int t) {
+    if (small_size(t)) return TY_I32;
+    return t;
 }
 
 // a pointer to struct n
@@ -918,12 +963,17 @@ const char *type_name(int t) {
     if (t == TY_I32 || t == TY_NUMBER) return "int";
     if (t == TY_U32) return "unsigned";
     if (t == TY_PCHAR) return "char *";
+    if (t == TY_U8) return "char";
     if (t == TY_PINT) return "int *";
     if (t == TY_PU32) return "unsigned *";
     if (t == TY_I64 || t == TY_N64) return "long long";
     if (t == TY_U64) return "unsigned long long";
     if (t == TY_PI64) return "long long *";
     if (t == TY_PU64) return "unsigned long long *";
+    if (t == TY_I16) return "short";
+    if (t == TY_U16) return "unsigned short";
+    if (t == TY_PI16) return "short *";
+    if (t == TY_PU16) return "unsigned short *";
     return "void";
 }
 
@@ -2496,14 +2546,15 @@ int token_in(int k, const char *list) {
 
 // token k is a word of the language
 int is_keyword(int k) {
-    return token_in(k, "break case char continue default do else enum for goto if int long return sizeof struct "
-                       "switch typedef unsigned void while ");
+    return token_in(k, "break case char continue default do else enum for goto if int long return short sizeof "
+                       "struct switch typedef unsigned void while ");
 }
 
 // a type starts at token k: a word of a type or the name of a typedef
 int type_start(int k) {
     return toks[k].kind == TK_NAME &&
-           (token_in(k, "int unsigned char struct long ") || find_typedef(k) >= 0 || (stdarg && tok_is(k, "va_list")));
+           (token_in(k, "int unsigned char struct long short ") || find_typedef(k) >= 0 ||
+            (stdarg && tok_is(k, "va_list")));
 }
 
 // the index of the name token
@@ -2516,6 +2567,7 @@ int expect_name() {
 // the type of a variable starts here
 int is_type_word() {
     return is_word("int") || is_word("unsigned") || is_word("char") || is_word("struct") || is_word("long") ||
+           is_word("short") ||
            find_typedef(token) >= 0 || (stdarg && is_word("va_list"));
 }
 
@@ -2556,8 +2608,8 @@ int parse_long(int sign) {
 
 // The words of a type, which the declarators behind them share (int a, *p;): "int" (TY_I32), "unsigned" (TY_U32),
 // "long long" (TY_I64), "unsigned long long" (TY_U64), "char" and "unsigned char" (TY_PCHAR: char is unsigned in
-// cbelle), "struct name" (TY_SVAL + its number), the name of a typedef (its type); with allow_void also "void"
-// (TY_NONE)
+// cbelle), "short" and "unsigned short" (TY_I16, TY_U16; also with int behind it), "struct name" (TY_SVAL + its
+// number), the name of a typedef (its type); with allow_void also "void" (TY_NONE)
 int parse_base(int allow_void) {
     // va_list (#include <stdarg.h>): a char * that walks over the arguments of ..., as gcc has it on x86
     if (stdarg && is_word("va_list")) {
@@ -2578,9 +2630,19 @@ int parse_base(int allow_void) {
         return TY_I32;
     }
     if (is_word("long")) return parse_long(1);
+    if (is_word("short")) {
+        token++;
+        if (is_word("int")) token++;
+        return TY_I16;
+    }
     if (is_word("unsigned")) {
         token++;
         if (is_word("long")) return parse_long(0);
+        if (is_word("short")) {
+            token++;
+            if (is_word("int")) token++;
+            return TY_U16;
+        }
         if (is_word("char")) {
             token++;
             return TY_PCHAR;
@@ -2608,12 +2670,14 @@ int declarator_type(int base) {
         token++;
         t = struct_ptr(struct_of(base));
     } else if (base == TY_PCHAR) {
-        if (!is_op("*")) err_here("char alone is the element of an array at the top level: char *p");
+        if (!is_op("*")) return TY_U8;                  // char alone: a variable of 1 byte
         token++;
     } else if (!is_pointer(base)) {
         if (!is_op("*")) return base;
         token++;
         if (base == TY_I32) t = TY_PINT;
+        else if (base == TY_I16) t = TY_PI16;
+        else if (base == TY_U16) t = TY_PU16;
         else if (base == TY_I64) t = TY_PI64;
         else if (base == TY_U64) t = TY_PU64;
         else t = TY_PU32;
@@ -2631,6 +2695,8 @@ int array_type(int base) {
     if (is_pointer(base)) return base + TY_DEEP;      // an array of pointers (char *names[10])
     if (base == TY_I32) return TY_PINT;
     if (base == TY_U32) return TY_PU32;
+    if (base == TY_I16) return TY_PI16;
+    if (base == TY_U16) return TY_PU16;
     if (base == TY_I64) return TY_PI64;
     if (base == TY_U64) return TY_PU64;
     return 0;
@@ -2707,16 +2773,22 @@ int parse_sizeof() {
         // the name of a typedef alone: the size of its type (a struct whole)
         int t = typedef_type[d];
         token++;
-        if (is_struct_val(t)) n = 4 * sdefs[struct_of(t)].words;
+        if (is_struct_val(t)) n = sdefs[struct_of(t)].size;
         else if (t == TY_PCHAR) n = 1;
+        else if (short_base(t)) n = 2;
         else if (wide_type(t)) n = 8;
     } else if (is_word("char") && tok_is(token + 1, ")")) {
         token++;
         n = 1;
     } else if (is_word("struct") && !tok_is(token + 2, "*")) {
         token++;
-        n = 4 * sdefs[struct_named()].words;
-    } else if (wide_type(parse_type(0))) n = 8;
+        n = sdefs[struct_named()].size;
+    } else {
+        // short and unsigned short alone: 2 bytes
+        int base = parse_base(0);
+        if (short_base(base) && is_op(")")) n = 2;
+        else if (wide_type(declarator_type(base))) n = 8;
+    }
     expect(")");
     return n;
 }
@@ -2991,8 +3063,9 @@ int eight_byte_base(int base) {
 // a struct (count 0)
 int block_slots(int base, int count) {
     if (is_struct_val(base) && count == 0) return sdefs[struct_of(base)].words;
-    if (is_struct_val(base)) return count * sdefs[struct_of(base)].words;
+    if (is_struct_val(base)) return (count * sdefs[struct_of(base)].size + 3) / 4;
     if (base == TY_PCHAR) return (count + 3) / 4;
+    if (short_base(base)) return (2 * count + 3) / 4;
     if (wide_type(base)) return 2 * count;
     return count;
 }
@@ -3045,8 +3118,8 @@ int block_slots_beyond(int k) {
     return n;
 }
 
-// field f of type t (its count elements, words words) into struct n
-void add_field(int n, int f, int t, int count, int words) {
+// field f of type t (its count elements, bytes bytes; access as in fdef) into struct n, on the next multiple of step
+void add_field(int n, int f, int t, int count, int bytes, int step, int access) {
     for (int i = sdefs[n].first; i < field_total; i++) {
         if (toks_same(fdefs[i].name, f)) fail_name(toks[f].line, f, " is a field of the struct already");
     }
@@ -3054,17 +3127,21 @@ void add_field(int n, int f, int t, int count, int words) {
     fdefs[field_total].name = f;
     fdefs[field_total].type = t;
     fdefs[field_total].count = count;
-    if (eight_byte_field(field_total) && sdefs[n].words % 2 != 0) sdefs[n].words++;
-    fdefs[field_total].offset = sdefs[n].words;
+    fdefs[field_total].access = access;
+    int at = (sdefs[n].size + step - 1) / step * step;
+    fdefs[field_total].bytes = at;
+    fdefs[field_total].offset = at / 4;
     field_total++;
     sdefs[n].fields++;
-    sdefs[n].words += words;
+    sdefs[n].size = at + bytes;
+    if (step > sdefs[n].align) sdefs[n].align = step;
 }
 
 int struct_body(int k);
 
-// struct name { fields }; each field "type name;" or "type name[n];" (int, unsigned, char), several behind one type
-// (int x, y;). A field may point to its own struct (struct node *next;): the struct is known from its name on.
+// struct name { fields }; each field "type name;" or "type name[n];" (int, unsigned, char, short, long long, a
+// pointer), several behind one type (int x, y;). A field may point to its own struct (struct node *next;): the struct
+// is known from its name on.
 void parse_struct() {
     token++;
     int k = expect_name();
@@ -3084,6 +3161,8 @@ int struct_body(int k) {
     sdefs[n].name = k;
     if (k < 0) sdefs[n].name = token;
     sdefs[n].words = 0;
+    sdefs[n].size = 0;
+    sdefs[n].align = 1;
     sdefs[n].first = field_total;
     sdefs[n].fields = 0;
     struct_total++;
@@ -3092,26 +3171,41 @@ int struct_body(int k) {
         if (toks[token].kind == TK_EOF) err_here("\"}\" expected");
         int base = parse_base(0);
         while (1) {
-            int t = 0, f = 0, count = 0, words = 1;
-            if (base == TY_PCHAR && !is_op("*")) {
-                // char name[n]: n bytes, in whole words
+            int t = 0, f = 0, count = 0, bytes = 4, step = 4, access = 0;
+            if ((base == TY_PCHAR || short_base(base)) && !is_op("*")) {
+                // char c, short s alone (read as an int); char name[n], short a[n]: n elements of 1 or 2 bytes
                 f = expect_name();
-                if (!is_op("[")) err_name(f, ": a field of one char is an int (char name[n] holds characters)");
-                t = TY_PCHAR;
-                count = array_size();
-                words = (count + 3) / 4;
+                step = 1;
+                if (short_base(base)) step = 2;
+                if (is_op("[")) {
+                    t = TY_PCHAR;
+                    if (short_base(base)) t = array_type(base);
+                    count = array_size();
+                    bytes = count * step;
+                } else {
+                    // (as access_size: 1 a char, 2 an unsigned short, 3 a short)
+                    t = TY_I32;
+                    bytes = step;
+                    access = 1;
+                    if (base == TY_U16) access = 2;
+                    if (base == TY_I16) access = 3;
+                }
             } else {
                 t = declarator_type(base);
                 f = expect_name();
-                if (wide_type(t)) words = 2;
+                if (wide_type(t)) {
+                    bytes = 8;
+                    step = 8;
+                }
                 if (is_op("[")) {
                     if (array_type(t) == 0) err_here("an array holds int, unsigned or char");
                     t = array_type(t);
                     count = array_size();
-                    words = count * words;
+                    bytes = count * bytes;
+                    if (t == TY_PI64 || t == TY_PU64) step = 8;
                 }
             }
-            add_field(n, f, t, count, words);
+            add_field(n, f, t, count, bytes, step, access);
             if (!is_op(",")) break;
             token++;
         }
@@ -3120,7 +3214,8 @@ int struct_body(int k) {
     token++;
     if (sdefs[n].fields == 0 && k < 0) fail(line, "a struct has at least one field");
     if (sdefs[n].fields == 0) fail_name(toks[k].line, k, ": a struct has at least one field");
-    if (eight_byte_struct(n) && sdefs[n].words % 2 != 0) sdefs[n].words++;
+    sdefs[n].size = (sdefs[n].size + sdefs[n].align - 1) / sdefs[n].align * sdefs[n].align;
+    sdefs[n].words = (sdefs[n].size + 3) / 4;
     return n;
 }
 
@@ -3282,6 +3377,7 @@ int array_values(int k, int t, int count) {
     if (has_struct(t)) err_name(k, ": a struct gets its values one by one (there is no = { ... } for it yet)");
     int size = 4, n = 0, start = array_bytes_length;
     if (t == TY_PCHAR) size = 1;
+    if (short_pointer(t)) size = 2;
     if (t == TY_PI64 || t == TY_PU64) size = 8;
     if (toks[token].kind == TK_STRING) {
         if (t != TY_PCHAR) err_name(k, ": a string is the value of a char array only: char s[] = \"abc\"");
@@ -3336,7 +3432,7 @@ void parse_array_size(int s) {
 // int a[10], unsigned u[4], char text[80], struct node g, struct node a[n], unsigned *sio = (unsigned *)0xD0000000
 void global_declarator(int base, int line) {
     if (is_struct_val(base) && !is_op("*")) {
-        // struct name g; or struct name a[n];: its words in the data like an array of int; g alone is the struct
+        // struct name g; or struct name a[n];: in the data like an array (count the structs); g alone is the struct
         // (TY_SVAL), a the address of the first one
         int n = struct_of(base), s = new_sym(expect_name(), SK_ARRAY, line);
         syms[s].type = base;
@@ -3344,10 +3440,9 @@ void global_declarator(int base, int line) {
             parse_array_size(s);
             syms[s].type = struct_ptr(n);
         } else syms[s].count = 1;
-        syms[s].count = syms[s].count * sdefs[n].words;
         return;
     }
-    if (base == TY_PCHAR && !is_op("*")) {
+    if (base == TY_PCHAR && !is_op("*") && tok_is(token + 1, "[")) {
         // char name[n]: n bytes; the name alone is a char * to the first one
         int s = new_sym(expect_name(), SK_ARRAY, line);
         syms[s].type = TY_PCHAR;
@@ -3383,6 +3478,9 @@ void global_declarator(int base, int line) {
             cast = 1;
         }
         syms[s].value = const_expr();
+        // a char, a short: its 8 or 16 bits (with zeros above them, as a store keeps them)
+        if (small_size(t) == 1) syms[s].value = syms[s].value & 255;
+        else if (small_size(t)) syms[s].value = syms[s].value & 0xFFFF;
         const char *form = ": a pointer of the top level starts with 0, an address cast to its type or no value";
         if (is_pointer(t) && !cast && syms[s].value != 0) fail_name(line, k, form);
     }
@@ -3867,11 +3965,16 @@ void thumb_move_sp(int sub, int n) {
     }
 }
 
-// An element behind a pointer: the pointer is on the stack, the index in r0; size 1 (a char) or 4 (an int)
+// An element behind a pointer: the pointer is on the stack, the index in r0; size an access_size (1 a char, 2 and 3
+// an unsigned short and a short, 4 an int)
 void thumb_element_load(int size) {
     thumb(0xBC02);                              // pop {r1} (the pointer)
     if (size == 1) thumb(0x5C08);               // ldrb r0, [r1, r0]
-    else {
+    else if (size == 2 || size == 3) {
+        thumb(0x0040);                          // lsls r0, r0, #1
+        if (size == 2) thumb(0x5A08);           // ldrh r0, [r1, r0]
+        else thumb(0x5E08);                     // ldrsh r0, [r1, r0]
+    } else {
         thumb(0x0080);                          // lsls r0, r0, #2
         thumb(0x5808);                          // ldr r0, [r1, r0]
     }
@@ -3882,7 +3985,11 @@ void thumb_element_peek(int size) {
     thumb(0x9900);                              // ldr r1, [sp, #0]
     thumb(0x9A01);                              // ldr r2, [sp, #4]
     if (size == 1) thumb(0x5C50);               // ldrb r0, [r2, r1]
-    else {
+    else if (size == 2 || size == 3) {
+        thumb(0x004B);                          // lsls r3, r1, #1
+        if (size == 2) thumb(0x5AD0);           // ldrh r0, [r2, r3]
+        else thumb(0x5ED0);                     // ldrsh r0, [r2, r3]
+    } else {
         thumb(0x008B);                          // lsls r3, r1, #2
         thumb(0x58D0);                          // ldr r0, [r2, r3]
     }
@@ -3892,7 +3999,10 @@ void thumb_element_peek(int size) {
 void thumb_element_store(int size) {
     thumb(0xBC06);                              // pop {r1, r2} (the index, the pointer)
     if (size == 1) thumb(0x5450);               // strb r0, [r2, r1]
-    else {
+    else if (size == 2 || size == 3) {
+        thumb(0x0049);                          // lsls r1, r1, #1
+        thumb(0x5250);                          // strh r0, [r2, r1]
+    } else {
         thumb(0x0089);                          // lsls r1, r1, #2
         thumb(0x5050);                          // str r0, [r2, r1]
     }
@@ -4247,10 +4357,13 @@ void xtensa_move_sp(int sub, int n) {
     }
 }
 
-// An element behind a pointer: the pointer is on the stack, the index in a2; size 1 (a char) or 4 (an int)
+// An element behind a pointer: the pointer is on the stack, the index in a2; size an access_size (1 a char, 2 and 3
+// an unsigned short and a short, 4 an int)
 void xtensa_element_load(int size) {
     emit_hex_bytes("38 01 4B 11");                  // l32i.n a3, a1, 0; addi.n a1, a1, 4 (the pointer)
     if (size == 1) emit_hex_bytes("2A 33 22 03 00");    // add.n a3, a3, a2; l8ui a2, a3, 0
+    else if (size == 2) emit_hex_bytes("30 32 90 22 13 00");    // addx2 a3, a2, a3; l16ui a2, a3, 0
+    else if (size == 3) emit_hex_bytes("30 32 90 22 93 00");    // addx2 a3, a2, a3; l16si a2, a3, 0
     else emit_hex_bytes("30 32 A0 28 03");              // addx4 a3, a2, a3; l32i.n a2, a3, 0
 }
 
@@ -4258,6 +4371,8 @@ void xtensa_element_load(int size) {
 void xtensa_element_peek(int size) {
     emit_hex_bytes("38 01 48 11");                  // l32i.n a3, a1, 0; l32i.n a4, a1, 4
     if (size == 1) emit_hex_bytes("3A 44 22 04 00");    // add.n a4, a4, a3; l8ui a2, a4, 0
+    else if (size == 2) emit_hex_bytes("40 43 90 22 14 00");    // addx2 a4, a3, a4; l16ui a2, a4, 0
+    else if (size == 3) emit_hex_bytes("40 43 90 22 94 00");    // addx2 a4, a3, a4; l16si a2, a4, 0
     else emit_hex_bytes("40 43 A0 28 04");              // addx4 a4, a3, a4; l32i.n a2, a4, 0
 }
 
@@ -4265,6 +4380,7 @@ void xtensa_element_peek(int size) {
 void xtensa_element_store(int size) {
     emit_hex_bytes("38 01 48 11 8B 11");            // l32i.n a3, a1, 0; l32i.n a4, a1, 4; addi.n a1, a1, 8
     if (size == 1) emit_hex_bytes("3A 44 22 44 00");    // add.n a4, a4, a3; s8i a2, a4, 0
+    else if (size == 2 || size == 3) emit_hex_bytes("40 43 90 22 54 00");  // addx2 a4, a3, a4; s16i a2, a4, 0
     else emit_hex_bytes("40 43 A0 29 04");              // addx4 a4, a3, a4; s32i.n a2, a4, 0
 }
 
@@ -4535,13 +4651,17 @@ void rv_move_sp(int sub, int n) {
     }
 }
 
-// An element behind a pointer: the pointer is on the stack, the index in a0; size 1 (a char) or 4 (an int)
+// An element behind a pointer: the pointer is on the stack, the index in a0; size an access_size (1 a char, 2 and 3
+// an unsigned short and a short, 4 an int)
 void rv_element_load(int size) {
     rv_lw(RV_A1, RV_SP, 0);                         // lw a1, 0(sp) (the pointer)
     rv_addi(RV_SP, RV_SP, 4);
     if (size == 4) rv_i(2, RV_A0, 1, RV_A0, 0x13);  // slli a0, a0, 2
+    if (size == 2 || size == 3) rv_i(1, RV_A0, 1, RV_A0, 0x13);    // slli a0, a0, 1
     rv_op(0, 0, RV_A1, RV_A1, RV_A0);               // add a1, a1, a0
     if (size == 1) rv_i(0, RV_A1, 4, RV_A0, 0x03); // lbu a0, 0(a1)
+    else if (size == 2) rv_i(0, RV_A1, 5, RV_A0, 0x03);            // lhu a0, 0(a1)
+    else if (size == 3) rv_i(0, RV_A1, 1, RV_A0, 0x03);            // lh a0, 0(a1)
     else rv_lw(RV_A0, RV_A1, 0);                    // lw a0, 0(a1)
 }
 
@@ -4550,8 +4670,11 @@ void rv_element_peek(int size) {
     rv_lw(RV_A1, RV_SP, 0);                         // lw a1, 0(sp) (the index)
     rv_lw(RV_A2, RV_SP, 4);                         // lw a2, 4(sp) (the pointer)
     if (size == 4) rv_i(2, RV_A1, 1, RV_A1, 0x13);  // slli a1, a1, 2
+    if (size == 2 || size == 3) rv_i(1, RV_A1, 1, RV_A1, 0x13);    // slli a1, a1, 1
     rv_op(0, 0, RV_A2, RV_A2, RV_A1);               // add a2, a2, a1
     if (size == 1) rv_i(0, RV_A2, 4, RV_A0, 0x03); // lbu a0, 0(a2)
+    else if (size == 2) rv_i(0, RV_A2, 5, RV_A0, 0x03);            // lhu a0, 0(a2)
+    else if (size == 3) rv_i(0, RV_A2, 1, RV_A0, 0x03);            // lh a0, 0(a2)
     else rv_lw(RV_A0, RV_A2, 0);                    // lw a0, 0(a2)
 }
 
@@ -4561,8 +4684,10 @@ void rv_element_store(int size) {
     rv_lw(RV_A2, RV_SP, 4);                         // lw a2, 4(sp) (the pointer)
     rv_addi(RV_SP, RV_SP, 8);
     if (size == 4) rv_i(2, RV_A1, 1, RV_A1, 0x13);  // slli a1, a1, 2
+    if (size == 2 || size == 3) rv_i(1, RV_A1, 1, RV_A1, 0x13);    // slli a1, a1, 1
     rv_op(0, 0, RV_A2, RV_A2, RV_A1);               // add a2, a2, a1
     if (size == 1) rv_s(0, RV_A0, RV_A2, 0);        // sb a0, 0(a2)
+    else if (size == 2 || size == 3) rv_s(0, RV_A0, RV_A2, 1);     // sh a0, 0(a2)
     else rv_sw(RV_A0, RV_A2, 0);                    // sw a0, 0(a2)
 }
 
@@ -4789,12 +4914,15 @@ void wasm_element_address(int size, int at, int index_sp) {
     if (index_sp) emit_hex_bytes("23 00 28 02 00"); // the index from the stack
     else emit_hex_bytes("20 01");                   // local.get $a
     if (size == 4) emit_hex_bytes("41 02 74");      // i32.const 2; i32.shl
+    if (size == 2 || size == 3) emit_hex_bytes("41 01 74");        // i32.const 1; i32.shl
     emit_byte(0x6A);                                // i32.add
 }
 
 void wasm_element_load(int size) {
     wasm_element_address(size, 0, 0);
     if (size == 1) emit_hex_bytes("2D 00 00");      // i32.load8_u
+    else if (size == 2) emit_hex_bytes("2F 01 00"); // i32.load16_u
+    else if (size == 3) emit_hex_bytes("2E 01 00"); // i32.load16_s
     else emit_hex_bytes("28 02 00");                // i32.load
     emit_hex_bytes("21 01");
     wasm_move_sp(4);
@@ -4804,6 +4932,8 @@ void wasm_element_load(int size) {
 void wasm_element_peek(int size) {
     wasm_element_address(size, 4, 1);
     if (size == 1) emit_hex_bytes("2D 00 00");
+    else if (size == 2) emit_hex_bytes("2F 01 00");
+    else if (size == 3) emit_hex_bytes("2E 01 00");
     else emit_hex_bytes("28 02 00");
     emit_hex_bytes("21 01");
 }
@@ -4813,6 +4943,7 @@ void wasm_element_store(int size) {
     wasm_element_address(size, 4, 1);
     emit_hex_bytes("20 01");
     if (size == 1) emit_hex_bytes("3A 00 00");      // i32.store8
+    else if (size == 2 || size == 3) emit_hex_bytes("3B 01 00");   // i32.store16
     else emit_hex_bytes("36 02 00");                // i32.store
     wasm_move_sp(8);
 }
@@ -5183,6 +5314,7 @@ void a64_element_place(int reg, int index, int size) {
     unsigned r = (unsigned)reg, shift = 0;
     if (size == 4) shift = 2;
     if (size == 8) shift = 3;
+    if (size == 2 || size == 3) shift = 1;
     a64(0x0B000000 | ((unsigned)index << 16) | (shift << 10) | (r << 5) | r);   // add w<reg>, w<reg>, w<index>, lsl
 }
 
@@ -5191,11 +5323,15 @@ void a64_element_get(int reg, int size) {
     unsigned r = (unsigned)reg;
     if (based()) {
         if (size == 1) a64(0x38604B80 | (r << 16));                    // ldrb w0, [x28, w<reg>, uxtw]
+        else if (size == 2) a64(0x78604B80 | (r << 16));               // ldrh w0, [x28, w<reg>, uxtw]
+        else if (size == 3) a64(0x78E04B80 | (r << 16));               // ldrsh w0, [x28, w<reg>, uxtw]
         else if (size == 8) a64(0xF8604B80 | (r << 16));               // ldr x0, [x28, w<reg>, uxtw]
         else a64(0xB8604B80 | (r << 16));                               // ldr w0, [x28, w<reg>, uxtw]
         return;
     }
     if (size == 1) a64(0x39400000 | ((unsigned)reg << 5));              // ldrb w0, [x<reg>]
+    else if (size == 2) a64(0x79400000 | ((unsigned)reg << 5));         // ldrh w0, [x<reg>]
+    else if (size == 3) a64(0x79C00000 | ((unsigned)reg << 5));         // ldrsh w0, [x<reg>]
     else if (size == 8) a64(0xF9400000 | ((unsigned)reg << 5));         // ldr x0, [x<reg>]
     else a64(0xB9400000 | ((unsigned)reg << 5));                        // ldr w0, [x<reg>]
 }
@@ -5222,11 +5358,13 @@ void a64_element_store(int size) {
     a64_element_place(2, 1, size);
     if (based()) {
         if (size == 1) a64(0x38224B80);                                 // strb w0, [x28, w2, uxtw]
+        else if (size == 2 || size == 3) a64(0x78224B80);               // strh w0, [x28, w2, uxtw]
         else if (size == 8) a64(0xF8224B80);                            // str x0, [x28, w2, uxtw]
         else a64(0xB8224B80);                                           // str w0, [x28, w2, uxtw]
         return;
     }
     if (size == 1) a64(0x39000040);                                     // strb w0, [x2]
+    else if (size == 2 || size == 3) a64(0x79000040);                   // strh w0, [x2]
     else if (size == 8) a64(0xF9000040);                                // str x0, [x2]
     else a64(0xB9000040);                                               // str w0, [x2]
 }
@@ -6231,7 +6369,8 @@ void emit_add_esp(int n) {
     }
 }
 
-// An element behind a pointer: the pointer is on the stack, the index in eax; size is 1 (a char) or 4 (an int).
+// An element behind a pointer: the pointer is on the stack, the index in eax; size an access_size (1 a char, 2 and 3
+// an unsigned short and a short, 4 an int, 8 a long long).
 void emit_element_load(int size) {
     if (wasm()) {
         wasm_element_load(size);
@@ -6256,6 +6395,8 @@ void emit_element_load(int size) {
     emit_right_operand();
     if (x64()) emit_hex_bytes("48 63 C9");                // movsxd rcx, ecx (an index below 0 stays below 0)
     if (size == 1) emit_hex_bytes("0F B6 04 08");         // movzx eax, byte [eax+ecx]
+    else if (size == 2) emit_hex_bytes("0F B7 04 48");    // movzx eax, word [eax+ecx*2]
+    else if (size == 3) emit_hex_bytes("0F BF 04 48");    // movsx eax, word [eax+ecx*2]
     else if (size == 8) emit_hex_bytes("48 8B 04 C8");    // mov rax, [rax+rcx*8] (a long long)
     else emit_hex_bytes("8B 04 88");                      // mov eax, [eax+ecx*4]
 }
@@ -6285,6 +6426,8 @@ void emit_element_peek(int size) {
     if (x64()) emit_hex_bytes("48 63 0C 24 8B 54 24 08"); // movsxd rcx, [rsp]; mov edx, [rsp+8]
     else emit_hex_bytes("8B 0C 24 8B 54 24 04");          // mov ecx, [esp]; mov edx, [esp+4]
     if (size == 1) emit_hex_bytes("0F B6 04 0A");         // movzx eax, byte [edx+ecx]
+    else if (size == 2) emit_hex_bytes("0F B7 04 4A");    // movzx eax, word [edx+ecx*2]
+    else if (size == 3) emit_hex_bytes("0F BF 04 4A");    // movsx eax, word [edx+ecx*2]
     else if (size == 8) emit_hex_bytes("48 8B 04 CA");    // mov rax, [rdx+rcx*8]
     else emit_hex_bytes("8B 04 8A");                      // mov eax, [edx+ecx*4]
 }
@@ -6314,6 +6457,7 @@ void emit_element_store(int size) {
     emit_hex_bytes("59 5A");                              // pop ecx (index); pop edx (pointer)
     if (x64()) emit_hex_bytes("48 63 C9");                // movsxd rcx, ecx
     if (size == 1) emit_hex_bytes("88 04 0A");            // mov byte [edx+ecx], al
+    else if (size == 2 || size == 3) emit_hex_bytes("66 89 04 4A");   // mov word [edx+ecx*2], ax
     else if (size == 8) emit_hex_bytes("48 89 04 CA");    // mov [rdx+rcx*8], rax
     else emit_hex_bytes("89 04 8A");                      // mov [edx+ecx*4], eax
 }
@@ -6702,15 +6846,20 @@ void map_type(int t) {
         map_token(sdefs[struct_of(t)].name);
         if (is_struct_ptr(t)) map_str("*");
     } else if (t == TY_PCHAR) map_str("pchar");
+    else if (t == TY_U8) map_str("u8");
+    else if (t == TY_I16) map_str("i16");
+    else if (t == TY_U16) map_str("u16");
     else if (t == TY_I64) map_str("i64");
     else if (t == TY_U64) map_str("u64");
     else if (t == TY_U32 || is_pointer(t)) map_str("u32");
     else map_str("i32");
 }
 
-// the element of an array of type t in the map: "char[", "u32[", "i64[", "u64[", "i32["
+// the element of an array of type t in the map: "char[", "i16[", "u16[", "u32[", "i64[", "u64[", "i32["
 void map_array(int t) {
     if (t == TY_PCHAR) map_str("char[");
+    else if (t == TY_PI16) map_str("i16[");
+    else if (t == TY_PU16) map_str("u16[");
     else if (t == TY_PU32 || t >= TY_DEEP) map_str("u32[");
     else if (t == TY_PI64) map_str("i64[");
     else if (t == TY_PU64) map_str("u64[");
@@ -6738,7 +6887,7 @@ void map_globals() {
         map_str("struct ");
         map_token(sdefs[n].name);
         map_str(" ");
-        map_int(4 * sdefs[n].words);
+        map_int(sdefs[n].size);
         map_newline();
         for (int f = sdefs[n].first; f < sdefs[n].first + sdefs[n].fields; f++) {
             map_str("field ");
@@ -6746,9 +6895,12 @@ void map_globals() {
             map_str(" ");
             map_token(fdefs[f].name);
             map_str(" ");
-            map_int(4 * fdefs[f].offset);
+            map_int(fdefs[f].bytes);
             map_str(" ");
-            if (fdefs[f].count > 0) {
+            if (fdefs[f].access == 1) map_str("u8");
+            else if (fdefs[f].access == 2) map_str("u16");
+            else if (fdefs[f].access == 3) map_str("i16");
+            else if (fdefs[f].count > 0) {
                 map_array(fdefs[f].type);
                 map_int(fdefs[f].count);
                 map_str("]");
@@ -6778,7 +6930,7 @@ void map_globals() {
                 map_str("s:");
                 map_token(sdefs[struct_of(t)].name);
                 map_str("[");
-                map_int(syms[i].count / sdefs[struct_of(t)].words);
+                map_int(syms[i].count);
                 map_str("]");
             } else {
                 map_array(syms[i].type);
@@ -7071,6 +7223,16 @@ void emit_cast(int from, int to) {
     } else if (wide_type(from) && !wide_type(to)) clear_high();
 }
 
+// the value in eax for a variable of 1 or 2 bytes (small its small_size): as a store keeps it (load 0: its low 8 or 16
+// bits, of a short too), as a load gives it (load 1: a short with its sign)
+void emit_narrow(int small, int load) {
+    if (small == 1) emit_operator_number('&', 0, 255);
+    else if (small == 3 && load) {
+        emit_operator_number('<', 0, 16);
+        emit_operator_number('>', 1, 16);
+    } else if (small) emit_operator_number('&', 0, 0xFFFF);
+}
+
 // "f takes 2 argument(s)", with ... "f takes at least 1 argument(s)"
 void err_args(int s) {
     msg_token_start(syms[s].name);
@@ -7109,7 +7271,7 @@ void push_argument(int s, int i, int at) {
         msg_number(i + 1);
         msg_str(" of ");
         msg_token(syms[s].name);
-        int want = param_types[syms[s].first_param + i];
+        int want = value_type(param_types[syms[s].first_param + i]);
         check_assign(want, t);
         t = want;
     } else if (t == TY_NONE) err_here("a function without a value as an argument");
@@ -7236,7 +7398,7 @@ int call_func(int s) {
             msg_number(n + 1);
             msg_str(" of ");
             msg_token(syms[s].name);
-            int want = param_types[syms[s].first_param + n];
+            int want = value_type(param_types[syms[s].first_param + n]);
             check_assign(want, t);
             t = want;
         } else if (t == TY_NONE) err_here("a function without a value as an argument");
@@ -7255,7 +7417,15 @@ int call_func(int s) {
     if (n < syms[s].param_count) err_args(s);
     call_base = base;
     emit_call(s, n);
-    return syms[s].type;
+    return value_type(syms[s].type);
+}
+
+// a short variable of type t just loaded: its sign (its word holds it with zeros above); not a variable alone for an
+// operation with it in memory then (right_operand_alone)
+void small_load(int t) {
+    if (t != TY_I16) return;
+    emit_narrow(3, 1);
+    var_end = -1;
 }
 
 // the value of the name of token k (local l, else symbol s) into eax; its type. An array is the address of its first
@@ -7276,7 +7446,8 @@ int emit_name(int k, int l, int s) {
         emit_load_local(locals[l].offset);
         wide = 0;
         var_end = code_length;
-        return locals[l].type;
+        small_load(locals[l].type);
+        return value_type(locals[l].type);
     }
     var_end = -1;
     if (syms[s].kind == SK_CONST) {
@@ -7288,6 +7459,8 @@ int emit_name(int k, int l, int s) {
         emit_global(s, 0);
         wide = 0;
         var_end = code_length;
+        small_load(syms[s].type);
+        return value_type(syms[s].type);
     } else if (syms[s].kind == SK_ARRAY) emit_address(s);
     else if (syms[s].callback) {
         if (x64()) {
@@ -7305,7 +7478,17 @@ int emit_name(int k, int l, int s) {
     return syms[s].type;
 }
 
-// "[i]" behind a pointer of type t (in eax): the pointer and the index onto the stack; the size of an element
+// how an element behind pointer t is read and written (element_load, _peek, _store): 1 a char, 2 an unsigned short,
+// 3 a short (2 bytes, read with its sign), 4 an int, an unsigned, a pointer, 8 a long long
+int access_size(int t) {
+    if (t == TY_PCHAR) return 1;
+    if (t == TY_PU16) return 2;
+    if (t == TY_PI16) return 3;
+    if (t == TY_PI64 || t == TY_PU64) return 8;
+    return 4;
+}
+
+// "[i]" behind a pointer of type t (in eax): the pointer and the index onto the stack; its access_size
 int index_of(int k, int t) {
     if (!is_pointer(t) && tok_is(k, "(")) err_here("only a pointer or an array takes an index");
     if (!is_pointer(t)) err_name(k, " is no pointer: only a pointer or an array takes an index");
@@ -7315,13 +7498,12 @@ int index_of(int k, int t) {
     if (i == TY_NONE || is_pointer(i)) err_here("the index is a number");
     if (wide_type(i)) err_here("the index is an int: a long long takes a cast, p[(int)i]");
     expect("]");
-    if (t == TY_PCHAR) return 1;
-    if (t == TY_PI64 || t == TY_PU64) return 8;
-    return 4;
+    return access_size(t);
 }
 
 // The chain behind a name: [i], .f and ->f, as in p[i], g.f, a[i].f, p->next->n, p->name[j]. The place reached last
-// waits (chain_size 1 or 4): its pointer on the stack, its index in eax (an element p[i], a field: its place in words);
+// waits (chain_size, an access_size): its pointer on the stack, its index in eax (an element p[i], a field: its place
+// in words);
 // so p[i] = e and p->f = e store there, and & takes its address. A struct reached by a[i], and a global struct, waits
 // the same way (TY_SVAL): only a field behind it, or &, make a value of it.
 int chain_size = 0;
@@ -7332,6 +7514,7 @@ int chain_end = 0;          // the token behind the chain
 void chain_address() {
     if (chain_size == 4) emit_operator_number('<', 0, 2);
     if (chain_size == 8) emit_operator_number('<', 0, 3);
+    if (chain_size == 2 || chain_size == 3) emit_operator_number('<', 0, 1);
     emit_right_operand();
     emit_operator('+', 0);
     chain_size = 0;
@@ -7380,11 +7563,17 @@ int postfix(int k, int t, int keep) {
             if (token > first && !is_pointer(t)) err_here("only a pointer or an array takes an index");
             int size = index_of(k, t);
             if (has_struct(t)) {
-                // a struct of an array: the index in words
+                // a struct of an array: the index in words; in bytes when its size is no multiple of 4 (only chars
+                // and shorts in it)
                 int n = struct_of(t);
-                if (sdefs[n].words > 1) emit_operator_number('*', 1, (unsigned)sdefs[n].words);
+                if (sdefs[n].size % 4 != 0) {
+                    if (sdefs[n].size > 1) emit_operator_number('*', 1, (unsigned)sdefs[n].size);
+                    chain_size = 1;
+                } else {
+                    if (sdefs[n].words > 1) emit_operator_number('*', 1, (unsigned)sdefs[n].words);
+                    chain_size = 4;
+                }
                 t = struct_val(n);
-                chain_size = 4;
             } else {
                 // an element: a char or an int (both int), an unsigned, a long long (8 bytes)
                 chain_size = size;
@@ -7394,18 +7583,30 @@ int postfix(int k, int t, int keep) {
             int arrow = is_op("->");
             if (arrow && !is_struct_ptr(t)) err_here("-> stands behind a pointer to a struct: p->field");
             token++;
-            int f = field_of(struct_of(t)), off = fdefs[f].offset;
+            int f = field_of(struct_of(t)), off = fdefs[f].offset, at = fdefs[f].bytes, small = fdefs[f].access;
             chain_fields = 1;
             t = fdefs[f].type;
             if (fdefs[f].count > 0) {
-                // an array in the struct: its address
+                // an array in the struct: its address (behind . with an index in words: the field in words, when it
+                // lies on a multiple of 4)
                 if (arrow) {
-                    if (off > 0) emit_operator_number('+', 1, (unsigned)(4 * off));
-                } else {
+                    if (at > 0) emit_operator_number('+', 1, (unsigned)at);
+                } else if (chain_size == 4 && at % 4 == 0) {
                     if (off > 0) emit_operator_number('+', 1, (unsigned)off);
                     chain_address();
+                } else {
+                    chain_address();
+                    if (at > 0) emit_operator_number('+', 1, (unsigned)at);
                 }
                 chain_size = 0;
+            } else if (small > 0) {
+                // a char or a short alone: an element behind the address of the struct, its index the place in
+                // bytes (a short: in units of 2)
+                if (!arrow) chain_address();
+                emit_push();
+                if (small == 1) emit_number((unsigned)at);
+                else emit_number((unsigned)(at / 2));
+                chain_size = small;
             } else if (wide_type(t)) {
                 // a long long (on a multiple of 8): the index in units of 8 bytes; behind . the address first
                 if (!arrow) {
@@ -7510,7 +7711,10 @@ int address_of() {
             if (l >= 0) t = locals[l].type;
             else t = syms[s].type;
             int p = TY_PINT;
-            if (is_pointer(t)) p = t + TY_DEEP;
+            if (t == TY_U8) p = TY_PCHAR;           // char c: a char * to its byte (the lowest of its word)
+            else if (t == TY_I16) p = TY_PI16;
+            else if (t == TY_U16) p = TY_PU16;
+            else if (is_pointer(t)) p = t + TY_DEEP;
             else if (t == TY_U32) p = TY_PU32;
             else if (t == TY_I64) p = TY_PI64;
             else if (t == TY_U64) p = TY_PU64;
@@ -7526,6 +7730,8 @@ int address_of() {
     if (is_struct_val(t)) p = struct_ptr(struct_of(t));
     else if (is_pointer(t)) p = t + TY_DEEP;
     else if (chain_size == 1) p = TY_PCHAR;
+    else if (chain_size == 2) p = TY_PU16;
+    else if (chain_size == 3) p = TY_PI16;
     else if (t == TY_U32) p = TY_PU32;
     else if (t == TY_I64) p = TY_PI64;
     else if (t == TY_U64) p = TY_PU64;
@@ -7546,9 +7752,7 @@ int dereference() {
     if (!is_pointer(t)) err_optype(op, ": not for ", t, " (* takes a pointer)");
     emit_push();
     emit_number(0);
-    chain_size = 4;
-    if (t == TY_PCHAR) chain_size = 1;
-    if (t == TY_PI64 || t == TY_PU64) chain_size = 8;
+    chain_size = access_size(t);
     return pointed_to(t);
 }
 
@@ -7591,8 +7795,10 @@ int unary() {
         expect(")");
         int from = unary();
         if (from == TY_NONE) err_here("a function without a value cannot be converted");
-        emit_cast(from, t);
-        return t;
+        emit_cast(from, value_type(t));
+        // (char)x, (short)x, (unsigned short)x: its 8 or 16 bits as an int
+        emit_narrow(small_size(t), 1);
+        return value_type(t);
     }
     return primary();
 }
@@ -7646,8 +7852,9 @@ void var_to_second(int var_at) {
 
 // the bytes of what pointer type t points to (int *, unsigned *: 4; struct name *: the struct; char *: 1)
 int element_size(int t) {
-    if (is_struct_ptr(t)) return 4 * sdefs[struct_of(t)].words;
+    if (is_struct_ptr(t)) return sdefs[struct_of(t)].size;
     if (t == TY_PCHAR) return 1;
+    if (short_pointer(t)) return 2;
     if (t == TY_PI64 || t == TY_PU64) return 8;
     return 4;
 }
@@ -7657,7 +7864,9 @@ int sizeof_type = 0;
 
 // the size of what a place of type t holds: a struct its bytes, anything else 4 (an int, an unsigned, a pointer)
 int value_size(int t) {
-    if (is_struct_val(t)) return 4 * sdefs[struct_of(t)].words;
+    if (is_struct_val(t)) return sdefs[struct_of(t)].size;
+    if (t == TY_U8) return 1;
+    if (short_base(t)) return 2;
     if (wide_type(t)) return 8;
     return 4;
 }
@@ -7680,7 +7889,7 @@ int sizeof_operand() {
         int t = sizeof_type;
         if (!is_pointer(t)) err_type(token - 1, ": * takes a pointer, not ", t, "");
         sizeof_type = pointed_to(t);
-        if (t == TY_PCHAR) return 1;
+        if (t == TY_PCHAR || short_pointer(t)) return element_size(t);
         return value_size(sizeof_type);
     }
     if (toks[token].kind != TK_NAME || is_keyword(token))
@@ -7697,7 +7906,7 @@ int sizeof_operand() {
         if (s < 0) fail_name(toks[k].line, k, " is not known");
         t = syms[s].type;
         if (syms[s].kind == SK_CONST) t = TY_NUMBER;
-        else if (syms[s].kind == SK_ARRAY && has_struct(t)) n = 4 * syms[s].count;  // a struct, structs: count in words
+        else if (syms[s].kind == SK_ARRAY && has_struct(t)) n = syms[s].count * sdefs[struct_of(t)].size;
         else if (syms[s].kind == SK_ARRAY) n = syms[s].count * element_size(t);
         else if (syms[s].kind == SK_GLOBAL) n = value_size(t);
         else err_name(k, " is a function: sizeof takes a variable");
@@ -7724,6 +7933,8 @@ int sizeof_operand() {
             t = fdefs[f].type;
             n = value_size(t);
             if (fdefs[f].count > 0) n = fdefs[f].count * element_size(t);
+            if (fdefs[f].access == 1) n = 1;
+            if (fdefs[f].access > 1) n = 2;
         }
     }
     sizeof_type = t;
@@ -8065,7 +8276,7 @@ void local_block(int base, int k, int pointers) {
         } else count = array_size();
         if (is_struct_val(base)) t = struct_ptr(struct_of(base));
         else if (base != TY_PCHAR || pointers) t = array_type(base);
-    } else if (base == TY_PCHAR) err_here("char alone is the element of an array: char *p, char text[80]");
+    }
     int slots = block_slots(base, count);
     if (pointers) slots = count;
     if (eight_byte_base(base)) local_slots += local_slots % 2;
@@ -8075,7 +8286,7 @@ void local_block(int base, int k, int pointers) {
     locals[l].count = count;
     if (!is_op("=")) return;
     if (count == 0) err_name(k, ": a struct gets its values one by one (there is no = { ... } for it yet)");
-    if (t != TY_PCHAR && !has_struct(t) && is_op_at(token + 1, "{")) {
+    if (t != TY_PCHAR && !short_pointer(t) && !has_struct(t) && is_op_at(token + 1, "{")) {
         // int, unsigned, long long: any expressions, as in C (int t[2] = {a, b + 1}), each stored into its element,
         // the rest 0
         int size = 4, n = 0;
@@ -8125,7 +8336,8 @@ void local_block(int base, int k, int pointers) {
 void declaration() {
     int base = parse_base(0);
     while (1) {
-        int as_block = is_struct_val(base) || base == TY_PCHAR || (array_type(base) != 0 && tok_is(token + 1, "["));
+        int as_block = is_struct_val(base) || (base == TY_PCHAR && tok_is(token + 1, "[")) ||
+                       (array_type(base) != 0 && tok_is(token + 1, "["));
         if (!is_op("*") && as_block) {
             local_block(base, expect_name(), 0);
             if (!is_op(",")) return;
@@ -8145,7 +8357,12 @@ void declaration() {
             token++;
             int r = expr();
             msg_token_start(k);
-            check_assign(t, r);
+            check_assign(value_type(t), r);
+            emit_narrow(small_size(t), 0);
+        } else if (small_size(t)) {
+            // a char, a short without a value: 0 (a store through &c changes only its low bytes)
+            emit_number(0);
+            has_value = 1;
         }
         int off = reuse_local_slot(k, t);
         if (off == 0 && wide_type(t)) {
@@ -8251,7 +8468,7 @@ int assign_op_at(int k) {
 }
 
 // the value of an assignment, its new value in eax after the store: of x++ and x-- (post its token) the old one (the
-// step back), of a char element the byte that was stored
+// step back), of a char element the byte that was stored, of a short element its 2 bytes
 void value_after(int t, int size, int post) {
     wide = wide_type(t);
     if (post >= 0) {
@@ -8261,6 +8478,12 @@ void value_after(int t, int size, int post) {
         else if (c == '-') emit_decrement();
         else emit_increment();
     } else if (size == 1) emit_operator_number('&', 0, 255);
+    else if (size == 2) emit_operator_number('&', 0, 0xFFFF);
+    else if (size == 3) {
+        // a short: its 16 bits with their sign
+        emit_operator_number('<', 0, 16);
+        emit_operator_number('>', 1, 16);
+    }
     wide = 0;
 }
 
@@ -8324,6 +8547,10 @@ int assignment(int as_value, int pre_op) {
         else if (syms[s].kind == SK_GLOBAL) t = syms[s].type;
         else err_name(k, " cannot be assigned (a constant, an array or a function)");
     }
+    // a variable of 1 or 2 bytes: an int, narrowed at its store
+    int small = 0;
+    if (size == 0) small = small_size(t);
+    t = value_type(t);
     int r = TY_NONE, load_at = -1, fixups_at = 0, op_at = 0, post = -1;
     if (pre_op < 0 && is_op("=")) {
         token++;
@@ -8372,14 +8599,17 @@ int assignment(int as_value, int pre_op) {
         return t;
     }
     wide = wide_type(t);
-    if (!as_value && load_at >= 0 && operate_in_memory(load_at, fixups_at, op_at, l, s)) {
+    if (!as_value && load_at >= 0 && !small && operate_in_memory(load_at, fixups_at, op_at, l, s)) {
         wide = 0;
         return t;
     }
+    emit_narrow(small, 0);
     if (l >= 0) emit_store_local(locals[l].offset);
     else emit_global(s, 1);
     wide = 0;
     if (as_value) value_after(t, 0, post);
+    // the value of c = e, c++ of a char, a short: as a load of it gives it
+    if (as_value && (post >= 0 || small == 3)) emit_narrow(small, 1);
     return t;
 }
 
@@ -8716,7 +8946,8 @@ void statement() {
             int t = comma_expr();
             msg_start();
             msg_str("return");
-            check_assign(syms[f].type, t);
+            check_assign(value_type(syms[f].type), t);
+            emit_narrow(small_size(syms[f].type), 1);
         }
         epilogue();
         expect(";");
@@ -8948,6 +9179,15 @@ void compile_function() {
         emit_push();
         emit_call(function_of("con_main_args"), 1);
         emit_store_local(locals[local_count - 1].offset);
+    }
+    // a char or short parameter: the int of the caller narrowed, as a store does it
+    for (int i = 0; i < np; i++) {
+        int small = small_size(locals[i].type);
+        if (small) {
+            emit_load_local(locals[i].offset);
+            emit_narrow(small, 0);
+            emit_store_local(locals[i].offset);
+        }
     }
     if (tok_is(syms[s].name, "main")) emit_pointer_values();
     goto_count = 0;
@@ -9284,6 +9524,14 @@ int zero_array(int i) {
     return syms[i].kind == SK_ARRAY && syms[i].high == 0;
 }
 
+// the bytes of array i without values (not of char) in the data: size each element, a short array and structs
+// rounded up to whole words
+int zero_array_bytes(int i, int size) {
+    if (short_pointer(syms[i].type)) return (2 * syms[i].count + 3) / 4 * 4;
+    if (has_struct(syms[i].type)) return (sdefs[struct_of(syms[i].type)].size * syms[i].count + 3) / 4 * 4;
+    return size * syms[i].count;
+}
+
 // the arrays with values (int t[] = {1, 2, 3}) from dsize on, in the data of the file, each on a multiple of 4 (of 8
 // with elements of 8 bytes); the size behind them (dsize itself without such arrays)
 int place_valued_arrays(int dsize) {
@@ -9335,7 +9583,7 @@ void data_layout() {
             if (size == 8 || (has_struct(t) && eight_byte_struct(struct_of(t))))
                 dsize = align(dsize, 8);
             syms[i].offset = dsize;
-            dsize += size * syms[i].count;
+            dsize += zero_array_bytes(i, size);
         }
     }
     for (int i = 0; i < sym_total; i++) {
@@ -10102,7 +10350,7 @@ void layout_pico() {
     for (int i = 0; i < sym_total; i++) {
         if (zero_array(i) && syms[i].type != TY_PCHAR) {
             syms[i].offset = dsize;
-            dsize += 4 * syms[i].count;
+            dsize += zero_array_bytes(i, 4);
         }
     }
     for (int i = 0; i < sym_total; i++) {
@@ -10194,7 +10442,7 @@ void layout_esp32() {
     for (int i = 0; i < sym_total; i++) {
         if (zero_array(i) && syms[i].type != TY_PCHAR) {
             syms[i].offset = dsize;
-            dsize += 4 * syms[i].count;
+            dsize += zero_array_bytes(i, 4);
         }
     }
     for (int i = 0; i < sym_total; i++) {
@@ -10307,7 +10555,7 @@ void layout_riscv() {
     for (int i = 0; i < sym_total; i++) {
         if (zero_array(i) && syms[i].type != TY_PCHAR) {
             syms[i].offset = dsize;
-            dsize += 4 * syms[i].count;
+            dsize += zero_array_bytes(i, 4);
         }
     }
     for (int i = 0; i < sym_total; i++) {
@@ -10444,7 +10692,7 @@ void layout_wasm() {
     for (int i = 0; i < sym_total; i++) {
         if (zero_array(i) && syms[i].type != TY_PCHAR) {
             syms[i].offset = dsize;
-            dsize += 4 * syms[i].count;
+            dsize += zero_array_bytes(i, 4);
         }
     }
     for (int i = 0; i < sym_total; i++) {

@@ -1,0 +1,19 @@
+sizeof 2 2
+sizeof arrays 12 8
+sizeof element 2 2
+signs -1 -32768
+ports 443 65535
+words 4660 -2
+cut 4464 -25536
+sum -21077 5
+unsigned 8081 79
+unsigned wrap 0 443
+pointer 32767 -32768
+wrap -32767 1
+value 1 4464
+bytes 4660 4660
+local -3 65536
+local size 10 6
+loop 2000 -3000
+diff 1 -3000
+back 65535 1

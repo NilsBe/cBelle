@@ -14,8 +14,8 @@ expands on them.
 The address of a window procedure needs a cast: `wc.lpfnWndProc = (unsigned)WndProc;`. That is valid C++ with 32 bits,
 as on Windows.
 
-- **Types:** `int`, `unsigned`, `char *`, `int *`, `unsigned *`, `struct name *`. `void` applies to functions that
-  return no value. On 64-bit targets, `long long`, `unsigned long long`, and pointers to them are also available; see
+- **Types:** `int`, `unsigned`, `char`, `short`, `unsigned short`, `char *`, `int *`, `unsigned *`, `short *`,
+  `struct name *`. `void` applies to functions that return no value. On 64-bit targets, `long long`, `unsigned long long`, and pointers to them are also available; see
   `long long` below. Every pointer type takes further stars: `char **argv`, `int **pp`, `struct node **link`.
 - **Top-level declarations:** `enum { A = 1, B };`, `int x = 5;`, `char *p;`, `int a[10];`, `unsigned u[4];`,
   `char text[80];`, address-initialized pointers, and functions. A pointer can take a literal address directly, such as
@@ -23,9 +23,11 @@ as on Windows.
   declarators, each with its own `*`: `int a, b = 2, *p, c[4];`. This works at file scope, for locals, in `for`
   initializers, and for `struct` fields (`int x, y;`). The map records each variable.
 - **`struct`:** declared at file scope, for example
-  `struct node { int value; struct node *next; int counts[3]; char name[8]; };`. Fields may be `int`, `unsigned`, or
-  pointers (including self-referential `struct` pointers), or arrays of `int`, `unsigned`, or `char`. Each field
-  occupies whole 4-byte words, matching 32-bit C layout. `struct` variables (`struct node g;`) and `struct` arrays
+  `struct node { int value; struct node *next; int counts[3]; char name[8]; };`. Fields may be `int`, `unsigned`,
+  pointers (including self-referential `struct` pointers), a single `char` or `short` (`unsigned short`), or arrays
+  of `int`, `unsigned`, `char`, `short`, or pointers. The layout is C's: each field on a multiple of its size, the
+  `struct` rounded up to its largest field (`struct { char a; short b; int c; }` has 8 bytes,
+  `struct { unsigned char r, g, b; }` has 3), so it matches system structures such as `sockaddr_in`. `struct` variables (`struct node g;`) and `struct` arrays
   (`struct node nodes[10];`) exist only at file scope. Elsewhere, use a pointer (`struct node *p`), including for
   parameters and return values. Member access uses `g.value`, `nodes[i].name[j]`, `p->next->value`, or `p[i].value`,
   also behind a call or parentheses (`f()->value`, `(p + 1)->value`, `(p + 1)[i]`), including on the left-hand side
@@ -36,6 +38,18 @@ as on Windows.
   targets where C gives it 32 bits: Windows, the 32-bit targets, the boards, and WebAssembly. On `linux-x64`,
   `linux-arm64`, and macOS, C gives `long` 64 bits; there cbelle reports an error (write `int` or `long long`), so
   every target gets the result gcc gives.
+- **`short`** (also `short int` and `unsigned short`) has 2 bytes and works as an array element and behind a
+  pointer on every target: `short a[10]`, `unsigned short ports[] = {80, 443}`, `short *p`, global and local. A
+  `short` reads as an `int` with sign extension, an `unsigned short` with zero extension; a store keeps the low 16
+  bits (`a[0] = 70000` stores 4464). `sizeof(short)` is 2. A `short` can also be a `struct` field or a variable on
+  its own.
+- **`char` and `short` variables** (`char c = 'a';`, `short s;`, `unsigned short u;`) work as locals, globals,
+  `static` variables, parameters, and return values on every target. Arithmetic on them is `int` arithmetic, as in
+  C; every store narrows the value to 8 or 16 bits (`char c = 300` gives 44, `short s = 40000` gives -25536, `c++` on
+  255 gives 0), as do parameters, `return`, and casts (`(char)x`, `(short)x`, `(unsigned short)x`). Such a variable
+  occupies a word with zeros above its value; `&c` is a `char *` to its byte (`read(fd, &c, 1)`), and `&s` is a
+  `short *`. `sizeof(c)` is 1 and `sizeof(s)` is 2. The debugger shows them. `char` is unsigned (as with
+  `-funsigned-char`); `signed char` is not supported.
 - **`long long`** is available only on the 64-bit targets: `windows-x64`, `windows-arm64`, `linux-x64`,
   `linux-arm64`, `macos-x64`, and `macos-arm64`.
   Types are `long long`, `unsigned long long` (also `long long int`), `long long *`, and `unsigned long long *`. A local

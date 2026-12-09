@@ -160,12 +160,13 @@ Gemessen wurde mit gcc 13.3, clang 18.1 und tcc 0.9.27. Alle sieben Programme un
 
 ## Sprache
 
-Unterstützt wird eine Teilmenge von C99 mit 32-Bit-`int`: `int`, `unsigned`, `char`, Zeiger, `struct`, `typedef`,
-`enum`, Arrays, `long long` auf 64-Bit-Zielen, `#define`, `#ifdef`, `#if` sowie die Anweisungen und Operatoren von C. Es
-fehlen Gleitkommazahlen und Makros mit Parametern; lokale Arrays und Structs und `&x` eines Locals gibt es auf allen
-Zielen. Funktionen mit `...` lesen ihre Argumente über `<stdarg.h>`, und `#include <stdio.h>` bringt `printf`,
-`getchar` und `putchar` wie im Buch von Kernighan und Ritchie; `stdio.h`, `stdlib.h`, `string.h`, `ctype.h` und vier
-weitere Header liegen in [`lib/include`](lib/include), ihre Funktionen in cBelle geschrieben und auf jedem Ziel gleich. Jedes cBelle-Programm entspricht in seiner Bedeutung Standard-C mit `char` ohne Vorzeichen (wie
+Unterstützt wird eine Teilmenge von C99 mit 32-Bit-`int`: `int`, `unsigned`, `char`, `short`, Zeiger, `struct`,
+`typedef`, `enum`, Arrays, `long long` auf 64-Bit-Zielen, `#define`, `#ifdef`, `#if` sowie die Anweisungen und
+Operatoren von C. Es fehlen Gleitkommazahlen und Makros mit Parametern; lokale Arrays und Structs und `&x` eines Locals
+gibt es auf allen Zielen. Funktionen mit `...` lesen ihre Argumente über `<stdarg.h>`, und `#include <stdio.h>` bringt
+`printf`, `getchar` und `putchar` wie im Buch von Kernighan und Ritchie; `stdio.h`, `stdlib.h`, `string.h`, `ctype.h`
+und vier weitere Header liegen in [`lib/include`](lib/include), ihre Funktionen in cBelle geschrieben und auf jedem Ziel
+gleich. Jedes cBelle-Programm entspricht in seiner Bedeutung Standard-C mit `char` ohne Vorzeichen (wie
 `-funsigned-char`). `int` und `unsigned` mischen sich wie in C; wo das ein anderes Ergebnis gibt als mit zwei `int`
 (`<`, `/`, `%` ...), warnt cbelle. Manche Regeln sind strenger als in C, etwa dass `long long` nur über einen Cast mit
 `int` gemischt werden darf. Die vollständige Beschreibung steht unter [language](docs/language.md).

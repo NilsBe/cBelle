@@ -160,6 +160,10 @@ class Emu:
                 self.set(rd, self.r8(addr))                     # lbu
             elif f3 == 0:
                 self.set(rd, sx(self.r8(addr), 8))              # lb
+            elif f3 == 5:
+                self.set(rd, self.r8(addr) | (self.r8(addr + 1) << 8))              # lhu
+            elif f3 == 1:
+                self.set(rd, sx(self.r8(addr) | (self.r8(addr + 1) << 8), 16))      # lh
             else:
                 raise RuntimeError('load %08x at %08x' % (w, pc))
         elif op == 0x23:
@@ -168,6 +172,9 @@ class Emu:
                 self.w32(addr, b)                               # sw
             elif f3 == 0:
                 self.w8(addr, b)                                # sb
+            elif f3 == 1:
+                self.w8(addr, b)                                # sh
+                self.w8(addr + 1, b >> 8)
             else:
                 raise RuntimeError('store %08x at %08x' % (w, pc))
         elif op == 0x63:

@@ -193,6 +193,8 @@ class Emu:
                 a[r] = (-a[t]) & M32                   # neg
             elif op1 == 0 and op2 == 0xA:
                 a[r] = (a[s] * 4 + a[t]) & M32         # addx4
+            elif op1 == 0 and op2 == 9:
+                a[r] = (a[s] * 2 + a[t]) & M32         # addx2
             elif op1 == 0 and op2 == 4 and r == 1 and t == 0:
                 self.sar = 32 - (a[s] & 31)            # ssl
             elif op1 == 0 and op2 == 4 and r == 0 and t == 0:
@@ -228,6 +230,11 @@ class Emu:
                 a[t] = self.r8(a[s] + imm)                 # l8ui
             elif r == 1:
                 a[t] = self.r8(a[s] + 2 * imm) | (self.r8(a[s] + 2 * imm + 1) << 8)   # l16ui
+            elif r == 9:
+                a[t] = sx(self.r8(a[s] + 2 * imm) | (self.r8(a[s] + 2 * imm + 1) << 8), 16) & M32   # l16si
+            elif r == 5:
+                self.w8(a[s] + 2 * imm, a[t])              # s16i
+                self.w8(a[s] + 2 * imm + 1, a[t] >> 8)
             elif r == 0xD:
                 a[t] = (a[s] + (sx(imm, 8) << 8)) & M32    # addmi
             elif r == 2:

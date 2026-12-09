@@ -1,0 +1,20 @@
+sizes 8 3
+sizes2 6 16
+sizes3 20 12
+sizes4 18 2
+offsets 2 4
+cut 44 -25536
+int -1 -25492
+arrow 45 -25543
+pixels 3120 44
+pixel 2 273 2
+bytes 10 100
+pairs 65535 -2
+pairs2 120 1
+pointer 8080 10
+addr 20482 9
+addr bytes 20480 127
+named 282 1234567
+named2 6 8
+named3 12 1
+local 82 6
