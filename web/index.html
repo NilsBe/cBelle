@@ -93,7 +93,7 @@
         <input id="args" spellcheck="false" placeholder="the text args() returns, e.g. one two">
     </div>
     <details>
-        <summary>Input (what get_char() reads)</summary>
+        <summary>Input (what getchar() reads)</summary>
         <textarea id="stdin" spellcheck="false" aria-label="input of the program"></textarea>
     </details>
     <div class="bar" id="board" hidden>
@@ -108,17 +108,18 @@
     <div class="bar" id="board-input" hidden>
         <input id="send" spellcheck="false" placeholder="a line to the board (Enter sends it)">
     </div>
-    <p id="no-serial" hidden>Onto a board from this page: Chrome or Edge on a desktop (Web Serial). Here the program
-        comes to download; Asmonite or cbrun loads it.</p>
+    <p id="no-serial" hidden>Onto a board from this page: a browser with Web Serial on a computer (for example Chrome
+        or Edge). Here the program comes to download; Asmonite or cbrun loads it.</p>
     <div class="bar" id="downloads" hidden></div>
     <pre id="output" aria-live="polite"></pre>
 </main>
 <footer>
     The language is a subset of C (int, unsigned, char *, structs, pointers; see the
     <a href="https://github.com/NilsBe/cbelle" target="_blank" rel="noopener">repository of cBelle</a>).
-    <code>#include "console.c"</code> gives print, println, print_int, put_char, get_char, args, millis, files
-    and exit, on every target with the library of its system; <code>#include "malloc.c"</code> gives malloc and
-    free. The example cbelle.c is the compiler itself: translated for a target, it gives the cbelle of that system.
+    <code>#include &lt;stdio.h&gt;</code> gives printf, putchar, getchar and puts as in C (also &lt;stdlib.h&gt;,
+    &lt;string.h&gt;, &lt;ctype.h&gt; ...); <code>#include "console.c"</code> gives print, println, print_int, put_char,
+    get_char, args, millis, files and exit, on every target with the library of its system; <code>#include
+    "malloc.c"</code> gives malloc and free. The example cbelle.c is the compiler itself: translated for a target, it gives the cbelle of that system.
 </footer>
 <script type="module" src="app.mjs"></script>
 </body>

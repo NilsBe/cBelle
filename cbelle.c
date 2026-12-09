@@ -1249,7 +1249,7 @@ void help() {
         "  wasm32-wasi         WebAssembly module for WASI (node, wasmtime, a browser with a WASI layer)\n"
         "A Windows program runs in the console; with #pragma subsystem windows it is one with windows.\n"
         "A program for a board gets the functions of its console with #include \"console.c\" and\n"
-        "-I lib\\<target> -I lib (cBelle's lib folder).\n"
+        "-I lib/<target> -I lib (cBelle's lib folder).\n"
         "\n"
         "exit codes: 0 success, 1 error in the program, 2 wrong usage or a file that cannot be read or written,\n"
         "3 out of memory\n"
@@ -1257,7 +1257,7 @@ void help() {
         "examples:\n"
         "  cbelle hello.c\n"
         "  cbelle hello.c --target windows-arm64\n"
-        "  cbelle blink.c blink --target pico -I lib\\pico -I lib --map blink.map\n");
+        "  cbelle blink.c blink --target pico -I lib/pico -I lib --map blink.map\n");
     flush();
     sys_exit(0);
 }
@@ -1611,6 +1611,12 @@ void include_path(int t, int parent, int start, int stop, int header) {
         n++;
     }
     path_text[n] = 0;
+    // on Linux and macOS a \ is a / (-I lib\pico as on Windows; there a / works too)
+    if (path_slash == '/') {
+        for (int k = 0; k < n; k++) {
+            if (path_text[k] == '\\') path_text[k] = '/';
+        }
+    }
 }
 
 void lex_file(int f);
@@ -2187,8 +2193,8 @@ int lex_elif(int i, int line) {
 // In a group an #ifdef leaves out only the switches #if, #elif, #ifdef, #ifndef, #else, #endif count. The index behind the line,
 // or behind the # in a group that is left out.
 int lex_directive(int i, int line) {
-    const char *form = "no preprocessor: of the lines with # only #include \"file\", #define, #if, #elif, #ifdef, "
-                       "#ifndef, #else, #endif and #pragma import, target, at, subsystem";
+    const char *form = "no preprocessor: of the lines with # only #include \"file\" and <header>, #define, "
+                       "#if, #elif, #ifdef, #ifndef, #else, #endif and #pragma import, target, at, subsystem";
     for (int b = i - 1; b >= files[line >> LINE_BITS].start && source[b] != '\n' && source[b] != '\r'; b--) {
         if (source[b] != ' ' && source[b] != '\t') {
             if (cond_skip > 0) return i + 1;
@@ -9697,8 +9703,8 @@ enum { MACHO_HEAP = 0x10000000, MACHO_HEAP_SIZE = 0x50000000 };
 
 void layout_macho() {
     data_layout();
-    int arm = arm64(), page = SECTION_ALIGN;
-    if (arm) page = 0x4000;
+    int apple_arm = arm64(), page = SECTION_ALIGN;
+    if (apple_arm) page = 0x4000;
     int dsize = data_size, dfile = data_file, ni = import_count, nd = dll_count;
     int csize = code_length;
     int grva = align(CODE_RVA + max1(csize), page), gsize = align(max1(8 * ni), page), gptr = grva;
@@ -9706,7 +9712,7 @@ void layout_macho() {
     grva += STACK_SIZE;
     int drva = grva + gsize, dptr = gptr + gsize;
     int lrva = drva + align(max1(dsize), page), lptr = dptr + align(max1(dfile), page);
-    if (arm) {
+    if (apple_arm) {
         if (lrva > MACHO_HEAP) fail(1, "macOS on Apple Silicon: the code and the data reach the heap at 256 MB");
         lrva = MACHO_HEAP + MACHO_HEAP_SIZE;
     }
@@ -9722,7 +9728,7 @@ void layout_macho() {
     // MH_TWOLEVEL, on ARM64 MH_PIE too
     put32(0, 0xFEEDFACF);
     put32(12, 2);
-    if (arm) {
+    if (apple_arm) {
         put32(4, 0x0100000C);
         put32(24, 0x200085);
     } else {
@@ -9732,7 +9738,7 @@ void layout_macho() {
     }
     int at = 32;
     at = macho_segment(at, "__PAGEZERO", -1, IMAGE_BASE, 0, 0, 0, 0);
-    if (arm) {
+    if (apple_arm) {
         put32(at - 72 + 32, 0);                                 // vmsize 4 GB
         put32(at - 72 + 36, 1);
     }
@@ -9742,7 +9748,7 @@ void layout_macho() {
     at = macho_segment(at, "__DATA_CONST", grva, gsize, gptr, gsize, 3, 1);
     at = macho_section(at, "__got", "__DATA_CONST", grva, 8 * ni, gptr, 3, 6);         // S_NON_LAZY_SYMBOL_POINTERS
     at = macho_segment(at, "__DATA", drva, align(max1(dsize), page), dptr, dfile, 3, 0);
-    if (arm) at = macho_segment(at, "__HEAP", MACHO_HEAP, MACHO_HEAP_SIZE, 0, 0, 3, 0);
+    if (apple_arm) at = macho_segment(at, "__HEAP", MACHO_HEAP, MACHO_HEAP_SIZE, 0, 0, 3, 0);
     at = macho_segment(at, "__LINKEDIT", lrva, align(lsize, page), lptr, lsize, 1, 0);
     // LC_DYLD_INFO_ONLY: only the bind opcodes (no rebase: the program stays at its place; no lazy binding)
     put32(at, 0x80000022);
@@ -9776,7 +9782,7 @@ void layout_macho() {
     put64(at + 8, CODE_RVA);
     at += 24;
     // LC_BUILD_VERSION (Apple Silicon): macOS, from 11.0 on, no tools
-    if (arm) {
+    if (apple_arm) {
         put32(at, 0x32);
         put32(at + 4, 24);
         put32(at + 8, 1);
@@ -9800,7 +9806,7 @@ void layout_macho() {
     if (at > CODE_RVA) fail(1, "macOS: more libraries than the header of the Mach-O has room for");
     // the number of the load commands: 6 segments (with __STACK), dyld info, symtab, dysymtab, dylinker, main, the
     // libraries; on Apple Silicon also __HEAP and the build version
-    put32(16, (unsigned)(11 + 2 * arm + nd));
+    put32(16, (unsigned)(11 + 2 * apple_arm + nd));
     put32(20, (unsigned)(at - 32));
     // __LINKEDIT: the bind opcodes, the symbols (n_strx, N_UNDF | N_EXT, its library in the upper byte of n_desc), the
     // indirect table, the names
@@ -9820,7 +9826,7 @@ void layout_macho() {
         imports[i].address = grva + 8 * i;
     }
     put_program(CODE_RVA, dptr);
-    if (arm) a64_fixups(CODE_RVA, drva);
+    if (apple_arm) a64_fixups(CODE_RVA, drva);
     else x86_fixups(CODE_RVA, drva);
 }
 

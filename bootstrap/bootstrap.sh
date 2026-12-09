@@ -39,6 +39,14 @@ case "$(uname -s)/$(uname -m)" in
     Darwin/x86_64) TARGET=macos-x64 ;;
     Darwin/arm64) TARGET=macos-arm64 ;;
 esac
+# a kernel of 64 bits under a system of 32 bits (Raspberry Pi OS 32-bit on a Pi 4 or 5): uname names the kernel, the
+# programs and the libc are those of 32 bits
+if [ "$(uname -s)" = Linux ] && [ "$(getconf LONG_BIT 2> /dev/null)" = 32 ]; then
+    case "$TARGET" in
+        linux-arm64) TARGET=linux-arm ;;
+        linux-x64) TARGET=linux-x86 ;;
+    esac
+fi
 
 if [ -n "$TARGET" ]; then
     echo "B. cbelle_a translates cbelle.c for $TARGET: cbelle"

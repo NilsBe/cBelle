@@ -214,7 +214,7 @@ function stop() {
     startWorker();
 }
 
-// an example into the editor; cbelle.c (the compiler, 380 KB) is fetched when it is chosen
+// an example into the editor; cbelle.c (the compiler, about 450 KB) is fetched when it is chosen
 async function choose(name) {
     const e = files.examples.find(x => x.name === name);
     if (!e) return;

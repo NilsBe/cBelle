@@ -2,4 +2,4 @@
 int main() {
     return 0;
 }
-// expect: (1): no preprocessor: of the lines with # only #include "file", #define, #if, #elif, #ifdef, #ifndef, #else, #endif and #pragma import, target, at, subsystem
+// expect: (1): no preprocessor: of the lines with # only #include "file" and <header>, #define, #if, #elif, #ifdef, #ifndef, #else, #endif and #pragma import, target, at, subsystem
