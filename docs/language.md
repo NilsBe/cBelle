@@ -139,7 +139,8 @@ as on Windows.
   name (such as `CBELLE_WINDOWS_X86`, `CBELLE_LINUX_ARM`, `CBELLE_PICO2`, `CBELLE_ESP32S3`). Place `#pragma target`
   before the first `#ifdef`.
 - **Statements:** blocks, `if`/`else`, `while`, `do ... while`, `for`, `switch` with `case` and `default`, `break`,
-  `continue`, and `return`. `for` initializers and steps allow comma-separated lists:
+  `continue`, `return`, and `goto` to a label of the same function (`goto fail;` ... `fail: return -1;`; a label stands
+  in front of a statement and has a name space of its own). `for` initializers and steps allow comma-separated lists:
   `for (i = 0, j = n; i < j; i++, j--)`. Local declarations may include initializers. Assignments (`=`, `+=`, and other
   compound operators) and `++`/`--` work on variables, elements `p[i]`, fields `p->f`, and dereferences `*p` (including
   `(*p)++`). Function calls can also stand as statements.
@@ -160,7 +161,7 @@ as on Windows.
   and emits no code.
 - **Omitted features:** preprocessor directives other than `#include`, `#define`, conditionals, and `#pragma import`,
   `target`, `at`, and `subsystem`; function-like macros, `#undef`; typedefs for arrays or functions;
-  `goto`; comma expressions outside `for`; `sizeof` on expressions like `sizeof(a + 1)`;
+  comma expressions outside `for`; `sizeof` on expressions like `sizeof(a + 1)`;
   floating point; passing, copying, or returning `struct` values; 1-byte `char` `struct` fields; `= { ... }` for a
   `struct`.
 - **Local arrays and structs, `&x`:** a function can have `char buf[80]`, `int a[n]`, `long long a[n]`,

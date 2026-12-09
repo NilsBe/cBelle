@@ -82,7 +82,7 @@
 //                pointer
 //   statements   { }  if else  while  do while  for  switch case default  break  continue  return  x = e;
 //                int x = e, *q;  x += e;  x++;  ++x;  p[i] = e;  p->value = e;  g.counts[2] += e;  *p = e;  (*p)++;
-//                *p++ = e;  f(x);  arrays with values: int t[] = {1, 2};  char s[] = "abc";
+//                *p++ = e;  f(x);  goto end;  end: (a label);  arrays with values: int t[] = {1, 2};  char s[] = "abc";
 //   expressions  ?:  || && | ^ & == != < <= > >= << >> + - * / %   - ~ !   (int)x (unsigned)x (char *)x (int *)x
 //                (unsigned *)x (struct name *)x   *p (the same as p[0]: not of a struct name *, which takes ->)
 //                f(x)  p[i]  p->next->value  g.name  nodes[i].value  &g  &x  &nodes[i]  &p->value  &text[i]
@@ -91,7 +91,7 @@
 //                while ((c = s[i]) != 0), p[n++] = c, *p++ = c, c = *p++, ++x (as in C; an expression alone as a
 //                statement only as an assignment or a call)
 //   not there    the preprocessor (but #include "...", #define, the switches and #pragma import, target, at), macros
-//                with parameters, goto,
+//                with parameters,
 //                floats, a struct as a value (copied, passed, returned), a field of one char, the comma operator
 //                (but in the init and step of for)
 //   warnings     int with unsigned in < <= > >= / %: the int becomes an unsigned, as in C (-1 a large number)
@@ -2382,8 +2382,8 @@ int token_in(int k, const char *list) {
 
 // token k is a word of the language
 int is_keyword(int k) {
-    return token_in(k, "break case char continue default do else enum for if int long return sizeof struct switch "
-                       "typedef unsigned void while ");
+    return token_in(k, "break case char continue default do else enum for goto if int long return sizeof struct "
+                       "switch typedef unsigned void while ");
 }
 
 // a type starts at token k: a word of a type or the name of a typedef
@@ -8280,6 +8280,41 @@ void do_loop() {
     expect(";");
 }
 
+// The labels of goto in the function: the name (its token), the label of the code, the token where the label stands
+// (-1: only named by a goto so far: the first one at goto_used). Names of their own, as in C: a label may have the
+// name of a variable.
+int *goto_names = 0, *goto_labels = 0, *goto_places = 0, *goto_used = 0, goto_count = 0;
+
+// the label of the code for the name k: a goto to it (place -1), or the label itself standing at token place
+int goto_label(int k, int place) {
+    int i = 0;
+    while (i < goto_count && !toks_same(goto_names[i], k)) i++;
+    if (i == goto_count) {
+        goto_names = ensure_room_int(goto_names, i);
+        goto_labels = ensure_room_int(goto_labels, i);
+        goto_places = ensure_room_int(goto_places, i);
+        goto_used = ensure_room_int(goto_used, i);
+        goto_names[i] = k;
+        goto_labels[i] = new_label();
+        goto_places[i] = -1;
+        goto_used[i] = k;
+        goto_count++;
+    }
+    if (place >= 0) {
+        if (goto_places[i] >= 0) err_name(k, ": the label is there twice in the function");
+        goto_places[i] = place;
+    }
+    return goto_labels[i];
+}
+
+// at the end of a function: each goto has its label in it
+void goto_check() {
+    for (int i = 0; i < goto_count; i++) {
+        int k = goto_used[i];
+        if (goto_places[i] < 0) fail_name(toks[k].line, k, ": goto to a label the function has not");
+    }
+}
+
 void statement() {
     if (toks[token].kind == TK_PRAGMA) err_here("#pragma import stands at the top level, not in a function");
     if (is_word("static")) {
@@ -8343,6 +8378,19 @@ void statement() {
         }
         epilogue();
         expect(";");
+    } else if (is_word("goto")) {
+        // a jump to a label of the function, forward or back (the code of each target jumps there as in a loop)
+        token++;
+        int k = expect_name();
+        emit_jump(JUMP, goto_label(k, -1));
+        expect(";");
+    } else if (toks[token].kind == TK_NAME && is_op_at(token + 1, ":")) {
+        // a label of goto, in front of a statement (as C99 wants it: end: ; or end: return 0;)
+        int k = token;
+        emit_label(goto_label(k, k));
+        token += 2;
+        if (is_op("}")) err_here("a label stands in front of a statement: end: ;");
+        statement();
     } else {
         simple_statement();
         expect(";");
@@ -8503,7 +8551,9 @@ void compile_function() {
         add_local(expect_name(), param_types[syms[s].first_param + i], place);
     }
     expect(")");
+    goto_count = 0;
     block();
+    goto_check();
     // the end of the function has the line of its "}" for the debugger: a step over the last statement stops there
     // before the function returns (after main: before the program ends), as asmonite_cc did
     mark_line(toks[token - 1].line);
