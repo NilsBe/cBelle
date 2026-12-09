@@ -27,8 +27,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: build
         run: python3 web/build.py _site
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
