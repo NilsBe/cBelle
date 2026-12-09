@@ -30,8 +30,9 @@
 //                and Linux lay it out), an array; whole in the register of an argument of a DLL (printf("%lld")). A
 //                number that does not fit in 32 bits is a long long (hex from 0x8000000000000000 an unsigned long
 //                long), LL and ULL behind it make it one; it goes with both. (long long)i widens with the sign,
-//                (unsigned long long)u and a pointer with zeros, (int)x keeps the low half. long alone is an error (32
-//                bits on Windows, 64 on Linux)
+//                (unsigned long long)u and a pointer with zeros, (int)x keeps the low half
+//   long         an int (unsigned long an unsigned) where C gives it 32 bits: Windows, the targets of 32 bits, the
+//                boards, wasm; an error on linux-x64, linux-arm64 and macOS, where C gives it 64 bits
 //   top level    enum { A = 1, B };   int x = 5;   char *p;   int a[10];   unsigned u[4];   char text[80];
 //                unsigned *sio = (unsigned *)0xD0000000; (an address with a cast: the registers of a board)
 //                struct node { int value; struct node *next; int counts[3]; char name[8]; };  struct node g;
@@ -1508,13 +1509,28 @@ int lex_char(int i, int line) {
 // has no long long: two words, v and high): one that does not fit in 32 bits is a long long (a decimal one, a hex one
 // up to 0x7FFFFFFFFFFFFFFF) or an unsigned long long (hex from 0x8000000000000000 on), as in C; LL or ULL behind it
 // makes it one. U alone behind it: an unsigned (0xCCu; up to 4294967295), on a target with long long an unsigned long
-// long when it does not fit in 32 bits; its token has start 1 (a number has no text).
+// long when it does not fit in 32 bits; its token has start 1 (a number has no text). L alone (also UL, LU) where long
+// has 32 bits: the number as without it.
 int lex_number(int i, int line) {
     unsigned v = 0, high = 0;
-    int j = i, hex = 0, u = 0;
-    // (a U at the end of the name characters: no hex digit, and ULL ends with L)
+    int j = i, hex = 0, u = 0, ells = 0;
+    // the suffix at the end of the name characters (u and l are no hex digits): U, L, LL in any order and case
     while (is_name_char(source[j])) j++;
-    if (source[j - 1] == 'u' || source[j - 1] == 'U') u = 1;
+    int end = j;
+    while (end > i + 1 && (source[end - 1] == 'u' || source[end - 1] == 'U' || source[end - 1] == 'l' ||
+                           source[end - 1] == 'L'))
+        end--;
+    int first_l = -1;
+    for (int k = end; k < j; k++) {
+        if (source[k] == 'u' || source[k] == 'U') u++;
+        else {
+            if (ells == 0) first_l = k;
+            ells++;
+        }
+    }
+    // (LL: two of the same, side by side)
+    if (u > 1 || ells > 2 || (ells == 2 && source[first_l + 1] != source[first_l]))
+        fail(line, "a number takes U, L, LL, UL or ULL behind it");
     j = i;
     if (source[i] == '0' && (source[i + 1] == 'x' || source[i + 1] == 'X')) {
         hex = 1;
@@ -1549,25 +1565,21 @@ int lex_number(int i, int line) {
             j++;
         }
     }
-    // LL, ULL (also ll, ull; U and L in any case): long long, unsigned long long
+    if (j != end) fail(line, "a letter right behind a number");
+    // LL, ULL: long long, unsigned long long; L, UL: long, an int or an unsigned where it has 32 bits
     int w = 0;
-    if ((source[j] == 'U' || source[j] == 'u') && (source[j + 1] == 'L' || source[j + 1] == 'l')) {
-        w = 2;
-        j++;
-    }
-    if (source[j] == 'L' || source[j] == 'l') {
-        if (source[j + 1] != source[j]) fail(line, "a number takes LL or ULL behind it (long long), not L alone");
+    if (ells == 2) {
         if (!wide_target())
             fail(line, "LL: long long is only on the targets of 64 bits (windows-x64, windows-arm64, linux-x64, "
                        "linux-arm64, macos-x64, macos-arm64)");
-        if (w == 0) w = 1;
-        j += 2;
+        w = 1;
+        if (u) w = 2;
     }
-    if (u) {
-        j++;
-        if (high != 0) w = 2;
-    }
-    if (is_name_char(source[j])) fail(line, "a letter right behind a number");
+    if (ells == 1 && (elf64() || macos()))
+        fail(line, "L: long has 64 bits on Linux and macOS of 64 bits, cbelle has it only where it has 32 (LL: long "
+                   "long)");
+    j = end + u + ells;
+    if (u && high != 0) w = 2;
     if (u && w == 0) {
         add_tok(TK_NUMBER, line, v, 1, 0);
         return j;
@@ -2520,11 +2532,19 @@ int struct_named() {
     return n;
 }
 
-// "long long" at token (also "long long int"), signed (TY_I64) or behind "unsigned" (TY_U64). long alone is an error:
-// it has 32 bits on Windows and 64 on Linux.
+// "long long" at token (also "long long int"), signed (TY_I64) or behind "unsigned" (TY_U64). long alone (also "long
+// int") is an int (TY_I32, TY_U32) where C gives it 32 bits: Windows, the targets of 32 bits, the boards, wasm; on
+// linux-x64, linux-arm64 and macOS C gives it 64 bits, there it is an error (same results as gcc on every target).
 int parse_long(int sign) {
-    if (!tok_is(token + 1, "long"))
-        err_here("long alone has 32 bits on Windows and 64 on Linux: write int (32 bits) or long long (64 bits)");
+    if (!tok_is(token + 1, "long")) {
+        if (elf64() || macos())
+            err_here("long has 64 bits on Linux and macOS of 64 bits, cbelle has it only where it has 32: write int "
+                     "(32 bits) or long long (64 bits)");
+        token++;
+        if (is_word("int")) token++;
+        if (sign) return TY_I32;
+        return TY_U32;
+    }
     if (!wide_target())
         err_here("long long is only on the targets of 64 bits (windows-x64, windows-arm64, linux-x64, linux-arm64, "
                  "macos-x64, macos-arm64)");

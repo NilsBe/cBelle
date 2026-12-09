@@ -1,7 +1,7 @@
 // printf, sprintf and snprintf, with vprintf, vsprintf and vsnprintf, for every target and the same text on each: on
 // a PC and on the boards the text goes out through print() and put_char() of console.c, so #include "console.c"
 // comes first. The conversions of C without the floating ones: %d %i %u %o %x %X %c %s %p %%, the flags - + space
-// # 0, a width and a precision (both also *), the sizes hh h l j z t (l is an int: cBelle has no long) and on the
+// # 0, a width and a precision (both also *), the sizes hh h l j z t (l: a long, an int in cBelle) and on the
 // targets of 64 bits ll (a long long). %p writes 0x and the hex digits, (nil) for 0, as glibc does. Not here: %f %e
 // %g %a (cBelle has no float) and %n. A program that imports printf from a DLL (#pragma import) does not need this.
 // The names of the globals, parameters and locals begin with pf_: in cBelle a local may not have the name of a

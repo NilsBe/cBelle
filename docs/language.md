@@ -32,6 +32,10 @@ as on Windows.
   of `=`. `&g`, `&nodes[i]`, `&p->value`, and `&text[i]` take addresses, and `sizeof(struct node)` yields a
   constant byte size. Board registers can use a `struct` pointer such as
   `struct uart *u = (struct uart *)0x60000000;`.
+- **`long`** (also `long int`, `unsigned long`, and the suffixes `L` and `UL`) is an `int` or `unsigned` on the
+  targets where C gives it 32 bits: Windows, the 32-bit targets, the boards, and WebAssembly. On `linux-x64`,
+  `linux-arm64`, and macOS, C gives `long` 64 bits; there cbelle reports an error (write `int` or `long long`), so
+  every target gets the result gcc gives.
 - **`long long`** is available only on the 64-bit targets: `windows-x64`, `windows-arm64`, `linux-x64`,
   `linux-arm64`, `macos-x64`, and `macos-arm64`.
   Types are `long long`, `unsigned long long` (also `long long int`), `long long *`, and `unsigned long long *`. A local
@@ -233,8 +237,8 @@ as on Windows.
   - Decimal literals above 2147483647 are rejected (above 9223372036854775807 without `ULL` on 64-bit targets). Leading
     zeros on numbers are rejected instead of being parsed as octal.
   - Hex literals from `0x80000000` upward have type `unsigned` as in C, as do literals with `u` or `U` (`0xCCu`,
-    `3000000000u`). On 64-bit targets, values above 32 bits have type `unsigned long long`. `UL` is rejected because
-    `long` does not exist.
+    `3000000000u`). On 64-bit targets, values above 32 bits have type `unsigned long long`. `L` and `UL` work where
+    `long` has 32 bits.
   - `\x` takes exactly two hex digits (C takes any number, so `\x41B` would be one character there).
 
 ## Known limitations

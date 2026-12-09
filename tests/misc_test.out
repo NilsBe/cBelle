@@ -22,3 +22,9 @@ switch 2 3
 cond 9 18
 cond2 6 3
 args 11 9
+long 4 -2147483648
+long sum 70118 70000
+unsigned long 1 2147483647
+long field -7 3000000
+long cast 62 4
+long suffix 12 2000000010
