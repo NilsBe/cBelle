@@ -42,12 +42,13 @@ def text(path):
         return f.read().replace('\r\n', '\n')
 
 
-# a short hash of all modules of both pages (web/*.mjs, web/flash/*.mjs, without the tests): as ?v= behind the name
+# a short hash of the modules of the folders given (web/*.mjs, web/flash/*.mjs, without the tests; the page of the
+# language takes web/ and web/sprache): as ?v= behind the name
 # of a module, so that a browser loads the new ones after an upload and not the old ones from its cache (the server
 # sends no Cache-Control)
-def module_version():
+def module_version(folders=('', 'flash')):
     h = hashlib.sha1()
-    for folder in (HERE, os.path.join(HERE, 'flash')):
+    for folder in (os.path.join(HERE, f) for f in folders):
         if not os.path.isdir(folder):       # web/flash is not in the public repository of cBelle
             continue
         for name in sorted(os.listdir(folder)):
@@ -57,9 +58,10 @@ def module_version():
 
 
 # the files of a page from the folder src into out, a module .mjs as .js (also where the others name it); where a
-# page names a module in quotes ('./board.mjs', src="app.mjs"), with ?v= and the version of the modules
-def write_pages(out, src, names):
-    v = module_version()
+# page names a module in quotes ('./board.mjs', src="app.mjs"), with ?v= and the version of the modules (of the
+# folders given)
+def write_pages(out, src, names, folders=('', 'flash')):
+    v = module_version(folders)
     for name in names:
         page = re.sub(r'''(['"])((?:\./)?[\w-]+)\.mjs\1''', lambda m: f'{m[1]}{m[2]}.js?v={v}{m[1]}',
                       text(os.path.join(src, name)))
@@ -98,6 +100,26 @@ def library(systems=None):
     return lib
 
 
+# the page of the language (a test, web/sprache), German (index.html) and English (en.html): its examples
+# (beispiele/de/*.c, beispiele/en/*.c) in beispiele.json, { 'de': { 'hello': text }, 'en': ... }; it uses the
+# worker, cbelle.wasm and files.json of the page one folder up
+def write_language(out):
+    src = os.path.join(HERE, 'sprache')
+    if not os.path.isdir(src):
+        return
+    dest = os.path.join(out, 'sprache')
+    os.makedirs(dest, exist_ok=True)
+    # its own version (with the worker it uses), so that a change here leaves the version of the other pages
+    write_pages(dest, src, ('index.html', 'en.html', 'sprache.css', 'sprache.mjs', 'editor.mjs'), ('', 'sprache'))
+    examples = {}
+    for lang in ('de', 'en'):
+        folder = os.path.join(src, 'beispiele', lang)
+        examples[lang] = {name[:-2]: text(os.path.join(folder, name)) for name in sorted(os.listdir(folder))
+                          if name.endswith('.c')}
+    with open(os.path.join(dest, 'beispiele.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(examples, f, ensure_ascii=False)
+
+
 def size_of(out):
     return sum(os.path.getsize(os.path.join(d, n)) for d, _, ns in os.walk(out) for n in ns)
 
@@ -111,6 +133,7 @@ def main():
     shutil.copyfile(os.path.join(ROOT, 'bin', 'cbelle.wasm'), os.path.join(out, 'cbelle.wasm'))
     shutil.copyfile(os.path.join(ROOT, 'cbelle.c'), os.path.join(out, 'cbelle.c'))
     write_boards(out)
+    write_language(out)
     lib = library()
     examples = [{'name': name, 'source': text(example_path(name))} for name in EXAMPLES]
     examples.append({'name': 'cbelle', 'file': 'cbelle.c', 'note': 'the compiler itself'})

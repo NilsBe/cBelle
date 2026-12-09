@@ -1,0 +1,13 @@
+calls 1 2
+calls again 3 4
+count a b 101 210
+count a b again 102 220
+digit_sum 379 382
+remember hi!
+remember same 1 120
+pairs 1 4
+pairs again 10 20
+blocks 1001 1002
+blocks zero 1000 1003
+depth 5 7
+other 5 0

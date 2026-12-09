@@ -74,8 +74,8 @@
 //                the tokens of its value, as in C; no parameters, no #undef, a second #define with another value is
 //                an error
 //   const        left out (C's const only forbids writing; cbelle does not check it); static at the top level left
-//                out (the program is one file), in a function an error. 12u, 0xCCu: an unsigned. unsigned char is
-//                char (char is unsigned)
+//                out (the program is one file), in a function a global with a local name: static int n = 0; keeps
+//                its value. 12u, 0xCCu: an unsigned. unsigned char is char (char is unsigned)
 //   typedef      at the top level: typedef unsigned DWORD, *LPDWORD; typedef char *LPSTR; typedef struct node NODE;
 //                typedef struct [name] { fields } POINT; (without a name the struct is called POINT): the name stands
 //                for the type wherever a type may stand; no typedef of an array or a function, no pointer to a
@@ -91,7 +91,7 @@
 //                while ((c = s[i]) != 0), p[n++] = c, *p++ = c, c = *p++, ++x (as in C; an expression alone as a
 //                statement only as an assignment or a call)
 //   not there    the preprocessor (but #include "...", #define, the switches and #pragma import, target, at), macros
-//                with parameters, #if, #elif, goto, static in a function,
+//                with parameters, #if, #elif, goto,
 //                floats, a struct as a value (copied, passed, returned), a field of one char, the comma operator
 //                (but in the init and step of for)
 //   warnings     int with unsigned in < <= > >= / %: the int becomes an unsigned, as in C (-1 a large number)
@@ -1896,8 +1896,8 @@ void lex_value(int d, int line);
 
 // The token at source[i] (a name, a number, a character, a string or an operator), of the line; the index behind
 // it. C's const only forbids writing: the word is left out. static at the top level is left out too (the program is
-// one file for C as well); in a function it stays, and the parser says that it is not there. A name with a #define
-// value: the tokens of the value instead.
+// one file for C as well); in a function it stays: the parser makes a global with a local name (static_declaration).
+// A name with a #define value: the tokens of the value instead.
 int lex_token(int i, int line) {
     int c = source[i];
     if (is_alpha(c)) {
@@ -2053,6 +2053,7 @@ struct sym {
     int is_cdecl;       // a function of a DLL: 1 cdecl (the caller takes the arguments off), 0 stdcall
     int varargs;        // a function: 1 if its parameters end with ... (only cdecl)
     int callback;       // a function with a body that Windows calls: __stdcall (windows-x86)
+    int in_function;    // a static variable of a function: 1 (find_sym leaves it out; a local names it)
 };
 struct sym *syms = 0;
 int sym_total = 0, *param_types = 0, param_total = 0;
@@ -2237,10 +2238,10 @@ int is_function(int s) {
     return syms[s].kind == SK_FUNC || syms[s].kind == SK_EXTERN || syms[s].kind == SK_AT;
 }
 
-// the symbol named by token k, or -1
+// the symbol named by token k, or -1 (not a static variable of a function: its function has it as a local)
 int find_sym(int k) {
     for (int i = 0; i < sym_total; i++) {
-        if (toks_same(syms[i].name, k)) return i;
+        if (toks_same(syms[i].name, k) && !syms[i].in_function) return i;
     }
     return -1;
 }
@@ -2385,6 +2386,7 @@ int new_sym(int k, int kind, int line) {
     syms[s].line = line;
     syms[s].offset = -1;
     syms[s].body = -1;
+    syms[s].in_function = 0;
     sym_total++;
     return s;
 }
@@ -6057,6 +6059,9 @@ int type_words_in_body(int k) {
             // frame); on to its ")"
             while (!(toks[k].kind == TK_OP && tok_is(k, ")"))) k++;
             if (declaring) parens--;
+        } else if (type_start(k) && tok_is(k - 1, "static")) {
+            // a static variable is in the data, not in the frame: on to its ";"
+            while (!(toks[k].kind == TK_OP && tok_is(k, ";"))) k++;
         } else if (type_start(k)) {
             n++;
             int after_op = toks[k - 1].kind == TK_OP;
@@ -6346,6 +6351,7 @@ struct local {
     int live;
     int slots;          // an array, a struct: its slots of 4 bytes one behind the other (else 0)
     int count;          // an array: its elements (its type is that of a pointer to them: char buf[80] TY_PCHAR)
+    int global;         // a static variable (offset 0): its symbol, a global with the name of a local; else -1
 };
 struct local *locals = 0;
 int local_count = 0, local_slots = 0;
@@ -6417,6 +6423,20 @@ int find_local(int k) {
     return -1;
 }
 
+// the local or parameter named by token k for the code at k, or -1; a static variable of the function is none (-1):
+// its symbol goes into named_static, which variable_sym gives
+int named_static = -1;
+
+int find_variable(int k) {
+    named_static = -1;
+    int l = find_local(k);
+    if (l >= 0 && locals[l].global >= 0) {
+        named_static = locals[l].global;
+        return -1;
+    }
+    return l;
+}
+
 // the place of the first byte of local l from the frame register (as the map gives it): an array or a struct on
 // Thumb, Xtensa, RISC-V, ARM64 and WebAssembly from its slot with the lowest number (their slots go up from the
 // register), a long long on ARM64 4 below the place of its slot
@@ -6471,6 +6491,13 @@ int lookup_declared(int k) {
     int s = find_sym(k);
     if (s >= 0 && syms[s].name > k) fail_name(toks[k].line, k, " is declared below: its declaration comes first");
     return s;
+}
+
+// the symbol of the name k that find_variable did not find as a local: a static variable of the function, else the
+// symbol of the top level (lookup_declared)
+int variable_sym(int k) {
+    if (named_static >= 0) return named_static;
+    return lookup_declared(k);
 }
 
 // TY_NUMBER is a literal: it goes with the signed int
@@ -6848,9 +6875,9 @@ int primary() {
     if (end >= 0 && (tok_is(end, "++") || tok_is(end, "--"))) return assignment(1, -1);    // x++, p[i]--, (*p)++
     if (is_op("(")) return paren_postfix(0);
     if (toks[token].kind != TK_NAME) err_here("a value expected");
-    int k = expect_name(), l = find_local(k), s = -1;
+    int k = expect_name(), l = find_variable(k), s = -1;
     if (l < 0) {
-        s = lookup_declared(k);
+        s = variable_sym(k);
         if (s < 0) fail_name(toks[k].line, k, " is not known");
         if (is_function(s) && is_op("(")) return postfix(k, call_func(s), 0);
     }
@@ -6865,9 +6892,9 @@ int address_of() {
     int t = TY_NONE;
     if (is_op("(")) t = paren_postfix(1);
     else {
-        int k = expect_name(), l = find_local(k), s = -1;
+        int k = expect_name(), l = find_variable(k), s = -1;
         if (l < 0) {
-            s = lookup_declared(k);
+            s = variable_sym(k);
             if (s < 0) fail_name(toks[k].line, k, " is not known");
         }
         int alone = !is_op("[") && !is_op(".") && !is_op("->");
@@ -7054,13 +7081,13 @@ int sizeof_operand() {
         err_here("sizeof takes a type or a variable: sizeof(int), sizeof x, sizeof p[0], sizeof *p, sizeof p->field");
     int k = token;
     token++;
-    int t = TY_NONE, n = 4, l = find_local(k);
+    int t = TY_NONE, n = 4, l = find_variable(k);
     if (l >= 0) {
         t = locals[l].type;
         n = value_size(t);
         if (locals[l].count > 0) n = locals[l].count * element_size(t);      // an array: all its elements
     } else {
-        int s = lookup_declared(k);
+        int s = variable_sym(k);
         if (s < 0) fail_name(toks[k].line, k, " is not known");
         t = syms[s].type;
         if (syms[s].kind == SK_CONST) t = TY_NUMBER;
@@ -7359,8 +7386,31 @@ int add_local(int k, int t, int off) {
     locals[local_count].live = 1;
     locals[local_count].slots = 0;
     locals[local_count].count = 0;
+    locals[local_count].global = -1;
     local_count++;
     return local_count - 1;
+}
+
+// "static int n = 0" in a function (without its ";"), also several and of every type a global has: each a global
+// variable (global_declarator: in the data, its value from the start of the program, constants as at the top level)
+// with the name of a local of its block (find_sym does not see it); the map has it as a global
+void static_declaration(int line) {
+    token++;
+    int base = parse_base(0);
+    while (1) {
+        int k = token;
+        while (is_op_at(k, "*")) k++;
+        if (toks[k].kind == TK_NAME && (find_sym(k) >= 0 || find_typedef(k) >= 0))
+            fail_name(toks[k].line, k, " is a name of the top level");
+        if (is_op_at(k + 1, "(")) err_here("a function is declared at the top level, not in a function");
+        global_declarator(base, line);
+        int s = sym_total - 1;
+        syms[s].in_function = 1;
+        int l = add_local(syms[s].name, syms[s].type, 0);
+        locals[l].global = s;
+        if (!is_op(",")) return;
+        token++;
+    }
 }
 
 // the locals from number first on live no longer: their block ends
@@ -7620,9 +7670,9 @@ int assignment(int as_value, int pre_op) {
         emit_push();
     } else {
         k = expect_name();
-        l = find_local(k);
+        l = find_variable(k);
         if (l < 0) {
-            s = lookup_declared(k);
+            s = variable_sym(k);
             if (s < 0) fail_name(toks[k].line, k, " is not known");
         }
         if (is_op("(")) {
@@ -7945,8 +7995,12 @@ void do_loop() {
 
 void statement() {
     if (toks[token].kind == TK_PRAGMA) err_here("#pragma import stands at the top level, not in a function");
-    if (is_word("static"))
-        err_here("static in a function is not there (a variable that keeps its value: a global above the function)");
+    if (is_word("static")) {
+        // no code (its value is in the data): no line for the debugger
+        static_declaration(toks[token].line);
+        expect(";");
+        return;
+    }
     if (is_word("typedef")) err_here("typedef stands at the top level, not in a function");
     // a case label has no code: the line of the statement behind it is where the debugger stops
     if (!is_word("case") && !is_word("default")) mark_line(toks[token].line);
@@ -8189,7 +8243,7 @@ void compile_function() {
     map_int(line & LINE_MASK);
     map_newline();
     for (int i = 0; i < local_count; i++) {
-        if (local_already_in_map(i)) continue;
+        if (local_already_in_map(i) || locals[i].global >= 0) continue;    // a static variable: a global of the map
         if (locals[i].offset > 0) map_str("param ");
         else map_str("local ");
         map_token(syms[s].name);

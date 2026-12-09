@@ -1,5 +1,6 @@
 int main() {
-    static int calls = 0;
+    int calls = 0;
+    static int calls = 1;
     return calls;
 }
-// expect: (2): static in a function is not there (a variable that keeps its value: a global above the function)
+// expect: (3): calls is there already

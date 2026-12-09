@@ -118,8 +118,10 @@ as on Windows.
   is an error. Value macros add no runtime overhead because token expansion happens in the lexer.
 - **`const` and `static`:** `const` is ignored in forms like `const char *p`, `char *const p`, and `(const char *)x`
   without write checking. `static` on globals or functions is ignored because cBelle programs are single C files.
-  `static` inside a function is an error because persistent state is not supported there; use a file-scope variable
-  above the function instead.
+  `static` inside a function keeps its value between calls, as in C: `static int calls = 0;` is a global variable
+  named like a local of its block, initialized once from a constant in the data. All global types work, including
+  arrays with values, buffers and `struct`s; the address stays valid after `return`. The map lists it as a global, so
+  the debugger shows the first of two equally named statics of different functions for both.
 - **`typedef`** is allowed at top level: `typedef unsigned DWORD, *LPDWORD;`, `typedef unsigned char BYTE;`,
   `typedef char *LPSTR;`, `typedef struct node NODE;`, `typedef struct node { ... } NODE;`. An unnamed struct in
   `typedef struct { int x, y; } POINT;` receives the name `POINT`, including in the map. Typedef names work in
@@ -156,7 +158,7 @@ as on Windows.
   and emits no code.
 - **Omitted features:** preprocessor directives other than `#include`, `#define`, conditionals, and `#pragma import`,
   `target`, `at`, and `subsystem`; function-like macros, `#undef`, `#if`, `#elif`; typedefs for arrays or functions;
-  function-local `static`; `goto`; comma expressions outside `for`; `sizeof` on expressions like `sizeof(a + 1)`;
+  `goto`; comma expressions outside `for`; `sizeof` on expressions like `sizeof(a + 1)`;
   floating point; passing, copying, or returning `struct` values; 1-byte `char` `struct` fields; `= { ... }` for a
   `struct`.
 - **Local arrays and structs, `&x`:** a function can have `char buf[80]`, `int a[n]`, `long long a[n]`,
