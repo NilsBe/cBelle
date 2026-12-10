@@ -152,6 +152,9 @@ class Emu:
                 for i in range(8, 16):
                     a[i] = 0xDEAD0000 + i
                 a[10] = v & M32
+            elif op1 == 0 and op2 == 0 and r == 0 and t == 0xC:
+                n = a[s]                               # callx0 (a pointer to a function of the program)
+                a[0] = pc + 3
             elif op1 == 0 and op2 == 0 and r == 0 and s == 0 and t == 9:
                 n = self.retw()                        # retw
             elif op1 == 0 and op2 == 0 and r == 0 and s == 0 and t == 8:

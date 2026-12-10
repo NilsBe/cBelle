@@ -52,7 +52,10 @@
 //                element i * 4 + j, m[i] the address of its row (an int *); values {{1, 2}, {3}} or flat, a string a
 //                row of chars, int m[][2] = {...}; a parameter int m[][4] is a pointer with the sizes (int a[] too);
 //                sizeof m, m[0]; not a field of a struct; the map has the elements as one array
-//   files       #include "file.c": its text in the place of the line, as in C; next to the file with the line, else
+//   functions    int (*f)(int, int) = add; typedef int (*op_fn)(int, int); op_fn ops[] = {add, sub};: a pointer to a
+//   as values    function of the program (TY_FUNC + its signature), a variable, parameter, value, field or element;
+//                f(a, b), (*f)(a, b), ops[i](a, b), p->f(x) call it (the pointer under the arguments), &add, f == add
+//   files      #include "file.c": its text in the place of the line, as in C; next to the file with the line, else
 //                in a folder of -I; only at the top level, each file once (twice is an error: C would have its
 //                definitions twice). #include <stdio.h>: a header of cBelle in the folder include of a folder of -I
 //                (lib/include: stdio.h, stdlib.h, string.h, ctype.h ...); a header and the files it brings are read
@@ -785,9 +788,10 @@ enum { TK_NAME = 0, TK_NUMBER = 1, TK_STRING = 2, TK_OP = 3, TK_EOF = 4, TK_PRAG
 // the pointers to them (an element of 2 bytes, read as an int: with its sign, with zeros). TY_U8: a char variable
 // alone. A variable of 1 or 2 bytes (small_size) lies in a word, its value with zeros above it: each store narrows it
 // (& 0xFF, & 0xFFFF), a load of a short gives its sign; its value is an int (value_type), as C widens it.
+// TY_FUNC + n: a pointer to a function of signature n (sig_ret, sig_count, sig_first; one number for each signature).
 enum { TY_NONE = 0, TY_NUMBER = 1, TY_I32 = 2, TY_U32 = 3, TY_PCHAR = 4, TY_PINT = 5, TY_PU32 = 6, TY_I64 = 7,
        TY_U64 = 8, TY_PI64 = 9, TY_PU64 = 10, TY_N64 = 11, TY_TCHARP = 12, TY_I16 = 13, TY_U16 = 14, TY_PI16 = 15,
-       TY_PU16 = 16, TY_U8 = 17, TY_SPTR = 1000, TY_SVAL = 2000, TY_DEEP = 65536 };
+       TY_PU16 = 16, TY_U8 = 17, TY_SPTR = 1000, TY_SVAL = 2000, TY_FUNC = 3000, TY_DEEP = 65536 };
 enum { MESSAGE_ROOM = 1024 };
 char *source = 0;
 int source_length = 0;
@@ -906,12 +910,47 @@ int is_struct_ptr(int t) {
 }
 
 int is_struct_val(int t) {
-    return t >= TY_SVAL && t < TY_DEEP;
+    return t >= TY_SVAL && t < TY_FUNC;
 }
 
 // a struct or a pointer to one
 int has_struct(int t) {
-    return t >= TY_SPTR && t < TY_DEEP;
+    return t >= TY_SPTR && t < TY_FUNC;
+}
+
+// a pointer to a function (int (*f)(int, int))
+int is_func_ptr(int t) {
+    return t >= TY_FUNC && t < TY_DEEP;
+}
+
+// The signatures of the pointers to functions: n has the type sig_ret[n] of its value and sig_count[n] parameters of
+// the types sig_params[sig_first[n] ..]. The same signature has the same number (the same type, the same number).
+int *sig_ret = 0, *sig_count = 0, *sig_first = 0, *sig_params = 0;
+int sig_total = 0, sig_param_total = 0;
+
+// the type TY_FUNC + n of the signature ret (n parameters ps); new behind the others
+int func_type(int ret, int n, int *ps) {
+    for (int i = 0; i < sig_total; i++) {
+        if (sig_ret[i] != ret || sig_count[i] != n) continue;
+        int same = 1;
+        for (int j = 0; j < n; j++) {
+            if (sig_params[sig_first[i] + j] != ps[j]) same = 0;
+        }
+        if (same) return TY_FUNC + i;
+    }
+    sig_ret = ensure_room_int(sig_ret, sig_total);
+    sig_count = ensure_room_int(sig_count, sig_total);
+    sig_first = ensure_room_int(sig_first, sig_total);
+    sig_ret[sig_total] = ret;
+    sig_count[sig_total] = n;
+    sig_first[sig_total] = sig_param_total;
+    for (int j = 0; j < n; j++) {
+        sig_params = ensure_room_int(sig_params, sig_param_total);
+        sig_params[sig_param_total] = ps[j];
+        sig_param_total++;
+    }
+    sig_total++;
+    return TY_FUNC + sig_total - 1;
 }
 
 int struct_of(int t) {
@@ -921,7 +960,7 @@ int struct_of(int t) {
 
 int is_pointer(int t) {
     return t == TY_PCHAR || t == TY_PINT || t == TY_PU32 || t == TY_PI64 || t == TY_PU64 || t == TY_PI16 ||
-           t == TY_PU16 || is_struct_ptr(t) || t >= TY_DEEP;
+           t == TY_PU16 || is_struct_ptr(t) || is_func_ptr(t) || t >= TY_DEEP;
 }
 
 // short *, unsigned short *: an element of 2 bytes
@@ -987,6 +1026,18 @@ void msg_type(int t) {
         // char **: char * and a star
         msg_type(t - TY_DEEP);
         msg_str("*");
+        return;
+    }
+    if (is_func_ptr(t)) {
+        // int (*)(int, char *)
+        int n = t - TY_FUNC;
+        msg_type(sig_ret[n]);
+        msg_str(" (*)(");
+        for (int j = 0; j < sig_count[n]; j++) {
+            if (j > 0) msg_str(", ");
+            msg_type(sig_params[sig_first[n] + j]);
+        }
+        msg_str(")");
         return;
     }
     if (has_struct(t)) {
@@ -2557,24 +2608,47 @@ int is_keyword(int k) {
 }
 
 // a type starts at token k: a word of a type or the name of a typedef
+int void_func_ptr(int k);
+
 int type_start(int k) {
     return toks[k].kind == TK_NAME &&
            (token_in(k, "int unsigned char struct long short ") || find_typedef(k) >= 0 ||
-            (stdarg && tok_is(k, "va_list")));
+            (stdarg && tok_is(k, "va_list")) || void_func_ptr(k));
+}
+
+// A pointer to a function, "(*name)(int, char *)" (also "(*name[4])(int)", without a name in a parameter of a
+// declaration: "(*)(int)"): declarator_type reads the parameters behind the name first and goes back to the name,
+// which the caller reads as any other (expect_name, array_size); at the ")" behind it (fp_close) they jump behind the
+// parameters (fp_after, fp_end).
+int fp_close = -1, fp_after = -1;
+
+void fp_end() {
+    if (token == fp_close) {
+        token = fp_after;
+        fp_close = -1;
+    }
 }
 
 // the index of the name token
 int expect_name() {
     if (toks[token].kind != TK_NAME || is_keyword(token)) err_here("a name expected");
     token++;
-    return token - 1;
+    int k = token - 1;
+    // the name of a pointer to a function: on behind its parameters
+    if (token == fp_close) fp_end();
+    return k;
+}
+
+// void (* at k: a pointer to a function without a value
+int void_func_ptr(int k) {
+    return tok_is(k, "void") && tok_is(k + 1, "(") && tok_is(k + 2, "*");
 }
 
 // the type of a variable starts here
 int is_type_word() {
     return is_word("int") || is_word("unsigned") || is_word("char") || is_word("struct") || is_word("long") ||
            is_word("short") ||
-           find_typedef(token) >= 0 || (stdarg && is_word("va_list"));
+           find_typedef(token) >= 0 || (stdarg && is_word("va_list")) || void_func_ptr(token);
 }
 
 // the struct named by the token at token (declared above it); the token behind it
@@ -2660,14 +2734,81 @@ int parse_base(int allow_void) {
         token++;
         return TY_PCHAR;
     }
-    if (!(allow_void && is_word("void"))) err_here("a type expected (int, unsigned, char *, int *, unsigned *)");
+    // void also as the type of the value of a pointer to a function (void (*done)(void))
+    if (!(allow_void && is_word("void")) && !void_func_ptr(token))
+        err_here("a type expected (int, unsigned, char *, int *, unsigned *)");
     token++;
     return TY_NONE;
 }
 
+int plain_declarator(int base);
+int parse_type(int allow_void);
+int array_type(int base);
+
+// "(int, char *)" of a pointer to a function returning ret: its type
+int func_params(int ret) {
+    int ps[16];
+    int n = 0;
+    expect("(");
+    if (is_word("void") && tok_is(token + 1, ")")) token++;
+    while (!is_op(")")) {
+        if (n > 0) expect(",");
+        if (is_op("...")) err_here("a pointer to a function with ... is not there");
+        if (n == 16) err_here("a pointer to a function has 16 parameters at most");
+        int t = parse_type(0);
+        if (toks[token].kind == TK_NAME) expect_name();
+        if (is_op("[")) {
+            // int a[]: a pointer
+            if (t == TY_U8) t = TY_PCHAR;
+            else t = array_type(t);
+            if (t == 0) err_here("an array parameter holds int, unsigned, char, short, long long or pointers");
+            while (is_op("[")) {
+                while (!is_op("]")) {
+                    if (toks[token].kind == TK_EOF) err_here("\"]\" expected");
+                    token++;
+                }
+                token++;
+            }
+        }
+        ps[n] = t;
+        n++;
+    }
+    token++;
+    return func_type(ret, n, ps);
+}
+
+// "(*name)(...)" at the "(": the type of a pointer to a function returning ret; the token at its name (or behind the
+// parameters, when there is none)
+int func_declarator(int ret) {
+    token += 2;
+    int name = token, d = 0;
+    while (!(d == 0 && is_op(")"))) {
+        if (is_op("[")) d++;
+        else if (is_op("]")) d--;
+        else if (toks[token].kind == TK_EOF || is_op(";")) err_here("\")\" expected: int (*f)(int)");
+        token++;
+    }
+    int close_at = token;
+    token++;
+    if (!is_op("(")) err_here("the parameters of the pointer to a function expected: int (*f)(int)");
+    int t = func_params(value_type(ret));
+    if (close_at == name) return t;
+    fp_close = close_at;
+    fp_after = token;
+    token = name;
+    return t;
+}
+
 // the type of a declarator with the words base (parse_base): with its "*" a pointer, each further "*" a pointer to
-// it. A typedef of a pointer is one already (LPSTR *p: a pointer to a pointer).
+// it. A typedef of a pointer is one already (LPSTR *p: a pointer to a pointer). "(*f)(int)": a pointer to a function.
 int declarator_type(int base) {
+    fp_close = -1;
+    int t = plain_declarator(base);
+    if (is_op("(") && tok_is(token + 1, "*")) return func_declarator(t);
+    return t;
+}
+
+int plain_declarator(int base) {
     int t = base;
     if (base == TY_TCHARP) t = TY_PCHAR;
     else if (is_struct_val(base)) {
@@ -3059,6 +3200,7 @@ int array_size() {
     int n = const_expr();
     if (n <= 0) err_here("an array has at least one element");
     expect("]");
+    fp_end();
     return n;
 }
 
@@ -3083,7 +3225,10 @@ int dims_below(int d, int nd, int i) {
 int parse_more_dims(int first) {
     dims_n = 1;
     dims_inner = 1;
-    if (!is_op("[")) return 0;
+    if (!is_op("[")) {
+        fp_end();
+        return 0;
+    }
     int d = dim_total;
     dim_list = ensure_room_int(dim_list, dim_total);
     dim_list[dim_total] = first;
@@ -3245,7 +3390,7 @@ int struct_body(int k) {
         int base = parse_base(0);
         while (1) {
             int t = 0, f = 0, count = 0, bytes = 4, step = 4, access = 0;
-            if ((base == TY_PCHAR || short_base(base)) && !is_op("*")) {
+            if ((base == TY_PCHAR || short_base(base)) && !is_op("*") && !is_op("(")) {
                 // char c, short s alone (read as an int); char name[n], short a[n]: n elements of 1 or 2 bytes
                 f = expect_name();
                 step = 1;
@@ -3313,7 +3458,7 @@ void parse_typedef() {
     } else base = parse_base(0);
     while (1) {
         int t = base;
-        if (is_op("*") || base == TY_TCHARP || (base != TY_PCHAR && is_pointer(base))) {
+        if (is_op("*") || is_op("(") || base == TY_TCHARP || (base != TY_PCHAR && is_pointer(base))) {
             t = declarator_type(base);
             if (t == TY_PCHAR) t = TY_TCHARP;
         }
@@ -3454,7 +3599,27 @@ int static_now = 0;
 // the sizes of the array whose values are read (dims, ndims as in struct sym; values_nd 0: one dimension)
 int values_dims = 0, values_nd = 0;
 
-// the string at token as the value of element index of the global values_sym (k: its name, for a message)
+int func_type_of(int s);
+
+// the name of a function at token as the value of a pointer to a function of type want (at the top level: main puts
+// its address in, as a string's)
+void func_value_check(int want) {
+    int f = find_sym(token);
+    if (f < 0 || !is_function(f)) err_here("the name of a function of the program expected: op ops[] = {add, sub}");
+    int got = func_type_of(f);
+    if (got != want) {
+        msg_token_start(token);
+        msg_str(": ");
+        msg_type(want);
+        msg_str(" wanted, ");
+        msg_type(got);
+        msg_str(" given");
+        err_msg();
+    }
+}
+
+// the string (or the name of a function) at token as the value of element index of the global values_sym (k: its
+// name, for a message)
 void add_pointer_value(int k, int index) {
     if (static_now)
         err_name(k, ": a string as the value of a static pointer is not there yet (at the top level it is)");
@@ -3523,6 +3688,11 @@ int values_in_braces(int k, int t, int size, int level, int limit, int at) {
                 // a string in an array of char *: main puts its address in
                 add_pointer_value(k, at + n);
                 array_value(0, 4);
+            } else if (t >= TY_DEEP && is_func_ptr(t - TY_DEEP) && toks[token].kind == TK_NAME) {
+                // a function in an array of pointers to functions: main puts its address in
+                func_value_check(t - TY_DEEP);
+                add_pointer_value(k, at + n);
+                array_value(0, 4);
             } else if (size == 8) {
                 wide_value();
                 array_value(wide_low, 4);
@@ -3564,7 +3734,8 @@ int array_values(int k, int t, int count) {
 // (value) and the number of their bytes (high; 0: an array without values, all 0 at the start)
 void parse_array_size(int s) {
     syms[s].kind = SK_ARRAY;
-    int open_first = is_op_at(token + 1, "]") && (is_op_at(token + 2, "=") || is_op_at(token + 2, "["));
+    int open_first = is_op_at(token + 1, "]") &&
+                     (is_op_at(token + 2, "=") || is_op_at(token + 2, "[") || token + 2 == fp_close);
     if (open_first) {
         token += 2;
         syms[s].count = 0;
@@ -3628,6 +3799,13 @@ void global_declarator(int base, int line) {
         int cast = 0;
         if (t == TY_PCHAR && toks[token].kind == TK_STRING) {
             // char *msg = "hi": main puts the address of the string in
+            values_sym = s;
+            add_pointer_value(k, 0);
+            return;
+        }
+        if (is_func_ptr(t) && toks[token].kind == TK_NAME) {
+            // op f = add: main puts the address of the function in
+            func_value_check(t);
             values_sym = s;
             add_pointer_value(k, 0);
             return;
@@ -3706,7 +3884,7 @@ void first_pass() {
                 if (before >= 0 && syms[f].callback != cb) fail_name(line, k, " is declared in another way above");
                 syms[f].callback = cb;
             } else {
-                if (base == TY_NONE) {
+                if (base == TY_NONE && !is_op("(")) {
                     token = k + 1;
                     err_here("void is the type of a function without a value");
                 }
@@ -6712,6 +6890,68 @@ void emit_call(int s, int n) {
     }
 }
 
+// a function of the program uses the table of WebAssembly (call_indirect): the module gets it
+int wasm_table = 0;
+
+// the address of function s of the program (its value as a pointer to a function) into eax. WebAssembly: its place in
+// the table of the module (that of the function + 1; 0 stays NULL); macOS on Apple Silicon: its offset to x28; Thumb:
+// with the bit of Thumb
+void emit_func_address(int s) {
+    if (wasm()) {
+        wasm_table = 1;
+        emit_byte(0x41);                            // i32.const its place in the table
+        wasm_fixup(FX_FADDR, s);
+        emit_hex_bytes("21 01");
+    } else if (arm64()) a64_pointer(0, FX_FADDR, s);
+    else if (riscv()) rv_data(RV_A0, FX_FADDR, s);
+    else if (xtensa()) xtensa_literal(2, FX_FADDR, s, 0);
+    else if (thumb_code()) thumb_literal(0, FX_FADDR, s, 0);
+    else if (x64()) {
+        emit_hex_bytes("8D 05");                    // lea eax, [rip + the function] (the program lies below 4 GB)
+        emit_fixup(FX_FUNC, s);
+    } else {
+        emit_byte(0xB8);                            // mov eax, the address of the function
+        emit_fixup(FX_FADDR, s);
+    }
+}
+
+// a call through a pointer to a function: the pointer on the stack below the n arguments (each on the stack, the
+// first one deepest, as for any call of a function of the program); its value in eax, the arguments and the pointer
+// off the stack
+void emit_call_pointer(int n) {
+    if (wasm()) {
+        emit_hex_bytes("23 00 28 02");              // global.get $sp; i32.load (the pointer, its place in the table)
+        wasm_uleb((unsigned)(4 * n));
+        emit_hex_bytes("11 00 00 21 01");           // call_indirect (type 0: () -> i32, table 0); local.set $a
+        wasm_move_sp(4 * n + 4);
+    } else if (arm64()) {
+        a64(0xB94003F0 | ((unsigned)(4 * n) << 10));                    // ldr w16, [sp, #16 n]
+        if (based()) a64(0x8B304390);                                   // add x16, x28, w16, uxtw
+        a64(0xD63F0200);                                                // blr x16
+        a64_move_sp(0, 16 * n + 16);
+    } else if (riscv()) {
+        rv_lw(RV_T0, RV_SP, 4 * n);
+        rv_i(0, RV_T0, 0, RV_RA, 0x67);             // jalr ra, 0(t0)
+        rv_move_sp(0, 4 * n + 4);
+    } else if (xtensa()) {
+        emit_byte(0x82);                            // l32i a8, a1, 4 n
+        emit_byte(0x21);
+        emit_byte(n);
+        emit_hex_bytes("C0 08 00");                 // callx0 a8
+        xtensa_move_sp(0, 4 * n + 4);
+    } else if (thumb_code()) {
+        thumb(0x9C00 + n);                          // ldr r4, [sp, #4 n]
+        thumb(0x47A0);                              // blx r4
+        thumb_move_sp(0, 4 * n + 4);
+    } else {
+        int step = 4;
+        if (x64()) step = 8;
+        emit_mem_esp("8B", 0, step * n);            // mov eax, [esp + the arguments] (x64: the low half of rax)
+        emit_hex_bytes("FF D0");                    // call eax (x64: rax)
+        emit_add_esp(step * n + step);
+    }
+}
+
 // the frame of a function: the place of the size in sub esp, and its form: 1 sub esp, n8; 0 sub esp, n32; -1 no sub
 // (no locals)
 int frame_at = 0, frame_short = 0;
@@ -7582,6 +7822,32 @@ int call_func(int s) {
     return value_type(syms[s].type);
 }
 
+// "(a, b)" behind a pointer to a function of type t (in eax): the call through it; the type of its value
+int call_pointer(int t) {
+    int n = t - TY_FUNC, got = 0;
+    emit_push();
+    expect("(");
+    while (!is_op(")")) {
+        if (got > 0) expect(",");
+        if (got >= sig_count[n]) err_here("too many arguments for the pointer to a function");
+        int a = expr();
+        msg_start();
+        msg_str("argument ");
+        msg_number(got + 1);
+        msg_str(" of the call through a pointer");
+        int want = value_type(sig_params[sig_first[n] + got]);
+        check_assign(want, a);
+        wide = wide_type(want);
+        emit_push();
+        wide = 0;
+        got++;
+    }
+    token++;
+    if (got < sig_count[n]) err_here("too few arguments for the pointer to a function");
+    emit_call_pointer(got);
+    return sig_ret[n];
+}
+
 // the name emit_name loaded last (its token) when it is an array of more dimensions, its sizes (dims, ndims); postfix
 // takes them for the chain behind that name
 int dims_token = -1, dims_at = 0, dims_count = 0;
@@ -7592,6 +7858,21 @@ void small_load(int t) {
     if (t != TY_I16) return;
     emit_narrow(3, 1);
     var_end = -1;
+}
+
+// the type of a pointer to function s of the program
+int func_type_of(int s) {
+    return func_type(value_type(syms[s].type), syms[s].param_count, param_types + syms[s].first_param);
+}
+
+// the name of function s (token k) as a value: its address, a pointer to it (not one of a DLL, of the libc, of the
+// board or with ...)
+int function_value(int k, int s) {
+    if (syms[s].kind != SK_FUNC)
+        err_twice(k, " has no body here: ", "(...) calls it (a pointer takes a function of the program)");
+    if (syms[s].varargs) err_name(k, ": a pointer to a function with ... is not there");
+    emit_func_address(s);
+    return func_type_of(s);
 }
 
 // the value of the name of token k (local l, else symbol s) into eax; its type. An array is the address of its first
@@ -7649,8 +7930,7 @@ int emit_name(int k, int l, int s) {
             emit_fixup(FX_FADDR, s);
         }
         return TY_U32;
-    }
-    else err_twice(k, " is a function: ", "(...) calls it (a value is only a __stdcall function, its address)");
+    } else return function_value(k, s);
     return syms[s].type;
 }
 
@@ -7685,6 +7965,7 @@ int index_of(int k, int t) {
 int chain_size = 0;
 int chain_fields = 0;       // the chain has a field (a message names the place by its tokens)
 int chain_end = 0;          // the token behind the chain
+int chain_call = 0;         // the chain ends with a call through a pointer to a function (ops[i](a, b))
 
 // the waiting place as an address in eax: the pointer + the index * its size
 void chain_address() {
@@ -7715,6 +7996,7 @@ int field_of(int n) {
 int postfix(int k, int t, int keep) {
     chain_size = 0;
     chain_fields = 0;
+    chain_call = 0;
     int first = token, md = 0, nd = 0;
     if (dims_token == k) {
         md = dims_at;
@@ -7727,7 +8009,7 @@ int postfix(int k, int t, int keep) {
         emit_number(0);
         chain_size = 4;
     }
-    while (is_op("[") || is_op(".") || is_op("->")) {
+    while (is_op("[") || is_op(".") || is_op("->") || (is_op("(") && is_func_ptr(t))) {
         if (is_op(".")) {
             if (!is_struct_val(t)) {
                 if (has_struct(t)) err_here("a pointer to a struct takes ->: p->field");
@@ -7740,7 +8022,11 @@ int postfix(int k, int t, int keep) {
                 chain_size = 0;
             }
         }
-        if (is_op("[")) {
+        chain_call = 0;
+        if (is_op("(")) {
+            t = call_pointer(t);
+            chain_call = 1;
+        } else if (is_op("[")) {
             if (token > first && !is_pointer(t)) err_here("only a pointer or an array takes an index");
             int size = index_of(k, t), row = 0, array = t;
             if (nd > 1) {
@@ -7908,6 +8194,11 @@ int address_of() {
         if (l < 0) {
             s = variable_sym(k);
             if (s < 0) fail_name(toks[k].line, k, " is not known");
+            // &f of a function: its address, as f alone
+            if (syms[s].kind == SK_FUNC || syms[s].kind == SK_EXTERN || syms[s].kind == SK_AT) {
+                if (syms[s].callback) return emit_name(k, l, s);
+                return function_value(k, s);
+            }
         }
         int alone = !is_op("[") && !is_op(".") && !is_op("->");
         int array = l >= 0 && locals[l].count > 0;
@@ -7958,6 +8249,11 @@ int dereference() {
     int t = unary();
     if (is_struct_ptr(t)) err_optype(op, ": not for ", t, " (a struct is no value: p->field)");
     if (!is_pointer(t)) err_optype(op, ": not for ", t, " (* takes a pointer)");
+    if (is_func_ptr(t)) {
+        // *f of a pointer to a function: f itself, as in C ((*f)(x) calls it)
+        chain_size = 0;
+        return t;
+    }
     emit_push();
     emit_number(0);
     chain_size = access_size(t);
@@ -7967,7 +8263,7 @@ int dereference() {
 int unary() {
     if (is_op("*")) {
         int t = dereference();
-        emit_element_load(chain_size);
+        if (chain_size > 0) emit_element_load(chain_size);
         chain_size = 0;
         return t;
     }
@@ -8522,7 +8818,8 @@ int local_values(int k, int l, int t, int size, int level, int at, int limit) {
 void local_block(int base, int k, int pointers) {
     int t = base, count = 0, d = 0, nd = 0;
     if (is_op("[")) {
-        int open_first = is_op_at(token + 1, "]") && (is_op_at(token + 2, "=") || is_op_at(token + 2, "["));
+        int open_first = is_op_at(token + 1, "]") &&
+                     (is_op_at(token + 2, "=") || is_op_at(token + 2, "[") || token + 2 == fp_close);
         if (open_first) token += 2;
         else count = array_size();
         // int m[3][4]: 12 elements, the sizes at the local
@@ -8762,6 +9059,12 @@ int assignment(int as_value, int pre_op) {
         if (paren) token++;
         t = dereference();
         if (paren) expect(")");
+        if (is_func_ptr(t) && paren && is_op("(")) {
+            // (*f)(x), (*p->f)(x) as a statement
+            if (as_value || pre_op >= 0) err_here("a call is no variable: a variable is assigned");
+            postfix(k, t, 0);
+            return TY_NONE;
+        }
         size = chain_size;
         fields = 1;
         end = token;
@@ -8769,6 +9072,11 @@ int assignment(int as_value, int pre_op) {
     } else if (is_op("(")) {
         // (p + 1)->f, (p + 1)[i]: the place of the chain behind a value in parentheses
         t = paren_postfix(1);
+        if (chain_call && chain_size == 0) {
+            // (*f)(x) as a statement
+            if (as_value || pre_op >= 0) err_here("a call is no variable: a variable is assigned");
+            return TY_NONE;
+        }
         size = chain_size;
         fields = 1;
         end = chain_end;
@@ -8787,14 +9095,26 @@ int assignment(int as_value, int pre_op) {
             s = variable_sym(k);
             if (s < 0) fail_name(toks[k].line, k, " is not known");
         }
-        if (is_op("(")) {
-            if (l >= 0 || !is_function(s)) err_name(k, " is no function");
+        if (is_op("(") && l < 0 && is_function(s)) {
             if (as_value || pre_op >= 0) err_name(k, " is a function: a variable is assigned");
             call_func(s);
             return TY_NONE;
         }
-        if (is_op("[") || is_op(".") || is_op("->")) {
+        if (is_op("(")) {
+            // f(x) through a pointer to a function f
+            int v = 0;
+            if (l >= 0) v = locals[l].type;
+            else if (syms[s].kind == SK_GLOBAL) v = syms[s].type;
+            if (!is_func_ptr(v)) err_name(k, " is no function");
+        }
+        if (is_op("[") || is_op(".") || is_op("->") || is_op("(")) {
             t = postfix(k, emit_name(k, l, s), 1);
+            if (chain_call && chain_size == 0) {
+                // the chain ends with a call through a pointer (ops[i](a, b), p->f(x)): a statement
+                if (as_value || pre_op >= 0) err_here("a call is no variable: a variable is assigned");
+                if (!is_op(";") && !is_op(")") && !is_op(",")) err_here("\";\" expected behind the call");
+                return TY_NONE;
+            }
             size = chain_size;
             fields = chain_fields;
             end = chain_end;
@@ -9355,10 +9675,14 @@ void emit_pointer_values() {
         emit_push();
         emit_number((unsigned)pointer_values[i].index);
         emit_push();
-        strs = (struct str *)ensure_room((char *)strs, string_count, sizeof(struct str));
-        strs[string_count].token = pointer_values[i].string;
-        string_count++;
-        emit_string_address(string_count - 1);
+        int k = pointer_values[i].string;
+        if (toks[k].kind == TK_NAME) function_value(k, find_sym(k));
+        else {
+            strs = (struct str *)ensure_room((char *)strs, string_count, sizeof(struct str));
+            strs[string_count].token = k;
+            string_count++;
+            emit_string_address(string_count - 1);
+        }
         emit_element_store(4);
     }
 }
@@ -9571,6 +9895,16 @@ void mark_reached(int m) {
     int top = 0;
     reached[m] = 1;
     work[top++] = m;
+    // a function as the value of a pointer of the top level (op ops[] = {add, sub}): main puts it in
+    for (int i = 0; i < pointer_value_count; i++) {
+        int k = pointer_values[i].string;
+        if (toks[k].kind != TK_NAME) continue;
+        int f = function_named(k);
+        if (f >= 0 && !reached[f]) {
+            reached[f] = 1;
+            work[top++] = f;
+        }
+    }
     if (main_has_args(m)) {
         // main(int argc, char **argv): its start calls con_main_args
         int c = function_of("con_main_args");
@@ -10672,6 +11006,7 @@ void layout_pico() {
         }
         case FX_BL: put_bl(p, label_offset[v] - p - 4); break;
         case FX_FUNC: put_bl(p, syms[v].offset - p - 4); break;
+        case FX_FADDR: put32(p, (unsigned)(PICO_RAM + syms[v].offset + 1)); break;     // + 1: Thumb
         case FX_SYM: put32(p, (unsigned)(PICO_RAM + csize + syms[v].offset)); break;
         case FX_BSS:
             if (v == 0) put32(p, (unsigned)(PICO_RAM + csize + init));
@@ -10757,6 +11092,7 @@ void layout_esp32() {
         switch (k) {
         case FX_B: put24(p, 6 | (((label_offset[v] - p - 4) & 0x3FFFF) << 6)); break;
         case FX_FUNC: put24(p, 5 | ((((syms[v].offset - ((p & ~3) + 4)) >> 2) & 0x3FFFF) << 6)); break;
+        case FX_FADDR: put32(p, (unsigned)(esp_iram() + syms[v].offset)); break;
         case FX_SYM: put32(p, (unsigned)(esp_dram() + syms[v].offset)); break;
         case FX_BSS:
             if (v == 0) put32(p, (unsigned)(esp_dram() + init));
@@ -10865,6 +11201,7 @@ void layout_riscv() {
         switch (k) {
         case FX_B: put_jal(p, label_offset[v] - p); break;
         case FX_FUNC: put_jal(p, syms[v].offset - p); break;
+        case FX_FADDR: put_address(p, (unsigned)(rv_base() + syms[v].offset)); break;
         case FX_SYM: put_address(p, data + (unsigned)syms[v].offset); break;
         case FX_BSS:
             if (v == 0) put_address(p, data + (unsigned)init);
@@ -11004,6 +11341,7 @@ void layout_wasm() {
         int p = fixups[i].offset, k = fixups[i].kind, v = fixups[i].target;
         unsigned a = 0;
         if (k == FX_FUNC || k == FX_EXT) a = (unsigned)wasm_index[v];
+        else if (k == FX_FADDR) a = (unsigned)(wasm_index[v] - wasm_import_count + 1);     // its place in the table
         else if (k == FX_SYM) a = (unsigned)(WASM_DATA + syms[v].offset);
         else if (k == FX_STR) a = (unsigned)(WASM_DATA + strs[v].offset);
         wasm_put_leb5(program_code, p, a);
@@ -11073,6 +11411,16 @@ void layout_wasm() {
         else wasm_out(0);
     }
     wasm_size_end(at);
+    if (wasm_table) {
+        // 4: the table of the functions (funcref; place 0 empty: NULL, then each function at its number + 1)
+        wasm_out(4);
+        at = wasm_size_start();
+        wasm_out(1);
+        wasm_out(0x70);
+        wasm_out(0);
+        wasm_out_uleb((unsigned)(wasm_func_count + 1));
+        wasm_size_end(at);
+    }
     // 5: the memory (its pages of 64 KB at the start)
     wasm_out(5);
     at = wasm_size_start();
@@ -11102,6 +11450,19 @@ void layout_wasm() {
     wasm_out(0);
     wasm_out_uleb((unsigned)wasm_import_count);
     wasm_size_end(at);
+    if (wasm_table) {
+        // 9: the elements of the table: from place 1 on each function (i32.const 1)
+        wasm_out(9);
+        at = wasm_size_start();
+        wasm_out(1);
+        wasm_out(0);
+        wasm_out(0x41);
+        wasm_out(1);
+        wasm_out(0x0B);
+        wasm_out_uleb((unsigned)wasm_func_count);
+        for (int f = 0; f < wasm_func_count; f++) wasm_out_uleb((unsigned)(wasm_import_count + f));
+        wasm_size_end(at);
+    }
     // 10: the code of each function, its size in front of it
     wasm_out(10);
     at = wasm_size_start();

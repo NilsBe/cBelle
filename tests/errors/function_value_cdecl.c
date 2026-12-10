@@ -5,4 +5,4 @@ int main() {
     unsigned p = f;
     return 0;
 }
-// expect: (5): f is a function: f(...) calls it (a value is only a __stdcall function, its address)
+// expect: (5): p: unsigned wanted, int (*)(int) given

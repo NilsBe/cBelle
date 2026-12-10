@@ -57,6 +57,13 @@ as on Windows.
   left open when values follow (`int m[][2] = {...}`). A parameter `int m[][4]` (or `int m[3][4]`) is a pointer that
   knows the sizes; `int a[]` as a parameter is an `int *`. `sizeof m` gives all elements and `sizeof m[0]` one row.
   Not supported yet: as a `struct` field. The map and the debugger show the elements as one array.
+- **Pointers to functions** (`int (*f)(int, int) = add;`, `typedef int (*op_fn)(int, int);`) work on every target
+  as variables, parameters (callbacks such as `sum_map(a, n, twice)`), return values, `struct` fields, and arrays;
+  globals also take initializers (`op_fn ops[] = {add, sub};`). Calls are `f(a, b)`, `(*f)(a, b)`, `ops[i](a, b)`,
+  and `p->press(x)`. The name of a function (also `&add`) is its address and compares like a pointer (`f == add`,
+  `f != 0`). Arguments and types are checked against the signature. Only functions of the program can be pointed
+  to, and none with `...`; a function of the libc or a DLL (such as `qsort` with a comparison of the program) is
+  not supported.
 - **`long long`** is available only on the 64-bit targets: `windows-x64`, `windows-arm64`, `linux-x64`,
   `linux-arm64`, `macos-x64`, and `macos-arm64`.
   Types are `long long`, `unsigned long long` (also `long long int`), `long long *`, and `unsigned long long *`. A local
