@@ -1364,7 +1364,7 @@ const char *target_name(int t) {
 }
 
 // the version of cBelle (its releases on GitHub: v1.0.0 ...)
-#define CBELLE_VERSION "1.1.0"
+#define CBELLE_VERSION "1.2.0"
 
 // cbelle --version: the version; exit code 0
 void version() {

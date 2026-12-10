@@ -5,7 +5,7 @@ Assembler und ohne Linker.**
 
 cBelle übersetzt eine Teilmenge von C direkt in ein fertiges Programm: eine EXE für Windows, eine ELF-Datei für Linux,
 eine Mach-O-Datei für macOS, ein WebAssembly-Modul oder ein RAM-Abbild für ein Mikrocontroller-Board. Der Compiler
-besteht aus einer einzigen C-Datei mit rund 9.200 Zeilen, geschrieben in genau der Teilmenge, die er selbst übersetzt.
+besteht aus einer einzigen C-Datei mit rund 12.000 Zeilen, geschrieben in genau der Teilmenge, die er selbst übersetzt.
 Er dient als C-Compiler für [Asmonite](https://github.com/NilsBe/asmonite) und lässt sich auch eigenständig nutzen.
 
 **[Im Browser ausprobieren](https://nilsbe.github.io/cBelle/)**: cBelle als WebAssembly übersetzt C in der Seite und
@@ -184,7 +184,7 @@ aus, für ARM64 und die Boards in Emulatoren, und vergleicht die Ausgabe mit gcc
 
 `tests/check.sh` unter Linux, `tests/check.cmd` unter Windows und `tests/check_macos.sh` auf einem Mac bauen
 cBelle und prüfen, ob die Selbstübersetzung exakt die ausgelieferten Dateien ergibt. Sie starten die Testprogramme sowie
-196 Fehlerfälle mit jeweils erwarteter Fehlermeldung und bauen cBelle mit installierten C-Compilern neu. Dieselben
+248 Fehlerfälle mit jeweils erwarteter Fehlermeldung und bauen cBelle mit installierten C-Compilern neu. Dieselben
 Prüfungen laufen bei jeder Änderung in GitHub Actions.
 
 ## Lizenz

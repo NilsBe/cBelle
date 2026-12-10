@@ -5,7 +5,7 @@ boards without an assembler or a linker.**
 
 cBelle turns a subset of C directly into a finished executable: an EXE for Windows, an ELF for Linux, a Mach-O for
 macOS, a WebAssembly module, or a RAM image for a microcontroller board. The compiler lives in one C file of roughly
-9,200 lines, written in the subset it compiles. It serves as the C compiler for
+12,000 lines, written in the subset it compiles. It serves as the C compiler for
 [Asmonite](https://github.com/NilsBe/asmonite) and also runs on its own.
 
 **[Try it in the browser](https://nilsbe.github.io/cBelle/)**: cBelle as WebAssembly translates C in the page and runs
@@ -179,7 +179,7 @@ ARM64 and the boards, and checks its output against gcc.
 ## Tests
 
 `tests/check.sh` on Linux, `tests/check.cmd` on Windows, and `tests/check_macos.sh` on a Mac build cBelle and
-verify that it compiles itself into the shipped binaries. They run the test suite and 196 negative tests (each with its
+verify that it compiles itself into the shipped binaries. They run the test suite and 248 negative tests (each with its
 expected error message), and rebuild cBelle with installed C compilers. GitHub Actions runs these checks on every
 commit.
 

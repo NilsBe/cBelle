@@ -259,7 +259,8 @@ as on Windows.
   `(int)u < i`. `==`, `!=`, `+`, `-`, `*`, `&`, `|`, `^` give the same bits either way and stay silent.
 - **Stricter rules than C:**
   - `long long` requires a cast to mix with `int`, `unsigned`, or `unsigned long long`.
-    Bare `long` is an error because it differs between Windows (32-bit) and Linux (64-bit); write `int` or `long long`.
+    `long` is `int` where C gives it 32 bits; on `linux-x64`, `linux-arm64`, and macOS (64 bits in C) it is an error;
+    write `int` or `long long`.
   - A local variable cannot share a name with any top-level symbol or with an in-scope local variable.
   - Pointer arithmetic requires the pointer first and an `int` or `unsigned` operand (`p + n`, `p - n`, `p += n`,
     `p++`, `p - q` for matching pointer types). `n + p` is an error.
