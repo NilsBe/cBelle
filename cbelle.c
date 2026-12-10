@@ -51,7 +51,7 @@
 //                type is an array of all the elements (12 int), the sizes are at the variable (dim_list); m[i][j] the
 //                element i * 4 + j, m[i] the address of its row (an int *); values {{1, 2}, {3}} or flat, a string a
 //                row of chars, int m[][2] = {...}; a parameter int m[][4] is a pointer with the sizes (int a[] too);
-//                sizeof m, m[0]; not a field of a struct; the map has the elements as one array
+//                sizeof m, m[0]; not a field of a struct; the map has all sizes (i32[3][4], map_sizes)
 //   functions    int (*f)(int, int) = add; typedef int (*op_fn)(int, int); op_fn ops[] = {add, sub};: a pointer to a
 //   as values    function of the program (TY_FUNC + its signature), a variable, parameter, value, field or element;
 //                f(a, b), (*f)(a, b), ops[i](a, b), p->f(x) call it (the pointer under the arguments), &add, f == add
@@ -7449,15 +7449,34 @@ void map_type(int t) {
     else map_str("i32");
 }
 
-// the element of an array of type t in the map: "char[", "i16[", "u16[", "u32[", "i64[", "u64[", "i32["
+// the element of an array of type t in the map: "char", "i16", "u16", "u32", "i64", "u64", "i32", "s:name"
 void map_array(int t) {
-    if (t == TY_PCHAR) map_str("char[");
-    else if (t == TY_PI16) map_str("i16[");
-    else if (t == TY_PU16) map_str("u16[");
-    else if (t == TY_PU32 || t >= TY_DEEP) map_str("u32[");
-    else if (t == TY_PI64) map_str("i64[");
-    else if (t == TY_PU64) map_str("u64[");
-    else map_str("i32[");
+    if (has_struct(t)) {
+        map_str("s:");
+        map_token(sdefs[struct_of(t)].name);
+    } else if (t == TY_PCHAR) map_str("char");
+    else if (t == TY_PI16) map_str("i16");
+    else if (t == TY_PU16) map_str("u16");
+    else if (t == TY_PU32 || t >= TY_DEEP) map_str("u32");
+    else if (t == TY_PI64) map_str("i64");
+    else if (t == TY_PU64) map_str("u64");
+    else map_str("i32");
+}
+
+// the sizes of an array behind its element in the map: "[12]", an array of more dimensions as in C, "[3][4]" (its
+// sizes in dim_list from dims on, nd of them)
+void map_sizes(int count, int dims, int nd) {
+    if (nd < 2) {
+        map_str("[");
+        map_int(count);
+        map_str("]");
+        return;
+    }
+    for (int j = 0; j < nd; j++) {
+        map_str("[");
+        map_int(dim_list[dims + j]);
+        map_str("]");
+    }
 }
 
 // a statement starts in line: its first instruction for the debugger, once per line and the lines in their order
@@ -7475,7 +7494,8 @@ int data_rva = 0;
 
 // the structs: "struct name bytes", then "field struct name offset type" for each field (its offset in bytes; the
 // type as below); the variables of the top level: "global name address type" (i32, u32, pchar, s:name*, i32[n],
-// u32[n], char[n], s:name a struct, s:name[n] an array of structs); the constants: "const name value i32"
+// u32[n], char[n], s:name a struct, s:name[n] an array of structs, i32[3][4] one of more dimensions); the constants:
+// "const name value i32"
 void map_globals() {
     for (int n = 0; n < struct_total; n++) {
         map_str("struct ");
@@ -7496,8 +7516,7 @@ void map_globals() {
             else if (fdefs[f].access == 3) map_str("i16");
             else if (fdefs[f].count > 0) {
                 map_array(fdefs[f].type);
-                map_int(fdefs[f].count);
-                map_str("]");
+                map_sizes(fdefs[f].count, 0, 0);
             } else map_type(fdefs[f].type);
             map_newline();
         }
@@ -7519,17 +7538,10 @@ void map_globals() {
             map_str(" ");
             int t = syms[i].type;
             if (k == SK_GLOBAL || is_struct_val(t)) map_type(t);
-            else if (has_struct(t)) {
-                // an array of structs: the number of them
-                map_str("s:");
-                map_token(sdefs[struct_of(t)].name);
-                map_str("[");
-                map_int(syms[i].count);
-                map_str("]");
-            } else {
-                map_array(syms[i].type);
-                map_int(syms[i].count);
-                map_str("]");
+            else {
+                // an array (also of structs): its element and its sizes
+                map_array(t);
+                map_sizes(syms[i].count, syms[i].dims, syms[i].ndims);
             }
             map_newline();
         }
@@ -10195,17 +10207,10 @@ void compile_function() {
         map_int(local_place(i));
         map_str(" ");
         int t = locals[i].type;
-        if (locals[i].count > 0 && has_struct(t)) {
-            // an array of structs: the number of them
-            map_str("s:");
-            map_token(sdefs[struct_of(t)].name);
-            map_str("[");
-            map_int(locals[i].count);
-            map_str("]");
-        } else if (locals[i].count > 0) {
+        if (locals[i].count > 0) {
+            // an array (also of structs): its element and its sizes
             map_array(t);
-            map_int(locals[i].count);
-            map_str("]");
+            map_sizes(locals[i].count, locals[i].dims, locals[i].ndims);
         } else map_type(t);
         map_newline();
     }

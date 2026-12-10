@@ -24,8 +24,10 @@ The file contains one record per line, starting with a record keyword:
 | `field struct name offset type` | `struct` field name, byte offset, and type |
 | `load address offset size` | board image segment: target load address, file offset, and byte size |
 
-Type strings use `i32`, `u32`, `i64`, `u64`, `pchar` (`char *`), `s:name*` (pointer to `struct name`), `s:name` (`struct
-name`), and arrays `i32[n]`, `u32[n]`, `char[n]`, and `s:name[n]`.
+Type strings use `i32`, `u32`, `i64`, `u64`, `i16`, `u16`, `u8` (`char`), `pchar` (`char *`), `s:name*` (pointer to
+`struct name`), `s:name` (`struct name`), and arrays `i32[n]`, `u32[n]`, `i16[n]`, `char[n]`, and `s:name[n]`. An array
+of more dimensions has all its sizes, as in C: `int m[3][4]` is `i32[3][4]` (3 rows of `i32[4]`), `char names[3][8]`
+is `char[3][8]`.
 
 On Windows x64 and ARM64, recorded addresses are offsets from the start of the EXE because Windows loads the image at a
 varying base address. The debugger adds the load address at runtime.

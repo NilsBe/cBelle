@@ -56,7 +56,8 @@ as on Windows.
   is 0) or flat; a string fills a row of `char` (`char names[3][8] = {"one", "two"}`), and the first size may be
   left open when values follow (`int m[][2] = {...}`). A parameter `int m[][4]` (or `int m[3][4]`) is a pointer that
   knows the sizes; `int a[]` as a parameter is an `int *`. `sizeof m` gives all elements and `sizeof m[0]` one row.
-  Not supported yet: as a `struct` field. The map and the debugger show the elements as one array.
+  Not supported yet: as a `struct` field. The map has all sizes (`i32[3][4]`); the debugger shows the rows
+  (`[[1, 2, 3, 4], ...]`) and evaluates `m[1][2]`.
 - **`struct` as a value and `union`**: `a = b;`, `*p = *q;`, `a[i] = x;`, and `struct p y = x;` copy the whole
   `struct` (the types must match). `union u { unsigned w; char b[4]; };` places every field at offset 0 and is as
   large as its largest field; otherwise it works like a `struct`. As a parameter (`int f(struct p x)`) the function
@@ -239,8 +240,7 @@ as on Windows.
 - **Omitted features:** preprocessor directives other than `#include`, `#define`, conditionals, and `#pragma import`,
   `target`, `at`, and `subsystem`; function-like macros, `#undef`; typedefs for arrays or functions;
   `sizeof` on expressions like `sizeof(a + 1)`;
-  floating point; passing, copying, or returning `struct` values; 1-byte `char` `struct` fields; `= { ... }` for a
-  `struct`.
+  floating point; `= { ... }` for a `struct`.
 - **Local arrays and structs, `&x`:** a function can have `char buf[80]`, `int a[n]`, `long long a[n]`,
   `struct node s` and `struct node a[n]` (`n` a constant). The name of an array is the address of its first element,
   as in C; a local `struct` takes `.` and `&s`. A `struct` gets its values one by one (no `= { ... }` for it yet),
