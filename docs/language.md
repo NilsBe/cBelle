@@ -57,6 +57,12 @@ as on Windows.
   left open when values follow (`int m[][2] = {...}`). A parameter `int m[][4]` (or `int m[3][4]`) is a pointer that
   knows the sizes; `int a[]` as a parameter is an `int *`. `sizeof m` gives all elements and `sizeof m[0]` one row.
   Not supported yet: as a `struct` field. The map and the debugger show the elements as one array.
+- **`struct` as a value and `union`**: `a = b;`, `*p = *q;`, `a[i] = x;`, and `struct p y = x;` copy the whole
+  `struct` (the types must match). `union u { unsigned w; char b[4]; };` places every field at offset 0 and is as
+  large as its largest field; otherwise it works like a `struct`. As a parameter (`int f(struct p x)`) the function
+  gets a copy; as a return value (`struct p make(int x, int y)`) it gives a `struct`, also in `y = make(1, 2);`,
+  `make(1, 2).x`, and `g(make(1, 2))`. Both work only for functions of the program (with a body, without `...`), not
+  for pointers to functions.
 - **Pointers to functions** (`int (*f)(int, int) = add;`, `typedef int (*op_fn)(int, int);`) work on every target
   as variables, parameters (callbacks such as `sum_map(a, n, twice)`), return values, `struct` fields, and arrays;
   globals also take initializers (`op_fn ops[] = {add, sub};`). Calls are `f(a, b)`, `(*f)(a, b)`, `ops[i](a, b)`,

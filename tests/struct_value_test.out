@@ -1,0 +1,40 @@
+b.x 3
+b.y 4
+a.x 9
+gq.y 4
+gp.y 5
+gq.y 4
+c.x 3
+c.x after 9
+arr[2].x 9
+arr[0].y 4
+p[0].y 4
+abcaxcaxc
+m2.b -7
+m2.c 100000
+qz
+lb.v[39] 1521
+lb.v[17] 289
+T
+w.bytes[0] 4
+w.half[1] 258
+sizeof w 4
+gw.u 151126788
+w.u 16909060
+e.y 6
+sum 11
+e.x still 5
+add.x 15
+add.y 26
+make().x 7
+sum(make) 5
+nested 6
+arr[1].y 44
+*p.x 5
+zqq
+m3.c 100005
+m3.b -7
+fib 20 6765
+big_sum 2427
+bb.v[39] 117
+big_make 1644

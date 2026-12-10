@@ -72,8 +72,8 @@ cb() {
 for TG in $TARGETS; do
 L="-I lib/macos/ -I lib/"
 echo "$TG"
-echo "3. board_test.c, struct_test.c, stage_a_test.c, locals_test.c, assign_test.c, values_test.c, static_test.c, if_test.c, goto_test.c, misc_test.c, va_test.c, printf_test.c, headers_test.c, pointers_test.c, short_test.c, fields_test.c, small_test.c, matrix_test.c, funcptr_test.c, console_test.c, longlong_test.c: their .out"
-for p in board_test struct_test stage_a_test locals_test assign_test values_test static_test if_test goto_test misc_test va_test printf_test headers_test pointers_test short_test fields_test small_test matrix_test funcptr_test; do
+echo "3. board_test.c, struct_test.c, stage_a_test.c, locals_test.c, assign_test.c, values_test.c, static_test.c, if_test.c, goto_test.c, misc_test.c, va_test.c, printf_test.c, headers_test.c, pointers_test.c, short_test.c, fields_test.c, small_test.c, matrix_test.c, funcptr_test.c, struct_value_test.c, console_test.c, longlong_test.c: their .out"
+for p in board_test struct_test stage_a_test locals_test assign_test values_test static_test if_test goto_test misc_test va_test printf_test headers_test pointers_test short_test fields_test small_test matrix_test funcptr_test struct_value_test; do
     cb tests/$p.c "$T/$p" $L
     "$T/$p" > "$T/$p.txt"
     tr -d '\r' < tests/$p.out | cmp - "$T/$p.txt"
