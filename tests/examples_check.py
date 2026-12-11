@@ -7,7 +7,8 @@ common/   with gcc in WSL and the console of examples/gcc (the yardstick: real C
           (pico_emu.py), the ESP32 (esp32_emu.py) and the ESP32-C3 (riscv_emu.py): every back end once
 windows/  for Windows x86 and x64
 linux/    for Linux x64 (in WSL)
-dll/      for Windows x86: a file with #pragma dll first, into <name>.dll, then the programs that call it
+dll/      for Windows x86 and x64: a file with #pragma dll first, into <name>.dll, then the programs that call it
+          (each target in a folder of its own, the DLL next to its callers)
 --quick: Windows x86 only. A name: only the examples of that name. Exit code 0 when all say what they should.
 """
 import os
@@ -73,7 +74,7 @@ def main():
     names = [a for a in args if not a.startswith("--")]
     os.makedirs(OUT, exist_ok=True)
     plan = {"common": ["windows-x86", "gcc", "windows-x64", "linux-x64", "windows-arm64", "pico", "esp32", "esp32c3"],
-            "windows": ["windows-x86", "windows-x64"], "linux": ["linux-x64"], "dll": ["windows-x86"]}
+            "windows": ["windows-x86", "windows-x64"], "linux": ["linux-x64"], "dll": ["windows-x86", "windows-x64"]}
     failed = total = 0
     for folder in sorted(plan):
         d = os.path.join(HERE, "examples", folder)
@@ -91,8 +92,9 @@ def main():
             for t in targets:
                 total += 1
                 prog = os.path.join(OUT, "%s_%s" % (name[:-2], t)) + (".exe" if t.startswith("windows") else "")
-                if is_dll(name):
-                    prog = os.path.join(OUT, name[:-2] + ".dll")       # the name the callers import
+                if folder == "dll":
+                    os.makedirs(os.path.join(OUT, "dll_" + t), exist_ok=True)
+                    prog = os.path.join(OUT, "dll_" + t, name[:-2] + (".dll" if is_dll(name) else ".exe"))
                 t0 = time.time()
                 if t == "gcc":
                     msg = gcc_build(src, prog)

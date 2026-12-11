@@ -76,7 +76,7 @@ powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\callback.t
 bin\cbelle.exe %EXW%\window.c "%T%\window.exe" || goto failed
 powershell -NoProfile -Command "if ([IO.File]::ReadAllBytes('%T%\window.exe')[0xDC] -ne 2) { exit 1 }" || (echo window.exe: not subsystem 2 & goto failed)
 
-echo 5c. DLLs: dll_test.c and dll_other.c (#pragma dll, #pragma export) translate into DLLs at the same base, dll_use.c calls both (Windows moves the second one), exit code 7, output dll_use.out
+echo 5c. DLLs (x86 and x64): dll_test.c and dll_other.c (#pragma dll, #pragma export) translate into DLLs at the same base, dll_use.c calls both (Windows moves the second one), exit code 7, output dll_use.out; the example examples\dll
 bin\cbelle.exe tests\dll_test.c "%T%\dll_test.dll" || goto failed
 bin\cbelle.exe tests\dll_other.c "%T%\dll_other.dll" || goto failed
 bin\cbelle.exe tests\dll_use.c "%T%\dll_use.exe" || goto failed
@@ -102,6 +102,19 @@ pushd "%T%\delphi"
 popd
 powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\delphi\usetext.txt') @((Get-Content '%T%\usetext.txt') -replace 'usetext.c', 'Delphi')) { exit 1 }" || (echo usetext.dpr: not the output of usetext.c & goto failed)
 :no_delphi_dll
+rem the same for windows-x64 in a folder of its own (DLL marked 0x2002, base 0x10000000; the second one moved too)
+if not exist "%T%\x64dll" mkdir "%T%\x64dll"
+bin\cbelle.exe tests\dll_test.c "%T%\x64dll\dll_test.dll" --target windows-x64 || goto failed
+bin\cbelle.exe tests\dll_other.c "%T%\x64dll\dll_other.dll" --target windows-x64 || goto failed
+bin\cbelle.exe tests\dll_use.c "%T%\x64dll\dll_use.exe" --target windows-x64 || goto failed
+powershell -NoProfile -Command "$b = [IO.File]::ReadAllBytes('%T%\x64dll\dll_test.dll'); if ($b[0x96] -ne 2 -or $b[0x97] -ne 0x20 -or [BitConverter]::ToUInt64($b, 0xB0) -ne 0x10000000) { exit 1 }" || (echo x64 dll_test.dll: not marked as a DLL at 0x10000000 & goto failed)
+"%T%\x64dll\dll_use.exe" > "%T%\x64dll\dll_use.txt"
+if not "%ERRORLEVEL%"=="7" (echo x64 dll_use.exe: exit code %ERRORLEVEL%, 7 wanted & goto failed)
+powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\x64dll\dll_use.txt') @(Get-Content 'tests\dll_use.out')) { exit 1 }" || (echo x64: the output is not dll_use.out & goto failed)
+bin\cbelle.exe examples\dll\textlib.c "%T%\x64dll\textlib.dll" --target windows-x64 -I lib || goto failed
+bin\cbelle.exe examples\dll\usetext.c "%T%\x64dll\usetext.exe" --target windows-x64 -I lib || goto failed
+"%T%\x64dll\usetext.exe" > "%T%\x64dll\usetext.txt" || (echo x64 usetext.exe: exit code %ERRORLEVEL% & goto failed)
+fc /b "%T%\usetext.txt" "%T%\x64dll\usetext.txt" > nul || (echo x64 usetext.exe: not the output of x86 & goto failed)
 
 echo 6. includes.c: #include next to the file, nested and through -I; the map names the files
 bin\cbelle.exe tests\includes.c "%T%\includes.exe" --map "%T%\includes.map" -I tests\inc\lib || goto failed

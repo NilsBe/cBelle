@@ -84,11 +84,14 @@
 //                its frame, r5 back, the 16 bytes off at its end); its name alone
 //                is its address, an unsigned (wc.lpfnWndProc = WndProc); the program does not call it. #pragma
 //                subsystem windows: a program with windows, which Windows starts without a console.
-//   dll          #pragma dll (or --dll; windows-x86): a DLL instead of an exe (lib.dll), without main. "#pragma
-//                export" above an int __stdcall function puts it into the export table (by its name, sorted): other
-//                programs (cBelle with #pragma import, C, Delphi with stdcall, Python ctypes.WinDLL) call it. Its
-//                entry (DllMain) puts in the addresses of the pointers of the top level and says 1; the DLL has base
-//                relocations (Windows puts it anywhere, from 0x10000000 if that is free).
+//   dll          #pragma dll (or --dll; windows-x86, windows-x64): a DLL instead of an exe (lib.dll), without main.
+//                "#pragma export" above an int __stdcall function puts it into the export table (by its name,
+//                sorted): other programs (cBelle with #pragma import, C, Delphi with stdcall, Python ctypes.WinDLL)
+//                call it. Its entry (DllMain) puts in the addresses of the pointers of the top level and says 1; on
+//                x86 the DLL has base relocations (Windows puts it anywhere, from 0x10000000 if that is free). On x64
+//                the code reaches everything from rip, it wants 0x10000000 and may lie anywhere below 2 GB (the
+//                pointers have 32 bits): above, DllMain says 0 and the DLL does not load. Pointers the caller passes
+//                must be below 2 GB too (a caller that is not "large address aware", as an exe of cBelle).
 //   linux        --target linux-x86, linux-x64, linux-arm, linux-arm64: an ELF the dynamic loader links against the
 //                libc; a function without a body comes from libc.so.6 (another library: #pragma import libm.so.6),
 //                each one cdecl, "..." with each one. On x64 and ARM64 int and pointers stay 32 bits: the program
@@ -1132,7 +1135,7 @@ void err_twice(int k, const char *a, const char *b) {
 
 enum { ARG_ROOM = 4096, ARG_MAX = 16 };
 char output_name[NAME_ROOM];
-// "#pragma dll" (or --dll): the program is a DLL (windows-x86): no main; the functions with "#pragma export" above
+// "#pragma dll" (or --dll): the program is a DLL (windows-x86, windows-x64): no main; the functions with "#pragma export" above
 // them are what other programs call (dll_line: the line of the #pragma, 0 for --dll)
 int make_dll = 0, dll_line = 0;
 char map_name[NAME_ROOM];
@@ -1396,7 +1399,7 @@ void help() {
         "options:\n"
         "  --target <target>   the system the program is for (the source can say it too: #pragma target pico)\n"
         "  --map <file.map>    also write the map for the Asmonite debugger (lines, functions, variables)\n"
-        "  --dll               a DLL instead of an exe (windows-x86; as #pragma dll): the functions with\n"
+        "  --dll               a DLL instead of an exe (windows-x86, -x64; as #pragma dll): the functions with\n"
         "                      #pragma export above them (int __stdcall) are what other programs call\n"
         "  -I <folder>         an extra folder for #include \"...\", its folder include for <...> (more than once)\n"
         "  --help, -h          this help\n"
@@ -10409,10 +10412,26 @@ void dll_checks(int m) {
     if (n == 0) fail(line, "a DLL with nothing to call: #pragma export above an int __stdcall function");
 }
 
-// The entry of a DLL (DllMain of windows-x86, in front of the functions): Windows calls it with (module, reason,
-// reserved), stdcall. At reason 1 (DLL_PROCESS_ATTACH) the addresses of the pointers of the top level go in, as at
-// the start of main; the value 1: the DLL loads.
+// The entry of a DLL (DllMain, in front of the functions): Windows calls it with (module, reason, reserved),
+// stdcall. At reason 1 (DLL_PROCESS_ATTACH) the addresses of the pointers of the top level go in, as at the start of
+// main; the value 1: the DLL loads. x64: the three in rcx, edx, r8; a module at 2 GB or above (its address in rcx)
+// says 0 there, the DLL does not load (the pointers of cBelle have 32 bits, widened with their sign).
 void emit_dll_start() {
+    if (x64()) {
+        // push rbp; mov rbp, rsp; push rbx; sub rsp, 8; cmp edx, 1; jne over
+        emit_hex_bytes("55 48 8B EC 53 48 83 EC 08 83 FA 01 0F 85");
+        int over = code_length;
+        emit_hex_bytes("00 00 00 00");
+        emit_hex_bytes("48 8B C1 48 C1 E8 1F 0F 85");   // mov rax, rcx; shr rax, 31; jnz refuse
+        int refuse = code_length;
+        emit_hex_bytes("00 00 00 00");
+        emit_pointer_values();
+        patch_word(over, (unsigned)(code_length - over - 4));
+        emit_hex_bytes("B8 01 00 00 00 EB 02");         // over: mov eax, 1; jmp done
+        patch_word(refuse, (unsigned)(code_length - refuse - 4));
+        emit_hex_bytes("33 C0 48 83 C4 08 5B 5D C3");   // refuse: xor eax, eax; done: add rsp, 8; pop rbx; pop rbp; ret
+        return;
+    }
     emit_hex_bytes("55 8B EC 83 7D 0C 01 0F 85");   // push ebp; mov ebp, esp; cmp dword [ebp + 12], 1; jne over
     int over = code_length;
     emit_hex_bytes("00 00 00 00");
@@ -10710,7 +10729,7 @@ void x86_fixups(int cptr, int drva) {
         default: a = imports[hidden_import(-1 - v)].address;      // FX_EXIT: exit (v 0), mallopt (v 1)
         }
         if (x64() && k != FX_LABEL && k != FX_FUNC) {
-            if (k == FX_SYM || k == FX_STR || k == FX_STACK) a -= IMAGE_BASE;
+            if (k == FX_SYM || k == FX_STR || k == FX_STACK) a -= pe_base();
             a -= CODE_RVA + p + 4;
         }
         put32(cptr + p, (unsigned)a);
@@ -10881,7 +10900,7 @@ int arm_relocs(int at, int fill) {
     return size;
 }
 
-// ---------- a DLL (windows-x86): its export table ----------
+// ---------- a DLL (windows-x86, windows-x64): its export table ----------
 
 // the name at token a before the one at token b, by their bytes (the order of the names of an export table)
 int tok_before(int a, int b) {
@@ -10955,8 +10974,18 @@ int export_table(int at, int rva, int fill) {
 
 // the headers of a DLL of x86: "DLL" in the characteristics and without "no relocations": Windows puts it anywhere
 // (dynamic base, NX); the export table at exp of .idata (esize bytes), the base relocations at rel (rsize bytes, as
-// for Windows on ARM: arm_relocs); the entry is DllMain (emit_dll_start)
+// for Windows on ARM: arm_relocs); the entry is DllMain (emit_dll_start). x64 (PE32+): base 0x10000000, NX without
+// dynamic base (Windows keeps it there if it can; the code needs no relocations, it reaches everything from rip)
 void dll_headers(int irva, int exp, int esize, int rel, int rsize) {
+    if (x64()) {
+        put16(0x96, 0x2002);                        // executable, DLL
+        put32(0xB0, DLL_BASE);                      // image base (8 bytes)
+        put32(0xB4, 0);
+        put16(0xDE, 0x100);                         // NX compatible
+        put32(0x108, (unsigned)(irva + exp));       // the export table
+        put32(0x10C, (unsigned)esize);
+        return;
+    }
     put16(0x96, 0x2102);                            // executable, 32 bit, DLL
     put16(0xDE, 0x140);
     put32(0xF8, (unsigned)(irva + exp));            // the export table
@@ -11009,9 +11038,9 @@ void layout() {
         esize = export_table(0, 0, 0);
         isize = exp + esize;
     }
-    // Windows on ARM and a DLL: the base relocations behind them
+    // Windows on ARM and a DLL of x86: the base relocations behind them
     int rel = 0, rsize = 0;
-    if (windows_arm() || make_dll) {
+    if (windows_arm() || (make_dll && !x64())) {
         rel = align(isize, 4);
         rsize = arm_relocs(0, 0);
         isize = rel + rsize;
@@ -11069,7 +11098,7 @@ void layout() {
     } else x86_fixups(FILE_ALIGN, drva);
     if (make_dll) {
         export_table(iptr + exp, irva + exp, 1);
-        arm_relocs(iptr + rel, 1);
+        if (!x64()) arm_relocs(iptr + rel, 1);
     }
 }
 
@@ -12134,7 +12163,8 @@ int main() {
     read_source();
     lex();
     if (gui && !windows()) fail(gui_line, "#pragma subsystem windows: only for a program for Windows");
-    if (make_dll && target != TARGET_WINDOWS) fail(max1(dll_line), "#pragma dll: a DLL so far only for windows-x86");
+    if (make_dll && target != TARGET_WINDOWS && target != TARGET_X64)
+        fail(max1(dll_line), "#pragma dll: a DLL so far only for windows-x86 and windows-x64");
     if (output_name[0] == 0) {
         set_output_name(windows());
         if (wasm()) str_copy(output_name + str_len(output_name), ".wasm");

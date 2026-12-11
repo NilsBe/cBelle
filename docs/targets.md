@@ -66,8 +66,9 @@ directly. Values sign-extend when a system call expects 64 bits.
   `int __stdcall WndProc(unsigned hwnd, unsigned message, unsigned wparam, unsigned lparam)`. Using the function name
   alone gives its address.
 - `#pragma subsystem windows` selects the Windows GUI subsystem so Windows starts the program without a console window.
-- `windows-x86` only: `#pragma dll` (or `--dll`) writes a DLL instead of an EXE; `#pragma export` above an
-  `__stdcall` function exports it. Preferred base 0x10000000, with base relocations.
+- `windows-x86` and `windows-x64`: `#pragma dll` (or `--dll`) writes a DLL instead of an EXE; `#pragma export` above
+  an `__stdcall` function exports it. Preferred base 0x10000000; x86 with base relocations, x64 RIP-relative and
+  below 2 GB only (as are the pointers the caller passes).
 - `windows-arm` runs on Windows 10 on ARM; Windows 11 from 24H2 onward drops 32-bit ARM execution. Base relocations
   cover every code word holding an address so the loader can relocate the binary.
 
