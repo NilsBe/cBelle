@@ -122,6 +122,13 @@ as on Windows.
   `#pragma subsystem windows` builds a GUI subsystem EXE that starts without a console. `tests/callback.c` tests this.
   On x64 and ARM64, Windows structs contain 8-byte fields; the example defines `WNDCLASS` with explicit high-half words
   under `#ifdef _WIN64`.
+- **Building a DLL (windows-x86):** `#pragma dll` or `--dll` turns the output into a DLL, named after the source with
+  `.dll` when no output name is given. `#pragma export` above a function adds it to the export table under its name.
+  Exported functions must be `__stdcall`, the Windows API convention, so any language that calls Windows can call
+  them (Delphi: `stdcall; external 'name.dll'`). They need a body and cannot be called from inside the DLL. A DLL has
+  no `main`; its DllMain entry only initialises pointers that have a value. The preferred base is 0x10000000, and base
+  relocations let Windows move the DLL when that address is taken. See `examples/dll/textlib.c` with its callers
+  `usetext.c` and `usetext.dpr` (Delphi 7); `tests/dll_test.c`, `dll_other.c` and `dll_use.c` test it.
 - **32-bit Windows on ARM:** `--target windows-arm` or `#pragma target windows-arm` emits an ARMNT (PE32) EXE containing
   the Thumb code used on Picos. Windows on ARM may load it at any base address, so every address word in code has a base
   relocation entry for the loader. DLL calls follow the Arm ABI (r0 .. r3, remaining arguments on the stack, 8-byte

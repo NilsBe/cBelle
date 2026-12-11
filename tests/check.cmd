@@ -76,6 +76,33 @@ powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\callback.t
 bin\cbelle.exe %EXW%\window.c "%T%\window.exe" || goto failed
 powershell -NoProfile -Command "if ([IO.File]::ReadAllBytes('%T%\window.exe')[0xDC] -ne 2) { exit 1 }" || (echo window.exe: not subsystem 2 & goto failed)
 
+echo 5c. DLLs: dll_test.c and dll_other.c (#pragma dll, #pragma export) translate into DLLs at the same base, dll_use.c calls both (Windows moves the second one), exit code 7, output dll_use.out
+bin\cbelle.exe tests\dll_test.c "%T%\dll_test.dll" || goto failed
+bin\cbelle.exe tests\dll_other.c "%T%\dll_other.dll" || goto failed
+bin\cbelle.exe tests\dll_use.c "%T%\dll_use.exe" || goto failed
+powershell -NoProfile -Command "$b = [IO.File]::ReadAllBytes('%T%\dll_test.dll'); if ($b[0x96] -ne 2 -or $b[0x97] -ne 0x21) { exit 1 }" || (echo dll_test.dll: not marked as a DLL & goto failed)
+"%T%\dll_use.exe" > "%T%\dll_use.txt"
+if not "%ERRORLEVEL%"=="7" (echo dll_use.exe: exit code %ERRORLEVEL%, 7 wanted & goto failed)
+powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\dll_use.txt') @(Get-Content 'tests\dll_use.out')) { exit 1 }" || (echo the output is not dll_use.out & goto failed)
+rem the example examples\dll: textlib.dll called by usetext.c and, where Delphi 7 is (Asmonite's tools\find_dcc.bat), by usetext.dpr
+bin\cbelle.exe examples\dll\textlib.c "%T%\textlib.dll" -I lib || goto failed
+bin\cbelle.exe examples\dll\usetext.c "%T%\usetext.exe" -I lib || goto failed
+"%T%\usetext.exe" > "%T%\usetext.txt" || (echo usetext.exe: exit code %ERRORLEVEL% & goto failed)
+powershell -NoProfile -Command "$w = (Select-String -Path 'examples\dll\usetext.c' -Pattern '^// expect-output: (.*)$').Matches | ForEach-Object { $_.Groups[1].Value }; if (Compare-Object @(Get-Content '%T%\usetext.txt') @($w)) { exit 1 }" || (echo usetext.exe: not its expect-output lines & goto failed)
+set DCC_FROM=
+if exist ..\tools\find_dcc.bat call ..\tools\find_dcc.bat
+if "%DCC_FROM%"=="" (echo   no Delphi 7: usetext.dpr left out & goto no_delphi_dll)
+if not exist "%DCC_FROM%\bin\dcc32.exe" (echo   no Delphi 7: usetext.dpr left out & goto no_delphi_dll)
+if not exist "%T%\delphi" mkdir "%T%\delphi"
+copy /y examples\dll\usetext.dpr "%T%\delphi\usetext.dpr" > nul
+copy /y "%T%\textlib.dll" "%T%\delphi" > nul
+pushd "%T%\delphi"
+%DCC% -Q usetext.dpr > usetext.log || (popd & echo usetext.dpr: Delphi 7 does not translate it & goto failed)
+.\usetext.exe > usetext.txt || (popd & echo usetext.exe of Delphi: exit code %ERRORLEVEL% & goto failed)
+popd
+powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\delphi\usetext.txt') @((Get-Content '%T%\usetext.txt') -replace 'usetext.c', 'Delphi')) { exit 1 }" || (echo usetext.dpr: not the output of usetext.c & goto failed)
+:no_delphi_dll
+
 echo 6. includes.c: #include next to the file, nested and through -I; the map names the files
 bin\cbelle.exe tests\includes.c "%T%\includes.exe" --map "%T%\includes.map" -I tests\inc\lib || goto failed
 "%T%\includes.exe" > "%T%\includes.txt"

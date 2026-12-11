@@ -1,0 +1,9 @@
+add(2, 3) = 5
+halve(0xF0000000) = 2013265920
+hello from the DLL, mon wed none
+length2(3, 4) = 25
+upper: 10 CBELLE DLL
+next_number: 101
+next_number: 102
+calls: 2
+plus_base(5) = 1005, moved

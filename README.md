@@ -173,8 +173,9 @@ full specification.
 
 [`examples/`](examples) contains Towers of Hanoi, quicksort, n queens, Game of Life, fixed-point Mandelbrot, exact
 digits of 100!, lists, trees, a hash table, base64, an RPN calculator, a Brainfuck interpreter, and a sudoku solver,
-plus programs for Linux and Windows. `tests/examples_check.py` runs each example on every back end, using emulators for
-ARM64 and the boards, and checks its output against gcc.
+plus programs for Linux and Windows, and a DLL for Windows x86 (`#pragma dll`, `#pragma export`) called from cBelle
+and from Delphi 7 ([`examples/dll`](examples/dll)). `tests/examples_check.py` runs each example on every back end, using
+emulators for ARM64 and the boards, and checks its output against gcc.
 
 ## Tests
 

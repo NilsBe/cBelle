@@ -84,6 +84,11 @@
 //                its frame, r5 back, the 16 bytes off at its end); its name alone
 //                is its address, an unsigned (wc.lpfnWndProc = WndProc); the program does not call it. #pragma
 //                subsystem windows: a program with windows, which Windows starts without a console.
+//   dll          #pragma dll (or --dll; windows-x86): a DLL instead of an exe (lib.dll), without main. "#pragma
+//                export" above an int __stdcall function puts it into the export table (by its name, sorted): other
+//                programs (cBelle with #pragma import, C, Delphi with stdcall, Python ctypes.WinDLL) call it. Its
+//                entry (DllMain) puts in the addresses of the pointers of the top level and says 1; the DLL has base
+//                relocations (Windows puts it anywhere, from 0x10000000 if that is free).
 //   linux        --target linux-x86, linux-x64, linux-arm, linux-arm64: an ELF the dynamic loader links against the
 //                libc; a function without a body comes from libc.so.6 (another library: #pragma import libm.so.6),
 //                each one cdecl, "..." with each one. On x64 and ARM64 int and pointers stay 32 bits: the program
@@ -777,8 +782,9 @@ char *ensure_room(char *p, int n, int size) {
 // The tokens are in toks: each its kind, line, value (a number), start and length (the text in the pool). The parser
 // reads them from token on. A message is built in message (msg_...); the err_ functions end the compiler with it.
 
-// TK_PRAGMA: "#pragma import <file> [cdecl]", its text the name of the file, its value 1 with cdecl
-enum { TK_NAME = 0, TK_NUMBER = 1, TK_STRING = 2, TK_OP = 3, TK_EOF = 4, TK_PRAGMA = 5, TK_AT = 6 };
+// TK_PRAGMA: "#pragma import <file> [cdecl]", its text the name of the file, its value 1 with cdecl; TK_EXPORT:
+// "#pragma export" (the function below it goes into the export table of the DLL)
+enum { TK_NAME = 0, TK_NUMBER = 1, TK_STRING = 2, TK_OP = 3, TK_EOF = 4, TK_PRAGMA = 5, TK_AT = 6, TK_EXPORT = 7 };
 // TY_SPTR + n: a pointer to struct n; TY_SVAL + n: struct n itself (a global struct, an element a[i] of structs):
 // only a field behind it (g.f, a[i].f) or & in front of it give a value. TY_I64, TY_U64: long long, unsigned long long
 // (only on the targets with 64-bit registers); TY_PI64, TY_PU64 the pointers to them; TY_N64 a number of the source
@@ -1126,6 +1132,9 @@ void err_twice(int k, const char *a, const char *b) {
 
 enum { ARG_ROOM = 4096, ARG_MAX = 16 };
 char output_name[NAME_ROOM];
+// "#pragma dll" (or --dll): the program is a DLL (windows-x86): no main; the functions with "#pragma export" above
+// them are what other programs call (dll_line: the line of the #pragma, 0 for --dll)
+int make_dll = 0, dll_line = 0;
 char map_name[NAME_ROOM];
 // the folders of -I: places in arg_text
 int *include_dir = 0, include_dir_count = 0;
@@ -1183,7 +1192,8 @@ void set_output_name(int with_dot_exe) {
     if (dot < 0) dot = i;
     if (dot + 6 > NAME_ROOM) file_error(source_name, "the name is too long");
     for (int j = 0; j < dot; j++) output_name[j] = source_name[j];
-    if (with_dot_exe) str_copy(output_name + dot, ".exe");
+    if (with_dot_exe && make_dll) str_copy(output_name + dot, ".dll");
+    else if (with_dot_exe) str_copy(output_name + dot, ".exe");
     else output_name[dot] = 0;
 }
 
@@ -1380,12 +1390,14 @@ void help() {
         "\n"
         "usage: cbelle <file.c> [<program>] [options]\n"
         "\n"
-        "<program> is the file to write; without it, the name of the source with .exe (no extension for\n"
-        "Linux, macOS and the boards; .wasm for WebAssembly).\n"
+        "<program> is the file to write; without it, the name of the source with .exe (.dll for a DLL; no\n"
+        "extension for Linux, macOS and the boards; .wasm for WebAssembly).\n"
         "\n"
         "options:\n"
         "  --target <target>   the system the program is for (the source can say it too: #pragma target pico)\n"
         "  --map <file.map>    also write the map for the Asmonite debugger (lines, functions, variables)\n"
+        "  --dll               a DLL instead of an exe (windows-x86; as #pragma dll): the functions with\n"
+        "                      #pragma export above them (int __stdcall) are what other programs call\n"
         "  -I <folder>         an extra folder for #include \"...\", its folder include for <...> (more than once)\n"
         "  --help, -h          this help\n"
         "  --version           the version of cBelle\n"
@@ -1462,6 +1474,11 @@ void get_args() {
             }
             for (int j = i; j < n - 2; j++) arg_start[j] = arg_start[j + 2];
             n -= 2;
+        } else if (str_eq(a, "--dll")) {
+            // a DLL, as #pragma dll says it
+            make_dll = 1;
+            for (int j = i; j < n - 1; j++) arg_start[j] = arg_start[j + 1];
+            n--;
         } else if (str_eq(a, "--based")) {
             // linux-arm64 with the pointers of macOS on Apple Silicon (a test of the back end, not in --help)
             based_given = 1;
@@ -2367,7 +2384,8 @@ int lex_elif(int i, int line) {
 // or behind the # in a group that is left out.
 int lex_directive(int i, int line) {
     const char *form = "no preprocessor: of the lines with # only #include \"file\" and <header>, #define, "
-                       "#if, #elif, #ifdef, #ifndef, #else, #endif and #pragma import, target, at, subsystem";
+                       "#if, #elif, #ifdef, #ifndef, #else, #endif and #pragma import, target, at, subsystem, dll, "
+                       "export";
     for (int b = i - 1; b >= files[line >> LINE_BITS].start && source[b] != '\n' && source[b] != '\r'; b--) {
         if (source[b] != ' ' && source[b] != '\t') {
             if (cond_skip > 0) return i + 1;
@@ -2389,6 +2407,15 @@ int lex_directive(int i, int line) {
     if (source_word(i, "target")) return lex_target(skip_blanks(i + 6), line);
     if (source_word(i, "at")) return lex_at(skip_blanks(i + 2), line);
     if (source_word(i, "subsystem")) return lex_subsystem(skip_blanks(i + 9), line);
+    if (source_word(i, "dll")) {
+        make_dll = 1;
+        dll_line = line;
+        return directive_end(i + 3, line, "more text behind the #pragma");
+    }
+    if (source_word(i, "export")) {
+        add_text_tok(TK_EXPORT, line, i, i + 6);
+        return directive_end(i + 6, line, "more text behind the #pragma");
+    }
     if (!source_word(i, "import")) fail(line, form);
     i = skip_blanks(i + 6);
     int start = i;
@@ -2571,6 +2598,7 @@ struct sym {
     int is_cdecl;       // a function of a DLL: 1 cdecl (the caller takes the arguments off), 0 stdcall
     int varargs;        // a function: 1 if its parameters end with ... (only cdecl)
     int callback;       // a function with a body that Windows calls: __stdcall (windows-x86)
+    int exported;       // a function of a DLL with #pragma export above it: in its export table
     int in_function;    // a static variable of a function: 1 (find_sym leaves it out; a local names it)
     int dims, ndims;    // an array of more dimensions (int m[3][4]): its sizes in dim_list from dims on, ndims of them
 };
@@ -3049,6 +3077,7 @@ int new_sym(int k, int kind, int line) {
     syms[s].in_function = 0;
     syms[s].dims = 0;
     syms[s].ndims = 0;
+    syms[s].exported = 0;
     sym_total++;
     return s;
 }
@@ -3857,11 +3886,22 @@ void global_declarator(int base, int line) {
     }
 }
 
+// a #pragma export (its token at) above something that is not a function
+void export_misplaced(int at) {
+    if (at >= 0) fail(toks[at].line, "#pragma export stands above a function of the DLL: int __stdcall add(int a, int b)");
+}
+
 void first_pass() {
     token = 0;
+    int export_at = -1;     // the #pragma export above the next declaration, -1: none
     while (toks[token].kind != TK_EOF) {
         int line = toks[token].line;
-        if (toks[token].kind == TK_PRAGMA) {
+        if (toks[token].kind == TK_EXPORT) {
+            export_misplaced(export_at);
+            export_at = token;
+            token++;
+        } else if (toks[token].kind == TK_PRAGMA) {
+            export_misplaced(export_at);
             // the functions without a body from here on: of this DLL
             current_dll = token;
             if (is_kernel32(token)) current_dll = -1;
@@ -3881,6 +3921,7 @@ void first_pass() {
             token++;
         } else if (toks[token].kind == TK_AT) {
             // #pragma at <address>: the declaration below it, of a function without a body, declared here first
+            export_misplaced(export_at);
             int at = token;
             token++;
             int start = token, t = parse_type(1), k = expect_name();
@@ -3897,10 +3938,12 @@ void first_pass() {
                 fail_name(toks[k].line, k, " is at an address: 4 parameters at most (6 on the ESP32, 8 on RISC-V)");
             syms[s].kind = SK_AT;
             syms[s].value = toks[at].value;
-        } else if (is_word("enum")) parse_enum();
-        else if (is_word("typedef")) parse_typedef();
-        else if (struct_word(token) && tok_is(token + 2, "{")) parse_struct();
-        else {
+        } else if (is_word("enum") || is_word("typedef") || (struct_word(token) && tok_is(token + 2, "{"))) {
+            export_misplaced(export_at);
+            if (is_word("enum")) parse_enum();
+            else if (is_word("typedef")) parse_typedef();
+            else parse_struct();
+        } else {
             int start = token, base = parse_base(1);
             // a function: the type, its name, "(" (__stdcall between them: Windows calls it)
             int k = token;
@@ -3918,7 +3961,10 @@ void first_pass() {
                 int f = find_sym(k);
                 if (before >= 0 && syms[f].callback != cb) fail_name(line, k, " is declared in another way above");
                 syms[f].callback = cb;
+                if (export_at >= 0) syms[f].exported = 1;
+                export_at = -1;
             } else {
+                export_misplaced(export_at);
                 if (base == TY_NONE && !is_op("(")) {
                     token = k + 1;
                     err_here("void is the type of a function without a value");
@@ -3932,10 +3978,18 @@ void first_pass() {
             }
         }
     }
+    export_misplaced(export_at);
     // a function without a body is one of a DLL; ... there only with cdecl (C passes the arguments of ... so), in the
     // program with any function but one Windows calls
     for (int i = 0; i < sym_total; i++) {
         if (syms[i].kind == SK_FUNC && syms[i].body < 0) syms[i].kind = SK_EXTERN;
+        if (syms[i].exported && !make_dll)
+            fail_name(syms[i].line, syms[i].name, ": #pragma export is for a DLL (#pragma dll above, or --dll)");
+        if (syms[i].exported && syms[i].kind != SK_FUNC)
+            fail_name(syms[i].line, syms[i].name, ": #pragma export stands above a function with a body");
+        if (syms[i].exported && !syms[i].callback)
+            fail_name(syms[i].line, syms[i].name, ": an exported function is __stdcall, as Windows and Delphi call it: "
+                                                  "int __stdcall name(...)");
         if ((syms[i].kind != SK_FUNC || syms[i].callback || syms[i].varargs) && struct_value_of(i))
             fail_name(syms[i].line, syms[i].name, ": a struct as a parameter or value only of a function of the program "
                                                   "(with a body, without ...)");
@@ -3965,6 +4019,14 @@ void first_pass() {
 // addresses; on Thumb FX_B, FX_BL and FX_FUNC are the offsets of a b or a bl, FX_SYM and FX_STR words.
 
 enum { IMAGE_BASE = 0x400000, CODE_RVA = 0x1000, FILE_ALIGN = 0x200, SECTION_ALIGN = 0x1000 };
+// a DLL is meant for 0x10000000 (an exe, which loads it, sits at 0x400000; Windows moves it when its place is taken)
+enum { DLL_BASE = 0x10000000 };
+
+// the address the exe (or the DLL) is meant for: the addresses in its code start from it
+int pe_base() {
+    if (make_dll) return DLL_BASE;
+    return IMAGE_BASE;
+}
 // a board: the program from the start of the RAM of the Pico (the code, then the data)
 enum { PICO_RAM = 0x20000000 };
 // the ESP32: the code from the start of its IRAM, the data in its DRAM; the ESP32-S3: one RAM on two buses, the code
@@ -7415,7 +7477,7 @@ void map_int(int v) {
 // the address of place rva: 0x and 8 hex digits
 void map_address(int rva) {
     const char *h = "0123456789abcdef";
-    unsigned v = (unsigned)(IMAGE_BASE + rva);
+    unsigned v = (unsigned)(pe_base() + rva);
     // Windows on ARM64 and x64 puts the exe where it wants: the map has the places in it (RVA), the debugger adds where
     // it is
     if ((windows() && target != TARGET_WINDOWS) || target == TARGET_MACOS_ARM64) v = (unsigned)rva;
@@ -8009,6 +8071,9 @@ int hidden_block(int k, int t) {
 }
 
 int call_func(int s) {
+    if (syms[s].exported)
+        err_name(syms[s].name, " is exported (__stdcall): other programs call it; the DLL calls a function of its own "
+                               "without __stdcall (one that both call)");
     if (syms[s].callback)
         err_name(syms[s].name, " is __stdcall: Windows calls it (the program can with CallWindowProcA)");
     if (syms[s].varargs && syms[s].kind == SK_FUNC) return call_varargs(s);
@@ -9813,6 +9878,7 @@ void goto_check() {
 
 void statement() {
     if (toks[token].kind == TK_PRAGMA) err_here("#pragma import stands at the top level, not in a function");
+    if (toks[token].kind == TK_EXPORT) err_here("#pragma export stands at the top level, above a function");
     if (is_word("static")) {
         // no code (its value is in the data): no line for the debugger
         static_declaration(toks[token].line);
@@ -10269,8 +10335,17 @@ void mark_reached(int m) {
         }
     }
     int top = 0;
-    reached[m] = 1;
-    work[top++] = m;
+    if (m >= 0) {
+        reached[m] = 1;
+        work[top++] = m;
+    }
+    // a DLL: from its exported functions on (m is -1)
+    for (int s = 0; s < n; s++) {
+        if (syms[s].exported && !reached[s]) {
+            reached[s] = 1;
+            work[top++] = s;
+        }
+    }
     // a function as the value of a pointer of the top level (op ops[] = {add, sub}): main puts it in
     for (int i = 0; i < pointer_value_count; i++) {
         int k = pointer_values[i].string;
@@ -10281,7 +10356,7 @@ void mark_reached(int m) {
             work[top++] = f;
         }
     }
-    if (main_has_args(m)) {
+    if (m >= 0 && main_has_args(m)) {
         // main(int argc, char **argv): its start calls con_main_args
         int c = function_of("con_main_args");
         reached[c] = 1;
@@ -10322,6 +10397,30 @@ void compile_unreached() {
     compare_end = -1;
 }
 
+// a DLL: without main, with at least one exported function (main checks the target)
+void dll_checks(int m) {
+    int line = dll_line;
+    if (line == 0) line = 1;
+    if (m >= 0) fail(toks[syms[m].name].line, "a DLL has no main: other programs call its functions (#pragma export)");
+    int n = 0;
+    for (int i = 0; i < sym_total; i++) {
+        if (syms[i].exported) n++;
+    }
+    if (n == 0) fail(line, "a DLL with nothing to call: #pragma export above an int __stdcall function");
+}
+
+// The entry of a DLL (DllMain of windows-x86, in front of the functions): Windows calls it with (module, reason,
+// reserved), stdcall. At reason 1 (DLL_PROCESS_ATTACH) the addresses of the pointers of the top level go in, as at
+// the start of main; the value 1: the DLL loads.
+void emit_dll_start() {
+    emit_hex_bytes("55 8B EC 83 7D 0C 01 0F 85");   // push ebp; mov ebp, esp; cmp dword [ebp + 12], 1; jne over
+    int over = code_length;
+    emit_hex_bytes("00 00 00 00");
+    emit_pointer_values();
+    patch_word(over, (unsigned)(code_length - over - 4));
+    emit_hex_bytes("B8 01 00 00 00 5D C2 0C 00");   // over: mov eax, 1; pop ebp; ret 12
+}
+
 void second_pass() {
     map_str("asmonite-map 1\r\nsource ");
     map_str(source_name);
@@ -10334,17 +10433,23 @@ void second_pass() {
         map_str(file_text + files[f].name);
         map_newline();
     }
-    // int main(): its value is the exit code; void main(): the exit code 0
+    // int main(): its value is the exit code; void main(): the exit code 0. A DLL: no main, its entry instead
     int m = find_main();
-    if (m < 0 || syms[m].kind != SK_FUNC || is_pointer(syms[m].type) || syms[m].type == TY_U32 ||
-        wide_type(syms[m].type) || (syms[m].param_count != 0 && !main_has_args(m)))
-        fail(1, "the program needs int main(), int main(int argc, char **argv) or void main() (the value is the exit "
-                "code, else 0)");
-    if (main_has_args(m) && function_of("con_main_args") < 0)
-        fail(toks[syms[m].name].line, "main(int argc, char **argv) takes its arguments from the library: "
-                                      "#include \"console.c\"");
-    emit_program_start(m, syms[m].type == TY_NONE);
-    mark_reached(m);
+    if (make_dll) {
+        dll_checks(m);
+        emit_dll_start();
+        mark_reached(-1);
+    } else {
+        if (m < 0 || syms[m].kind != SK_FUNC || is_pointer(syms[m].type) || syms[m].type == TY_U32 ||
+            wide_type(syms[m].type) || (syms[m].param_count != 0 && !main_has_args(m)))
+            fail(1, "the program needs int main(), int main(int argc, char **argv) or void main() (the value is the "
+                    "exit code, else 0)");
+        if (main_has_args(m) && function_of("con_main_args") < 0)
+            fail(toks[syms[m].name].line, "main(int argc, char **argv) takes its arguments from the library: "
+                                          "#include \"console.c\"");
+        emit_program_start(m, syms[m].type == TY_NONE);
+        mark_reached(m);
+    }
     token = 0;
     while (toks[token].kind != TK_EOF) {
         // a function with its body starts here, else a declaration: the first pass has read it
@@ -10354,7 +10459,7 @@ void second_pass() {
         }
         if (s >= 0 && reached[s]) compile_function();
         else if (s >= 0) compile_unreached();
-        else if (toks[token].kind == TK_PRAGMA || toks[token].kind == TK_AT) token++;
+        else if (toks[token].kind == TK_PRAGMA || toks[token].kind == TK_AT || toks[token].kind == TK_EXPORT) token++;
         else {
             while (!is_op(";")) token++;
             token++;
@@ -10597,9 +10702,9 @@ void x86_fixups(int cptr, int drva) {
         switch (k) {
         case FX_LABEL: a = label_offset[v] - p - 4; break;
         case FX_FUNC: a = syms[v].offset - p - 4; break;
-        case FX_FADDR: a = IMAGE_BASE + CODE_RVA + syms[v].offset; break;
-        case FX_SYM: a = IMAGE_BASE + drva + syms[v].offset; break;
-        case FX_STR: a = IMAGE_BASE + drva + strs[v].offset; break;
+        case FX_FADDR: a = pe_base() + CODE_RVA + syms[v].offset; break;
+        case FX_SYM: a = pe_base() + drva + syms[v].offset; break;
+        case FX_STR: a = pe_base() + drva + strs[v].offset; break;
         case FX_STACK: a = IMAGE_BASE + stack_rva + STACK_SIZE; break;
         case FX_EXT: a = imports[import_of(v)].address; break;
         default: a = imports[hidden_import(-1 - v)].address;      // FX_EXIT: exit (v 0), mallopt (v 1)
@@ -10644,7 +10749,7 @@ void x86_headers(int craw, int draw, int iraw, int dsize, int dfile, int drva, i
     put32(0xA8, CODE_RVA);                          // entry point
     put32(0xAC, CODE_RVA);                          // base of code
     put32(0xB0, (unsigned)drva);                    // base of data
-    put32(0xB4, IMAGE_BASE);
+    put32(0xB4, (unsigned)pe_base());
     put32(0xB8, SECTION_ALIGN);
     put32(0xBC, FILE_ALIGN);
     put16(0xC0, 4);                                 // operating system version
@@ -10743,8 +10848,8 @@ void a64_fixups(int cptr, int drva) {
 
 void elf_arm_fixups(int cptr, int drva);
 
-// Windows on ARM: the base relocations of the words of the code that hold an address of the image (the loader moves
-// them with the image): a block for each page of 4 KB, its RVA and its size, then an entry of 2 bytes for each word
+// Windows on ARM and a DLL of x86: the base relocations of the words of the code that hold an address of the image (the
+// loader moves them with the image): a block for each page of 4 KB, its RVA and its size, then an entry of 2 bytes for each word
 // (IMAGE_REL_BASED_HIGHLOW: 3 << 12 | its place in the page), a 0 that makes the size a multiple of 4. At at of the
 // image (fill 0: only counted); the size in bytes.
 int arm_relocs(int at, int fill) {
@@ -10774,6 +10879,90 @@ int arm_relocs(int at, int fill) {
         }
     }
     return size;
+}
+
+// ---------- a DLL (windows-x86): its export table ----------
+
+// the name at token a before the one at token b, by their bytes (the order of the names of an export table)
+int tok_before(int a, int b) {
+    char *p = tok_text(a);
+    char *q = tok_text(b);
+    int n = toks[a].length, m = toks[b].length;
+    for (int i = 0; i < n && i < m; i++) {
+        int x = p[i] & 255, y = q[i] & 255;
+        if (x != y) return x < y;
+    }
+    return n < m;
+}
+
+// the exported functions, sorted by their names (Windows looks a name up by halving the list)
+int *export_list = 0;
+int export_count = 0;
+
+void sort_exports() {
+    export_list = (int *)grow_bytes(0, 4 * sym_total + 4);
+    export_count = 0;
+    for (int s = 0; s < sym_total; s++) {
+        if (!syms[s].exported) continue;
+        int j = export_count;
+        while (j > 0 && tok_before(syms[s].name, syms[export_list[j - 1]].name)) {
+            export_list[j] = export_list[j - 1];
+            j--;
+        }
+        export_list[j] = s;
+        export_count++;
+    }
+}
+
+// the name of the DLL in its export table: the name of the file without its folder (its index in output_name)
+int dll_name_start() {
+    int start = 0;
+    for (int i = 0; output_name[i] != 0; i++) {
+        if (output_name[i] == '\\' || output_name[i] == '/' || output_name[i] == ':') start = i + 1;
+    }
+    return start;
+}
+
+// The export table at at of the image, rva its place in memory (fill 0: only counted); its size: the directory (40
+// bytes), the addresses of the functions, the places of their names, their numbers (2 bytes each: number i is
+// address i, the first one 1), the name of the DLL, the names of the functions
+int export_table(int at, int rva, int fill) {
+    int n = export_count;
+    int eat = 40, names = eat + 4 * n, ords = names + 4 * n, dname = ords + 2 * n;
+    int size = dname + str_len(output_name + dll_name_start()) + 1;
+    for (int i = 0; i < n; i++) {
+        int k = syms[export_list[i]].name;
+        if (fill) {
+            put32(at + eat + 4 * i, (unsigned)(CODE_RVA + syms[export_list[i]].offset));
+            put32(at + names + 4 * i, (unsigned)(rva + size));
+            put16(at + ords + 2 * i, i);
+            put_text(at + size, k);
+        }
+        size += toks[k].length + 1;
+    }
+    if (fill) {
+        put32(at + 12, (unsigned)(rva + dname));
+        put32(at + 16, 1);
+        put32(at + 20, (unsigned)n);
+        put32(at + 24, (unsigned)n);
+        put32(at + 28, (unsigned)(rva + eat));
+        put32(at + 32, (unsigned)(rva + names));
+        put32(at + 36, (unsigned)(rva + ords));
+        put_str(at + dname, output_name + dll_name_start());
+    }
+    return size;
+}
+
+// the headers of a DLL of x86: "DLL" in the characteristics and without "no relocations": Windows puts it anywhere
+// (dynamic base, NX); the export table at exp of .idata (esize bytes), the base relocations at rel (rsize bytes, as
+// for Windows on ARM: arm_relocs); the entry is DllMain (emit_dll_start)
+void dll_headers(int irva, int exp, int esize, int rel, int rsize) {
+    put16(0x96, 0x2102);                            // executable, 32 bit, DLL
+    put16(0xDE, 0x140);
+    put32(0xF8, (unsigned)(irva + exp));            // the export table
+    put32(0xFC, (unsigned)esize);
+    put32(0x120, (unsigned)(irva + rel));           // the base relocations
+    put32(0x124, (unsigned)rsize);
 }
 
 // the headers of an exe for Windows on ARM with 32 bits (PE32, ARMNT): those of x86 with the machine 0x01C4, without
@@ -10812,9 +11001,17 @@ void layout() {
         imports[i].hint = isize;
         isize = align(isize + 2 + import_name_length(i) + 1, 2);
     }
-    // Windows on ARM: the base relocations behind the names
+    // a DLL: its export table behind the names
+    int exp = 0, esize = 0;
+    if (make_dll) {
+        sort_exports();
+        exp = align(isize, 4);
+        esize = export_table(0, 0, 0);
+        isize = exp + esize;
+    }
+    // Windows on ARM and a DLL: the base relocations behind them
     int rel = 0, rsize = 0;
-    if (windows_arm()) {
+    if (windows_arm() || make_dll) {
         rel = align(isize, 4);
         rsize = arm_relocs(0, 0);
         isize = rel + rsize;
@@ -10843,6 +11040,7 @@ void layout() {
         section(0x1D8, ".idata", isize, irva, iraw, iptr, 0xC0000040);
     } else x86_headers(craw, draw, iraw, dsize, dfile, drva, irva, isize, nd, csize, dptr, iptr);
     if (windows_arm()) arm_headers(irva, rel, rsize);
+    if (make_dll) dll_headers(irva, exp, esize, rel, rsize);
     // .idata
     for (int d = 0; d < nd; d++) {
         int first = ws * (first_import(d) + d);
@@ -10858,7 +11056,7 @@ void layout() {
         put32(iptr + iat + slot, (unsigned)(irva + imports[i].hint));
         // ARM64 and x64: the place of the slot (the code reaches it from the pc, from rip)
         if (arm64() || x64()) imports[i].address = irva + iat + slot;
-        else imports[i].address = IMAGE_BASE + irva + iat + slot;
+        else imports[i].address = pe_base() + irva + iat + slot;
         if (imports[i].name >= 0) put_text(iptr + imports[i].hint + 2, imports[i].name);
         else put_str(iptr + imports[i].hint + 2, hidden_name(imports[i].name));
     }
@@ -10869,6 +11067,10 @@ void layout() {
         elf_arm_fixups(FILE_ALIGN, drva);
         arm_relocs(iptr + rel, 1);
     } else x86_fixups(FILE_ALIGN, drva);
+    if (make_dll) {
+        export_table(iptr + exp, irva + exp, 1);
+        arm_relocs(iptr + rel, 1);
+    }
 }
 
 // ---------- the file: ELF (Linux) ----------
@@ -11932,6 +12134,7 @@ int main() {
     read_source();
     lex();
     if (gui && !windows()) fail(gui_line, "#pragma subsystem windows: only for a program for Windows");
+    if (make_dll && target != TARGET_WINDOWS) fail(max1(dll_line), "#pragma dll: a DLL so far only for windows-x86");
     if (output_name[0] == 0) {
         set_output_name(windows());
         if (wasm()) str_copy(output_name + str_len(output_name), ".wasm");
