@@ -1,4 +1,4 @@
-// A DLL written in cBelle (windows-x86; windows-x64 with --target windows-x64): #pragma dll makes the output a DLL
+// A DLL written in cBelle (windows-x86; or --target windows-x64, -arm, -arm64): #pragma dll makes the output a DLL
 // (textlib.dll), #pragma export above a function puts it into the export table. Exported functions are __stdcall,
 // the convention of the Windows API, so every language that can call Windows can call them: usetext.c (cBelle) and
 // usetext.dpr (Delphi 7, 32 bits: the DLL for x86) do.
@@ -7,8 +7,8 @@
 //     cbelle examples\dll\usetext.c -I lib            -> usetext.exe, next to textlib.dll
 //     dcc32 usetext.dpr                               -> usetext.exe of Delphi, the same DLL
 //
-// On x64 the DLL and every pointer passed to it must lie below 2 GB (cBelle's pointers have 32 bits): usetext.c for
-// windows-x64 is such a caller; a usual 64-bit program may pass numbers, not buffers of its own.
+// On x64 and ARM64 the DLL and every pointer passed to it must lie below 2 GB (cBelle's pointers have 32 bits):
+// usetext.c for these targets is such a caller; a usual 64-bit program may pass numbers, not buffers of its own.
 //
 // The DLL has its own globals; a global with a value is there before the first call. Functions without
 // #pragma export (here count) stay inside the DLL.

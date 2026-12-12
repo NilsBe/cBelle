@@ -122,15 +122,17 @@ as on Windows.
   `#pragma subsystem windows` builds a GUI subsystem EXE that starts without a console. `tests/callback.c` tests this.
   On x64 and ARM64, Windows structs contain 8-byte fields; the example defines `WNDCLASS` with explicit high-half words
   under `#ifdef _WIN64`.
-- **Building a DLL (windows-x86, windows-x64):** `#pragma dll` or `--dll` turns the output into a DLL, named after the source with
-  `.dll` when no output name is given. `#pragma export` above a function adds it to the export table under its name.
-  Exported functions must be `__stdcall`, the Windows API convention, so any language that calls Windows can call
-  them (Delphi: `stdcall; external 'name.dll'`). They need a body and cannot be called from inside the DLL. A DLL has
-  no `main`; its DllMain entry only initialises pointers that have a value. The preferred base is 0x10000000, and base
-  relocations let Windows move the DLL when that address is taken. On x64 the code is RIP-relative and needs no
-  relocations, but the DLL must load below 2 GB (DllMain refuses otherwise) and pointers passed by the caller must be
-  below 2 GB too, as in a cBelle exe or any caller that is not large address aware. See `examples/dll/textlib.c` with its callers
-  `usetext.c` and `usetext.dpr` (Delphi 7); `tests/dll_test.c`, `dll_other.c` and `dll_use.c` test it.
+- **Building a DLL (all four Windows targets):** `#pragma dll` or `--dll` turns the output into a DLL, named after the
+  source with `.dll` when no output name is given. `#pragma export` above a function adds it to the export table under
+  its name. Exported functions must be `__stdcall`, the Windows API convention, so any language that calls Windows can
+  call them (Delphi: `stdcall; external 'name.dll'`). They need a body and cannot be called from inside the DLL. A DLL
+  has no `main`; its DllMain entry only initialises pointers that have a value. The preferred base is 0x10000000, and
+  base relocations (x86, ARM32 with Thumb code) let Windows move the DLL when that address is taken. On x64 and ARM64
+  the code is PC-relative and needs no relocations (ARM64 asks for base 0x180000000 with dynamic base, which Windows
+  requires there, and Windows maps it low), but the DLL must load below 2 GB (DllMain refuses otherwise) and
+  pointers passed by the caller must be below 2 GB too, as in a cBelle exe or any caller that is not large address
+  aware. See `examples/dll/textlib.c` with its callers `usetext.c` and `usetext.dpr` (Delphi 7); `tests/dll_test.c`,
+  `dll_other.c` and `dll_use.c` test it.
 - **32-bit Windows on ARM:** `--target windows-arm` or `#pragma target windows-arm` emits an ARMNT (PE32) EXE containing
   the Thumb code used on Picos. Windows on ARM may load it at any base address, so every address word in code has a base
   relocation entry for the loader. DLL calls follow the Arm ABI (r0 .. r3, remaining arguments on the stack, 8-byte

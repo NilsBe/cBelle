@@ -4,4 +4,4 @@
 int __stdcall f() {
     return 1;
 }
-// expect: (2): #pragma dll: a DLL so far only for windows-x86 and windows-x64
+// expect: (2): #pragma dll: a DLL only for Windows (windows-x86, -x64, -arm, -arm64)

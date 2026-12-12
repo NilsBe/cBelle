@@ -76,7 +76,7 @@ powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\callback.t
 bin\cbelle.exe %EXW%\window.c "%T%\window.exe" || goto failed
 powershell -NoProfile -Command "if ([IO.File]::ReadAllBytes('%T%\window.exe')[0xDC] -ne 2) { exit 1 }" || (echo window.exe: not subsystem 2 & goto failed)
 
-echo 5c. DLLs (x86 and x64): dll_test.c and dll_other.c (#pragma dll, #pragma export) translate into DLLs at the same base, dll_use.c calls both (Windows moves the second one), exit code 7, output dll_use.out; the example examples\dll
+echo 5c. DLLs (x86 and x64; arm and arm64 translated): dll_test.c and dll_other.c (#pragma dll, #pragma export) translate into DLLs at the same base, dll_use.c calls both (Windows moves the second one), exit code 7, output dll_use.out; the example examples\dll
 bin\cbelle.exe tests\dll_test.c "%T%\dll_test.dll" || goto failed
 bin\cbelle.exe tests\dll_other.c "%T%\dll_other.dll" || goto failed
 bin\cbelle.exe tests\dll_use.c "%T%\dll_use.exe" || goto failed
@@ -115,6 +115,18 @@ bin\cbelle.exe examples\dll\textlib.c "%T%\x64dll\textlib.dll" --target windows-
 bin\cbelle.exe examples\dll\usetext.c "%T%\x64dll\usetext.exe" --target windows-x64 -I lib || goto failed
 "%T%\x64dll\usetext.exe" > "%T%\x64dll\usetext.txt" || (echo x64 usetext.exe: exit code %ERRORLEVEL% & goto failed)
 fc /b "%T%\usetext.txt" "%T%\x64dll\usetext.txt" > nul || (echo x64 usetext.exe: not the output of x86 & goto failed)
+rem windows-arm64 and windows-arm: translated, a DLL at 0x180000000 with dynamic base (arm64) or 0x10000000 (arm) (winarm_check.py runs them on an ARM computer)
+if not exist "%T%\a64dll" mkdir "%T%\a64dll"
+bin\cbelle.exe tests\dll_test.c "%T%\a64dll\dll_test.dll" --target windows-arm64 || goto failed
+bin\cbelle.exe tests\dll_use.c "%T%\a64dll\dll_use.exe" --target windows-arm64 || goto failed
+bin\cbelle.exe examples\dll\textlib.c "%T%\a64dll\textlib.dll" --target windows-arm64 -I lib || goto failed
+powershell -NoProfile -Command "$b = [IO.File]::ReadAllBytes('%T%\a64dll\dll_test.dll'); if ($b[0x84] -ne 0x64 -or $b[0x85] -ne 0xAA -or $b[0x96] -ne 2 -or $b[0x97] -ne 0x20 -or [BitConverter]::ToUInt64($b, 0xB0) -ne 0x180000000 -or $b[0xDE] -ne 0x40) { exit 1 }" || (echo arm64 dll_test.dll: not an ARM64 DLL at 0x180000000 with dynamic base & goto failed)
+rem windows-arm: the same, an ARMNT DLL with base relocations and its entry in Thumb (bit 0)
+if not exist "%T%\armdll" mkdir "%T%\armdll"
+bin\cbelle.exe tests\dll_test.c "%T%\armdll\dll_test.dll" --target windows-arm || goto failed
+bin\cbelle.exe tests\dll_use.c "%T%\armdll\dll_use.exe" --target windows-arm || goto failed
+bin\cbelle.exe examples\dll\textlib.c "%T%\armdll\textlib.dll" --target windows-arm -I lib || goto failed
+powershell -NoProfile -Command "$b = [IO.File]::ReadAllBytes('%T%\armdll\dll_test.dll'); if ($b[0x84] -ne 0xC4 -or $b[0x85] -ne 1 -or $b[0x96] -ne 2 -or $b[0x97] -ne 0x21 -or [BitConverter]::ToUInt32($b, 0xB4) -ne 0x10000000 -or [BitConverter]::ToUInt32($b, 0xA8) -ne 0x1001 -or [BitConverter]::ToUInt32($b, 0x124) -eq 0) { exit 1 }" || (echo arm dll_test.dll: not an ARMNT DLL at 0x10000000 with relocations & goto failed)
 
 echo 6. includes.c: #include next to the file, nested and through -I; the map names the files
 bin\cbelle.exe tests\includes.c "%T%\includes.exe" --map "%T%\includes.map" -I tests\inc\lib || goto failed

@@ -177,7 +177,7 @@ gleich. Jedes cBelle-Programm entspricht in seiner Bedeutung Standard-C mit `cha
 
 [`examples/`](examples) enthält die Türme von Hanoi, Quicksort, n Damen, Game of Life, Mandelbrot in Festkomma, 100! mit
 allen Stellen, Listen, Bäume, eine Hashtabelle, Base64, einen UPN-Rechner, einen Brainfuck-Interpreter und einen
-Sudoku-Löser, dazu Programme für Linux und Windows und eine DLL für Windows x86 und x64 (`#pragma dll`, `#pragma export`), die
+Sudoku-Löser, dazu Programme für Linux und Windows und eine DLL für alle vier Windows-Ziele (`#pragma dll`, `#pragma export`), die
 cBelle und Delphi 7 aufrufen ([`examples/dll`](examples/dll)). `tests/examples_check.py` führt jedes Beispiel auf allen
 Back-Ends aus, für ARM64 und die Boards in Emulatoren, und vergleicht die Ausgabe mit gcc.
 

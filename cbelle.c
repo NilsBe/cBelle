@@ -84,14 +84,15 @@
 //                its frame, r5 back, the 16 bytes off at its end); its name alone
 //                is its address, an unsigned (wc.lpfnWndProc = WndProc); the program does not call it. #pragma
 //                subsystem windows: a program with windows, which Windows starts without a console.
-//   dll          #pragma dll (or --dll; windows-x86, windows-x64): a DLL instead of an exe (lib.dll), without main.
+//   dll          #pragma dll (or --dll; windows-x86, -x64, -arm, -arm64): a DLL instead of an exe (lib.dll), no main.
 //                "#pragma export" above an int __stdcall function puts it into the export table (by its name,
 //                sorted): other programs (cBelle with #pragma import, C, Delphi with stdcall, Python ctypes.WinDLL)
 //                call it. Its entry (DllMain) puts in the addresses of the pointers of the top level and says 1; on
-//                x86 the DLL has base relocations (Windows puts it anywhere, from 0x10000000 if that is free). On x64
-//                the code reaches everything from rip, it wants 0x10000000 and may lie anywhere below 2 GB (the
-//                pointers have 32 bits): above, DllMain says 0 and the DLL does not load. Pointers the caller passes
-//                must be below 2 GB too (a caller that is not "large address aware", as an exe of cBelle).
+//                x86 and ARM32 the DLL has base relocations (Windows puts it anywhere, from 0x10000000 if that is
+//                free). On x64 and ARM64 the code reaches everything from rip or pc, it wants 0x10000000 (ARM64:
+//                0x180000000 with dynamic base, as Windows wants it, which puts it low) and may lie anywhere below 2 GB (the pointers have 32 bits): above, DllMain says 0 and the DLL does not load.
+//                Pointers the caller passes must be below 2 GB too (a caller that is not "large address aware", as
+//                an exe of cBelle).
 //   linux        --target linux-x86, linux-x64, linux-arm, linux-arm64: an ELF the dynamic loader links against the
 //                libc; a function without a body comes from libc.so.6 (another library: #pragma import libm.so.6),
 //                each one cdecl, "..." with each one. On x64 and ARM64 int and pointers stay 32 bits: the program
@@ -1135,8 +1136,8 @@ void err_twice(int k, const char *a, const char *b) {
 
 enum { ARG_ROOM = 4096, ARG_MAX = 16 };
 char output_name[NAME_ROOM];
-// "#pragma dll" (or --dll): the program is a DLL (windows-x86, windows-x64): no main; the functions with "#pragma export" above
-// them are what other programs call (dll_line: the line of the #pragma, 0 for --dll)
+// "#pragma dll" (or --dll): the program is a DLL (the four Windows targets): no main; the functions with
+// "#pragma export" above them are what other programs call (dll_line: the line of the #pragma, 0 for --dll)
 int make_dll = 0, dll_line = 0;
 char map_name[NAME_ROOM];
 // the folders of -I: places in arg_text
@@ -1399,8 +1400,8 @@ void help() {
         "options:\n"
         "  --target <target>   the system the program is for (the source can say it too: #pragma target pico)\n"
         "  --map <file.map>    also write the map for the Asmonite debugger (lines, functions, variables)\n"
-        "  --dll               a DLL instead of an exe (windows-x86, -x64; as #pragma dll): the functions with\n"
-        "                      #pragma export above them (int __stdcall) are what other programs call\n"
+        "  --dll               a DLL instead of an exe (the Windows targets; as #pragma dll): the functions\n"
+        "                      with #pragma export above them (int __stdcall) are what other programs call\n"
         "  -I <folder>         an extra folder for #include \"...\", its folder include for <...> (more than once)\n"
         "  --help, -h          this help\n"
         "  --version           the version of cBelle\n"
@@ -4528,6 +4529,8 @@ void thumb_epilogue() {
 //   udiv: r0 / r1 unsigned: the quotient in r0, the rest in r1 (32 steps of shift and subtract; a carry out of the
 //         rest means it is larger than r1); r2, r3 change
 //   sdiv: the same signed (towards 0, the rest with the sign of r0, as C): the amounts by udiv, the signs after
+void thumb_division();
+
 void thumb_program_start(int m, int no_value) {
     if (elf_arm()) {
         // Linux on ARM: the entry point is ARM code (the dynamic loader jumps to it as it is), into Thumb at once;
@@ -4564,6 +4567,12 @@ void thumb_program_start(int m, int no_value) {
         if (no_value) thumb(0x2000);    // movs r0, #0
         thumb(0xBDF0);              // pop {r4, r5, r6, r7, pc}
     }
+    thumb_division();
+}
+
+// the routines of the division (udiv, sdiv: thumb_program_start), behind the start of the program or the entry of a
+// DLL
+void thumb_division() {
     udiv_label = new_label();
     sdiv_label = new_label();
     emit_label(udiv_label);
@@ -10414,9 +10423,44 @@ void dll_checks(int m) {
 
 // The entry of a DLL (DllMain, in front of the functions): Windows calls it with (module, reason, reserved),
 // stdcall. At reason 1 (DLL_PROCESS_ATTACH) the addresses of the pointers of the top level go in, as at the start of
-// main; the value 1: the DLL loads. x64: the three in rcx, edx, r8; a module at 2 GB or above (its address in rcx)
-// says 0 there, the DLL does not load (the pointers of cBelle have 32 bits, widened with their sign).
+// main; the value 1: the DLL loads. x64: the three in rcx, edx, r8, ARM64 in x0, w1, x2; a module at 2 GB or above
+// (its address in rcx, x0) says 0 there, the DLL does not load (the pointers of cBelle have 32 bits, widened with
+// their sign).
 void emit_dll_start() {
+    if (windows_arm()) {
+        // Thumb (32 bits: any place will do): the three in r0, r1, r2; the jump is a b.w (as in a function); the
+        // division behind it
+        int over = new_label();
+        thumb(0xB580);                              // push {r7, lr}
+        thumb(0x2901);                              // cmp r1, #1
+        thumb(0xD000 + b_over());                   // beq over the b.w
+        thumb_b(over);
+        emit_pointer_values();
+        emit_label(over);
+        thumb(0x2001);                              // movs r0, #1
+        thumb(0xBD80);                              // pop {r7, pc}
+        thumb_division();
+        return;
+    }
+    if (arm64()) {
+        a64(0xA9BF7BFD);                            // stp x29, x30, [sp, #-16]!
+        a64(0x910003FD);                            // mov x29, sp
+        a64(0x7100043F);                            // cmp w1, #1
+        int over = code_length;
+        a64(0x54000001);                            // b.ne over
+        a64(0xD35FFC09);                            // lsr x9, x0, #31
+        int refuse = code_length;
+        a64(0xB5000009);                            // cbnz x9, refuse
+        emit_pointer_values();
+        patch_word(over, 0x54000001 | ((unsigned)(((code_length - over) / 4) & 0x7FFFF) << 5));
+        a64(0x52800020);                            // over: mov w0, #1
+        a64(0x14000002);                            // b done
+        patch_word(refuse, 0xB5000009 | ((unsigned)(((code_length - refuse) / 4) & 0x7FFFF) << 5));
+        a64(0x52800000);                            // refuse: mov w0, #0
+        a64(0xA8C17BFD);                            // done: ldp x29, x30, [sp], #16
+        a64(0xD65F03C0);                            // ret
+        return;
+    }
     if (x64()) {
         // push rbp; mov rbp, rsp; push rbx; sub rsp, 8; cmp edx, 1; jne over
         emit_hex_bytes("55 48 8B EC 53 48 83 EC 08 83 FA 01 0F 85");
@@ -10900,7 +10944,7 @@ int arm_relocs(int at, int fill) {
     return size;
 }
 
-// ---------- a DLL (windows-x86, windows-x64): its export table ----------
+// ---------- a DLL (the four Windows targets): its export table ----------
 
 // the name at token a before the one at token b, by their bytes (the order of the names of an export table)
 int tok_before(int a, int b) {
@@ -10952,7 +10996,7 @@ int export_table(int at, int rva, int fill) {
     for (int i = 0; i < n; i++) {
         int k = syms[export_list[i]].name;
         if (fill) {
-            put32(at + eat + 4 * i, (unsigned)(CODE_RVA + syms[export_list[i]].offset));
+            put32(at + eat + 4 * i, (unsigned)(CODE_RVA + syms[export_list[i]].offset + windows_arm()));
             put32(at + names + 4 * i, (unsigned)(rva + size));
             put16(at + ords + 2 * i, i);
             put_text(at + size, k);
@@ -10972,16 +11016,24 @@ int export_table(int at, int rva, int fill) {
     return size;
 }
 
-// the headers of a DLL of x86: "DLL" in the characteristics and without "no relocations": Windows puts it anywhere
-// (dynamic base, NX); the export table at exp of .idata (esize bytes), the base relocations at rel (rsize bytes, as
-// for Windows on ARM: arm_relocs); the entry is DllMain (emit_dll_start). x64 (PE32+): base 0x10000000, NX without
-// dynamic base (Windows keeps it there if it can; the code needs no relocations, it reaches everything from rip)
+// the headers of a DLL of x86 and ARM32 (after arm_headers): "DLL" in the characteristics and without "no
+// relocations": Windows puts it anywhere (dynamic base, NX); the export table at exp of .idata (esize bytes), the
+// base relocations at rel (rsize bytes, arm_relocs); the entry is DllMain (emit_dll_start). x64 and ARM64 (PE32+):
+// the code needs no relocations, it reaches everything from rip or pc. x64: base 0x10000000, NX without dynamic base
+// (Windows keeps it there if it can). ARM64: Windows loads an ARM64 image only with dynamic base and a base from
+// 4 GB (tried on Windows 10 on ARM: below that LoadLibrary says "bad format"), so base 0x180000000 with dynamic base,
+// as the headers of the exe have; Windows puts it low then, without "large address aware" (DllMain checks 2 GB)
 void dll_headers(int irva, int exp, int esize, int rel, int rsize) {
-    if (x64()) {
+    if (x64() || arm64()) {
         put16(0x96, 0x2002);                        // executable, DLL
-        put32(0xB0, DLL_BASE);                      // image base (8 bytes)
-        put32(0xB4, 0);
-        put16(0xDE, 0x100);                         // NX compatible
+        if (arm64()) {
+            put32(0xB0, 0x80000000);                // image base 0x180000000 (8 bytes); dynamic base, NX stay
+            put32(0xB4, 1);
+        } else {
+            put32(0xB0, DLL_BASE);                  // image base (8 bytes)
+            put32(0xB4, 0);
+            put16(0xDE, 0x100);                     // NX compatible
+        }
         put32(0x108, (unsigned)(irva + exp));       // the export table
         put32(0x10C, (unsigned)esize);
         return;
@@ -11040,7 +11092,7 @@ void layout() {
     }
     // Windows on ARM and a DLL of x86: the base relocations behind them
     int rel = 0, rsize = 0;
-    if (windows_arm() || (make_dll && !x64())) {
+    if (windows_arm() || (make_dll && !x64() && !arm64())) {
         rel = align(isize, 4);
         rsize = arm_relocs(0, 0);
         isize = rel + rsize;
@@ -11098,7 +11150,7 @@ void layout() {
     } else x86_fixups(FILE_ALIGN, drva);
     if (make_dll) {
         export_table(iptr + exp, irva + exp, 1);
-        if (!x64()) arm_relocs(iptr + rel, 1);
+        if (target == TARGET_WINDOWS) arm_relocs(iptr + rel, 1);    // Windows on ARM: above
     }
 }
 
@@ -11122,9 +11174,9 @@ void elf_arm_fixups(int cptr, int drva) {
             image[cptr + p + 3] = image[cptr + p + 3] & 0xBF;      // b.w: bit 14 of the second halfword 0
             break;
         case FX_FUNC: put_bl(cptr + p, syms[v].offset - p - 4); break;
-        case FX_FADDR: put32(cptr + p, (unsigned)(IMAGE_BASE + CODE_RVA + syms[v].offset + 1)); break;
-        case FX_SYM: put32(cptr + p, (unsigned)(IMAGE_BASE + drva + syms[v].offset)); break;
-        case FX_STR: put32(cptr + p, (unsigned)(IMAGE_BASE + drva + strs[v].offset)); break;
+        case FX_FADDR: put32(cptr + p, (unsigned)(pe_base() + CODE_RVA + syms[v].offset + 1)); break;
+        case FX_SYM: put32(cptr + p, (unsigned)(pe_base() + drva + syms[v].offset)); break;
+        case FX_STR: put32(cptr + p, (unsigned)(pe_base() + drva + strs[v].offset)); break;
         case FX_EXT: put32(cptr + p, (unsigned)imports[import_of(v)].address); break;
         default: put32(cptr + p, (unsigned)imports[exit_import()].address);
         }
@@ -12163,8 +12215,9 @@ int main() {
     read_source();
     lex();
     if (gui && !windows()) fail(gui_line, "#pragma subsystem windows: only for a program for Windows");
-    if (make_dll && target != TARGET_WINDOWS && target != TARGET_X64)
-        fail(max1(dll_line), "#pragma dll: a DLL so far only for windows-x86 and windows-x64");
+    if (make_dll && target != TARGET_WINDOWS && target != TARGET_X64 && target != TARGET_ARM64 &&
+        target != TARGET_WINDOWS_ARM)
+        fail(max1(dll_line), "#pragma dll: a DLL only for Windows (windows-x86, -x64, -arm, -arm64)");
     if (output_name[0] == 0) {
         set_output_name(windows());
         if (wasm()) str_copy(output_name + str_len(output_name), ".wasm");
