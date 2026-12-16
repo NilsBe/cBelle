@@ -25,9 +25,13 @@ int fd_close(int fd);
 int fd_seek(int fd, int offset, int whence, char *position);
 int path_open(int fd, int dirflags, const char *path, int path_length, int oflags, int rights, int inheriting,
               int fdflags, char *opened);
+int path_unlink_file(int fd, const char *path, int path_length);
+int path_rename(int fd, const char *old_path, int old_length, int new_fd, const char *new_path, int new_length);
 int clock_time_get(int clock, int precision, char *time);
 int args_sizes_get(char *count, char *size);
 int args_get(char *argv, char *buf);
+int environ_sizes_get(char *count, char *size);
+int environ_get(char *environ, char *buf);
 void proc_exit(int code);
 #ifdef __cplusplus
 }
@@ -181,6 +185,123 @@ int flash_read(unsigned c_address, char *c_buf, int c_count) {
     return -1;
 }
 
+// ---------- files by a handle (FILE of <stdio.h>: lib\stdio.c) ----------
+
+// a PC has them; the consoles of the boards only the files by their names above
+#define CON_FILES 1
+
+// the handle of standard input (0), output (1) or error output (2): its fd
+int con_file_std(int c_n) {
+    return c_n;
+}
+
+// the file c_name opened in the folder of the program, c_how: 1 to read, 2 to write, 4 new (or emptied), 8 made if
+// it is not there: its fd, -1 if it cannot be opened
+int con_file_open(const char *c_name, int c_how) {
+    int c_oflags = 0;
+    if (c_how & 12) c_oflags = 1;
+    if (c_how & 4) c_oflags = c_oflags | 8;
+    return con_open(c_name, c_oflags);
+}
+
+// up to c_n bytes of the file c_h into c_buf: how many came (0 at its end), -1 on an error
+int con_file_read(int c_h, char *c_buf, int c_n) {
+    return con_get(c_h, c_buf, c_n);
+}
+
+// the c_n bytes at c_buf into the file c_h: how many went, -1 on an error
+int con_file_write(int c_h, const char *c_buf, int c_n) {
+    if (con_put(c_h, c_buf, c_n) != 0) return -1;
+    return c_n;
+}
+
+// the place in the file c_h c_offset bytes from its start (c_whence 0), the place now (1) or its end (2): the new
+// place, -1 on an error
+int con_file_seek(int c_h, int c_offset, int c_whence) {
+    if (fd_seek(c_h, c_offset, c_whence, con_place) != 0) return -1;
+    return con_word(con_place);
+}
+
+// the file c_h closed: 0, -1 on an error
+int con_file_close(int c_h) {
+    if (fd_close(c_h) != 0) return -1;
+    return 0;
+}
+
+// the length of the name c_name without a "./" in front, which con_bare leaves out
+int con_bare_length(const char *c_name) {
+    int c_n = 0;
+    while (c_name[c_n] != 0) c_n++;
+    if (c_n >= 2 && c_name[0] == '.' && c_name[1] == '/') return c_n - 2;
+    return c_n;
+}
+
+const char *con_bare(const char *c_name) {
+    if (c_name[0] == '.' && c_name[1] == '/') return c_name + 2;
+    return c_name;
+}
+
+// the file c_name deleted: 0, -1 if it cannot be
+int con_file_remove(const char *c_name) {
+    if (path_unlink_file(3, con_bare(c_name), con_bare_length(c_name)) != 0) return -1;
+    return 0;
+}
+
+// the file c_old under the name c_new (one there before is replaced): 0, -1 if it cannot be
+int con_file_rename(const char *c_old, const char *c_new) {
+    if (path_rename(3, con_bare(c_old), con_bare_length(c_old), 3, con_bare(c_new), con_bare_length(c_new)) != 0)
+        return -1;
+    return 0;
+}
+
+// a second handle of the file c_h: WASI has none (fd_renumber moves one), -1
+int con_file_dup(int c_h) {
+    return -1;
+}
+
+// the current folder: the folder WASI gives the program, "."; 0, -1 if it does not fit
+int con_file_cwd(char *c_buf, int c_n) {
+    if (c_n < 2) return -1;
+    c_buf[0] = '.';
+    c_buf[1] = 0;
+    return 0;
+}
+
+// ---------- the time of day ----------
+
+// a PC has it (time of <time.h>: lib\time.c); the boards have no clock of the day
+#define CON_WALL 1
+
+// the number of 64 bits c_high, c_low divided by c_d (from 2 to 2^31): its low 32 bits, the rest into *c_rest
+unsigned con_divide64(unsigned c_high, unsigned c_low, unsigned c_d, unsigned *c_rest) {
+    unsigned c_r = 0, c_q = 0;
+    for (int c_i = 63; c_i >= 0; c_i--) {
+        unsigned c_bit = 0;
+        if (c_i >= 32)
+            c_bit = (c_high >> (c_i - 32)) & 1;
+        else
+            c_bit = (c_low >> c_i) & 1;
+        c_r = (c_r << 1) | c_bit;
+        c_q = c_q << 1;
+        if (c_r >= c_d) {
+            c_r = c_r - c_d;
+            c_q = c_q | 1;
+        }
+    }
+    *c_rest = c_r;
+    return c_q;
+}
+
+// the seconds since 1970-01-01 00:00 UTC (the clock 0 of WASI, in nanoseconds), the milliseconds into *c_ms
+int con_wall(int *c_ms) {
+    unsigned c_rest = 0;
+    clock_time_get(0, 1000, con_place);
+    unsigned c_low = (unsigned)con_word(con_place), c_high = (unsigned)con_word(con_place + 4);
+    int c_s = (int)con_divide64(c_high, c_low, 1000000000U, &c_rest);
+    *c_ms = (int)(c_rest / 1000000U);
+    return c_s;
+}
+
 // the text behind the name of the program on its command line ("" without one): WASI gives the arguments one behind
 // the other, each with a 0 behind it; the first one is the name of the program, the others are put together with a
 // blank between them
@@ -188,6 +309,34 @@ char con_args[4096];
 char con_argv[1024];   // the addresses of the arguments (256 at most)
 char con_sizes[8];
 int con_args_at = -1;  // where the arguments begin in con_args; -1: not read yet
+// the value of c_name in the c_n bytes of variables at c_env ("NAME=value", each with a 0 behind it), NULL without it
+char *con_env_find(char *c_env, int c_n, const char *c_name) {
+    int c_i = 0;
+    while (c_i < c_n && c_env[c_i] != 0) {
+        int c_k = 0;
+        while (c_name[c_k] != 0 && c_env[c_i + c_k] == c_name[c_k]) c_k++;
+        if (c_name[c_k] == 0 && c_env[c_i + c_k] == '=') return c_env + c_i + c_k + 1;
+        while (c_i < c_n && c_env[c_i] != 0) c_i++;
+        c_i++;
+    }
+    return 0;
+}
+
+// getenv of <stdlib.h>: the value of the environment variable c_name (environ_get: "NAME=value", each with a 0 behind
+// it; up to 8 KB of them), NULL without one
+#define CON_ENV 1
+char *con_getenv(const char *c_name) {
+    static char c_env[8192];
+    static char c_ptrs[2048];   // the addresses of the variables (512 at most)
+    static char c_sizes[8];
+    if (environ_sizes_get(c_sizes, c_sizes + 4) != 0) return 0;
+    int c_count = con_word(c_sizes), c_n = con_word(c_sizes + 4);
+    if (c_count > 512 || c_n > 8191) return 0;
+    if (environ_get(c_ptrs, c_env) != 0) return 0;
+    c_env[c_n] = 0;
+    return con_env_find(c_env, c_n, c_name);
+}
+
 char *args() {
     if (con_args_at < 0) {
         con_args_at = 0;

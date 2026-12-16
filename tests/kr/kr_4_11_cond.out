@@ -1,0 +1,4 @@
+helper 6
+system two, debug 0, quiet, both 1
+debug off
+[exit 0]

@@ -1,0 +1,7 @@
+int 42, double 2.500000, string text, char x, percent %
+negative -7 and -0.125000
+no arguments
+sum 0 6 150
+max 9.25 -2
+[info] 3 items, done
+[exit 0]

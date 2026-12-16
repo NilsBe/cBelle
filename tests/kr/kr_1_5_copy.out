@@ -1,0 +1,8 @@
+The quick brown fox
+	jumps over
+the lazy dog.
+
+ end
+chars 56 lines 5 blanks 11 tabs 1
+EOF is -1, getchar() != EOF at the end is 0
+[exit 0]

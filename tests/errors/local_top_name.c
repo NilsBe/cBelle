@@ -1,6 +1,8 @@
-int x;
+enum { x = 1 };
 int main() {
-    int x = 1;
+    {
+        int x = 1;
+    }
     return x;
 }
-// expect: (3): x is a name of the top level
+// expect: (4): x is a name of the top level

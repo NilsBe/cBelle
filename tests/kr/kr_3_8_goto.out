@@ -1,0 +1,4 @@
+a[2] == b[4] == 14
+no common element
+a[2] == b[3] == 21
+[exit 0]

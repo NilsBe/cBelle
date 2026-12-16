@@ -2,4 +2,4 @@
 int main() {
     return 0;
 }
-// expect: (1): include_self.c is included twice (C would have its definitions twice)
+// expect: (1): #include inside 64 others (a file that includes itself?)

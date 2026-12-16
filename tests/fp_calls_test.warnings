@@ -1,0 +1,4 @@
+tests\fp_calls_test.c(103): warning: return: double into int: the fraction is lost (a cast says it is meant)
+tests\fp_calls_test.c(107): warning: return: float into unsigned: the fraction is lost (a cast says it is meant)
+tests\fp_calls_test.c(286): warning: si: double into int: the fraction is lost (a cast says it is meant)
+tests\fp_calls_test.c(302): warning: argument 1 of from_int: double into int: the fraction is lost (a cast says it is meant)

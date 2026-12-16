@@ -7,3 +7,4 @@ next_number: 101
 next_number: 102
 calls: 2
 plus_base(5) = 1005, moved
+resources: icon 7 34, manifest 2 1

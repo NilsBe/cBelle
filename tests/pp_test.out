@@ -1,0 +1,6 @@
+once 7 fast 1 slow 0 joined 1
+0 red FF0000
+1 green 00FF00
+2 blue 0000FF
+octal 438 511 0 1 4294967295 23
+octal in #if

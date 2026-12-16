@@ -1,0 +1,11 @@
+cd 16: 0 8
+di 16: 0 8
+fdc 24: 0 8 16
+sdf 24: 0 8 16
+cf 8: 0 4
+inner 24: 0 8
+lld 32: 0 8 16 24
+ud 8, cu 16: 8
+array 48
+sum 443 40
+copy 3 z 25

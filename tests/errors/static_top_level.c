@@ -1,4 +1,4 @@
-int count;
+enum { count = 3 };
 
 int main() {
     static int count;

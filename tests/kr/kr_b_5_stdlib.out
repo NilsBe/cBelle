@@ -1,0 +1,21 @@
+atof -125.000 atoi 123 atol -987654
+strtol hex -31 rest [z]
+strtol base 0 octal 511 rest []
+strtol base 0 hex 16
+strtol base 36 1295
+strtol none 0 rest [abc]
+strtoul 4000000000
+strtod 0.3250 rest [ rest]
+-50 -7 0 3 7 19 19 42 88 
+bsearch -50: index 0
+bsearch 0: index 2
+bsearch 50: not found
+bsearch 100: not found
+auto=2 char=4 for=5 int=3 while=1 
+found int count 3
+abs 5 5 labs 100000
+div 17/5: 3 rem 2
+div -17/5: -3 rem -2
+ldiv: 142857 rem 1
+getenv missing: 1
+[exit 0]

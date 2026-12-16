@@ -1,0 +1,29 @@
+extern 1238
+signed -312
+plus 1
+void 1
+alone 2
+uint8_t 44
+int16_t -25536
+uint16_t 4464
+int32_t 1
+uint32_t 1
+intptr_t -1
+sizes 124
+func main
+func 2 name_of_function
+line 141
+file 1
+value pointer 42
+value 43
+table pointer 3
+text pointer abc
+u pointer 7
+pair pointer 34
+pairs pointer 8
+struct inside 120
+two arrays 127
+paren strings 6
+cast place 42
+own name 14
+own name undone 4

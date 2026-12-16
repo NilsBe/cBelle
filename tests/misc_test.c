@@ -105,6 +105,8 @@ int main() {
     show("question", '\?', weigh("a\?b"));
     show("weigh", weigh("\t\n\r\\\"\'"), weigh("\x41\102\103"));
     show("chars", weigh("\012\x0A\n"), weigh("\1\2\3"));
+    // \x with one hex digit or more than two (as in C: all of them)
+    show("hex", '\x7' * 1000 + '\x0041', weigh("\x9\x00000a\x7F"));
 #if '\012' == 10 && '\x41' == 65
     show("if octal", 1, '\n');
 #else

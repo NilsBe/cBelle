@@ -1,0 +1,13 @@
+first block, second block, third
+aligned: 1
+  free list: 2 blocks
+units free as expected: 1
+  free list: 3 blocks
+after free b: 1
+d in b's place: 1
+  free list: 2 blocks
+all free: 1, one core: 1
+contents kept: 1, cores now 1
+  free list: 2 blocks
+all free again: 1
+[exit 0]

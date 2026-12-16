@@ -1,0 +1,9 @@
+copied 85 bytes
+[This text is copied by cp into a][ temporary file
+and read back in][ pieces of 32 bytes.
+]
+now 94 bytes
+unlink 0
+open after unlink -1
+open missing -1
+[exit 0]

@@ -1,0 +1,21 @@
+sizeof flags 20 func_attr_t 4 word 4 outer 28
+split sizeof 12 p 0 q 12345 r -5 words 0 12345 3ffffffb
+kind 7 a 5 b -3 c 1 d 703710 e 9 all 4294967280 last 42
+raw 55e6f4ed 9 fffffff0 2a
+kind 7 a 5 b -16 c 0 d 3 e 15 all 16 last 42
+raw 1885 f 10 2a
+x 34 y 18 b<0 1
+r 10c03 call 3 args 12 export 1
+r 11003 args 16
+low 5678 high 1234 top 8
+w beef5670
+outer b -16 s -8 t -8
+kind 0 a 2 b -1 c 1 d 1000 e 0 all 0 last 0
+kind 0 a 3 b -2 c 0 d 3000 e 15 all 0 last 0
+copy a 4 table a 3
+value a 1 b -15
+post 7 pre 1 a 1
+b post 15 b -16
+chain a 1 c 1 b -13 e 4 4
+all 4294967295
+sum 10

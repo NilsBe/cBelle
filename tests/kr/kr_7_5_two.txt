@@ -1,0 +1,3 @@
+second file
+	with a tab
+and a last line without newline

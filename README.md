@@ -5,7 +5,7 @@ boards without an assembler or a linker.**
 
 cBelle turns a subset of C directly into a finished executable: an EXE for Windows, an ELF for Linux, a Mach-O for
 macOS, a WebAssembly module, or a RAM image for a microcontroller board. The compiler lives in one C file of roughly
-12,000 lines, written in the subset it compiles. It serves as the C compiler for
+17,300 lines, written in the subset it compiles. It serves as the C compiler for
 [Asmonite](https://github.com/NilsBe/asmonite) and also runs on its own.
 
 **[Try it in the browser](https://nilsbe.github.io/cBelle/)**: cBelle as WebAssembly translates C in the page and runs
@@ -78,8 +78,9 @@ Clone the repository in VS Code (or open the folder of a clone) and trust the fo
   file for the system and, on Apple Silicon, signs a copy of it the first time.
 
 The tasks are in `.vscode/tasks.json`; they call `.vscode/run.cmd` (Windows) or `.vscode/run.sh` (Linux, macOS),
-which also work without VS Code: `sh .vscode/run.sh examples/common/hanoi.c`. Debugging a program in VS Code is not
-possible: cBelle writes no debug information that VS Code reads.
+which also work without VS Code: `sh .vscode/run.sh examples/common/hanoi.c`. The tasks run a program without a
+debugger; debugging in VS Code (breakpoints and steps in the C source) is the work of the cBelle extension
+(`NilsBelde.cbelle` in the Visual Studio Marketplace and in Open VSX), which reads the map that `--map` writes.
 
 ## On a board: cbrun
 
@@ -111,9 +112,9 @@ removable volumes for the Picos, which macOS asks for once.
 | Group | Role |
 |---|---|
 | **Front end** | Lexer with `#include`, `#define`, `#ifdef`, `#if`, and `#pragma`; first pass collects declarations |
-| **Code generation** | One back end per architecture: Thumb, Xtensa, RISC-V, A64, x64; x86 lives in the operations the parser calls |
+| **Code generation** | One back end per architecture: Thumb, Xtensa, RISC-V, WebAssembly, A64, x64; x86 lives in the operations the parser calls |
 | **Parser** | Second pass: reads each function and emits machine code immediately without building a syntax tree |
-| **Output** | File writers for PE, ELF, and board images, plus the debugger map |
+| **Output** | File writers for PE (also DLLs), ELF, Mach-O, board images and WebAssembly modules, plus the debugger map |
 
 There is no optimizer and no intermediate representation. Expressions leave results in a register, and pending operands
 go onto the stack. Details are in [internals](docs/internals.md).
@@ -133,7 +134,7 @@ requirements are covered in [bootstrap](docs/bootstrap.md).
 
 ## Speed
 
-Linux x64, best of five runs, lower is faster:
+Linux x64, best of five runs, measured on 2026-12-05, lower is faster:
 
 |  | cBelle | gcc -O0 | gcc -O2 | clang -O0 | clang -O2 | tcc |
 |---|---|---|---|---|---|---|
@@ -143,7 +144,7 @@ Linux x64, best of five runs, lower is faster:
 
 The generated code runs at roughly the speed of unoptimized gcc and clang, and of tcc.
 
-The compilers themselves, with `cbelle.c` (7,943 lines) as the input program:
+The compilers themselves, with the `cbelle.c` of that day (7,943 lines) as the input program:
 
 |  | cBelle | gcc -O0 | gcc -O2 | clang -O0 | clang -O2 | tcc |
 |---|---|---|---|---|---|---|
@@ -156,32 +157,36 @@ and instructions on how to run them.
 
 ## Language
 
-cBelle supports a subset of C99 with 32-bit `int`: `int`, `unsigned`, `char`, `short`, pointers, `struct`, `union`,
-`typedef`, `enum`, arrays, `long long` on 64-bit targets, `#define`, `#ifdef`, `#if`, and standard C statements and
-operators. It omits floating point and function-like macros; local arrays and structs, a `struct` as a value (copied,
-passed, returned), arrays of more dimensions (`int m[3][4]`), pointers to functions (`int (*f)(int) = twice;`) and
-`&x` of a local work on every target.
-Functions with `...` read their arguments with `<stdarg.h>`, and `#include <stdio.h>` brings `printf`, `getchar` and
-`putchar` as in the book of Kernighan and Ritchie; `stdio.h`, `stdlib.h`, `string.h`, `ctype.h` and four more headers
-are in [`lib/include`](lib/include), their functions written in cBelle and the same on every target. Every cBelle
-program matches standard C semantics with unsigned `char` (equivalent to `-funsigned-char`). Some rules are stricter
-than C: mixing `long long` and `int`, for instance, requires an explicit cast. `int` and `unsigned` mix as in C, with a
-warning where the result differs from that of two `int`s (`<`, `/`, `%` ...). See [language](docs/language.md) for the
-full specification.
+cBelle supports a subset of C99 with 32-bit `int` and pointers: `int`, `unsigned`, `char`, `signed char`, `short`,
+pointers (also `void *`), `struct` and `union` (with values in `{ }`, as values, nested, with bit fields), `typedef`,
+`enum`, arrays of one and more dimensions, pointers to functions, and on x86, x64, ARM64 and WebAssembly `long long`,
+`float` and `double` (SSE2 or the FP registers; `long double` is a `double`, as in Microsoft C). The preprocessor has
+`#include`, `#define` with and without parameters, `#undef`, `#if`, `#ifdef` and `#error`; the statements and operators
+are those of C, `goto` and `setjmp`/`longjmp` included. Functions with `...` read their arguments with `<stdarg.h>`. The
+headers in [`lib/include`](lib/include) (`stdio.h` with `FILE`, `stdlib.h`, `string.h`, `ctype.h`, `stdint.h`,
+`errno.h`, `unistd.h`, `time.h`, `setjmp.h`, `math.h`, `signal.h`, `windows.h` and more) have their functions written in
+cBelle and the same on every target (`printf` with `%f` and `%g` as glibc, `strtod`), or take them from the C library of
+the system (`math.h`, `signal.h`). Every cBelle program matches standard C semantics with unsigned `char` (equivalent to
+`-funsigned-char`). Numbers mix as in C, with a warning where the result may surprise: `int` with `unsigned` at `<`,
+`/`, `%`, a `long long` or a `double` stored into an `int`. Some rules are stricter than C: pointer arithmetic is
+written `p + n`, for instance, not `n + p`. On ARM32 and the boards `long long` and floating point are not
+there yet. cBelle translates the source of the C compiler tcc 0.9.24 (with two small changes), and that tcc works like
+one built by gcc ([performance](docs/performance.md)). See [language](docs/language.md) for the full specification.
 
 ## Examples
 
 [`examples/`](examples) contains Towers of Hanoi, quicksort, n queens, Game of Life, fixed-point Mandelbrot, exact
 digits of 100!, lists, trees, a hash table, base64, an RPN calculator, a Brainfuck interpreter, and a sudoku solver,
-plus programs for Linux and Windows, and a DLL for all four Windows targets (`#pragma dll`, `#pragma export`) called from cBelle
-and from Delphi 7 ([`examples/dll`](examples/dll)). `tests/examples_check.py` runs each example on every back end, using
-emulators for ARM64 and the boards, and checks its output against gcc.
+plus programs for Linux and Windows, and a DLL for all four Windows targets (`#pragma dll`, `#pragma export`) called
+from cBelle and from Delphi 7 ([`examples/dll`](examples/dll)). `tests/examples_check.py` runs each example on every
+back end, using emulators for ARM64 and the boards, and checks its output against gcc.
 
 ## Tests
 
 `tests/check.sh` on Linux, `tests/check.cmd` on Windows, and `tests/check_macos.sh` on a Mac build cBelle and
-verify that it compiles itself into the shipped binaries. They run the test suite and 248 negative tests (each with its
-expected error message), and rebuild cBelle with installed C compilers. GitHub Actions runs these checks on every
+verify that it compiles itself into the shipped binaries. They run the test suite (most programs compared with the
+output of gcc), 366 negative tests (each with its expected error message; `check.cmd`), and rebuild cBelle with
+installed C compilers. GitHub Actions runs these checks on every
 commit.
 
 ## License

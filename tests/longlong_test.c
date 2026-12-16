@@ -1,7 +1,10 @@
 // cBelle: long long and unsigned long long (windows-x64, linux-x64): the numbers of 64 bits, each operation at its
 // limits, the shifts by 0, 31, 32, 63, the division with a sign, the casts, the fields of a struct (on a multiple of 8),
 // arrays, pointers, calls and printf with %lld. The output is that of gcc (check.sh compares them); check.cmd compares
-// the output on Windows with longlong_test.out. Exit code 42.
+// the output on Windows with longlong_test.out, on wasm32-wasi (the printf of the library) too. Exit code 42.
+#ifdef __wasm__
+#include <stdio.h>
+#else
 #ifdef _WIN32
 #pragma import msvcrt.dll cdecl
 #endif
@@ -11,6 +14,7 @@ extern "C" {
 int printf(const char *format, ...);
 #ifdef __cplusplus
 }
+#endif
 #endif
 
 // an int in front of each long long: the long long on a multiple of 8, the struct 48 bytes

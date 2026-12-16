@@ -1,4 +1,4 @@
-struct foo *p;
+struct foo g;
 int main() {
     return 0;
 }

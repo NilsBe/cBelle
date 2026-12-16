@@ -1,0 +1,10 @@
+outer x 1
+block x 2
+inner i 0 x 0
+inner i 1 x 10
+inner i 2 x 20
+block x again 2, i 5
+outer x again 1
+abcde
+sumsq(10) 385
+[exit 0]

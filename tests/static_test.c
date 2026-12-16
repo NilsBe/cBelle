@@ -1,6 +1,6 @@
 // cBelle: static variables in a function (plan_sprache.md A6) on every target, with the console functions all have
 // (as values_test.c): a global with the name of a local, its value from the start of the program, kept between the
-// calls. Each line is a check; gcc -m32 -funsigned-char -fwrapv prints the same lines (static_test.out).
+// calls; static pointers with strings or the address of a static array as their value. Each line is a check; gcc -m32 -funsigned-char -fwrapv prints the same lines (static_test.out).
 #include "console.c"
 
 struct pair {
@@ -95,6 +95,27 @@ int depth(int n) {
     return deepest;
 }
 
+// static pointers with a value (K&R 5.8, 8.2): strings in an array, a pointer into a static array of the function;
+// the value is there once, the pointer keeps what the calls make of it
+char *month(int n) {
+    static char *names[] = {"none", "jan", "feb"};
+    return names[n];
+}
+
+int take() {
+    static char letters[] = "xyz";
+    static char *at = letters, *first = letters;
+    if (*at == 0) at = first;
+    return *at++;
+}
+
+int asked() {
+    static int times;
+    static int *p = &times;
+    *p = *p + 1;
+    return times;
+}
+
 // the calls one after the other (C leaves the order of the arguments open)
 int main() {
     int a = next_number();
@@ -131,5 +152,15 @@ int main() {
     b = depth(7);
     show("depth", a, b);
     show("other", other, 0);
+    show("month", month(1)[0], month(2)[2]);
+    a = take();
+    b = take();
+    show("take", a, b);
+    a = take();
+    b = take();
+    show("take", a, b);
+    a = asked();
+    b = asked();
+    show("asked", a, b);
     return 0;
 }

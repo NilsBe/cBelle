@@ -1,0 +1,41 @@
+max 7
+max expr 5
+square 9
+bad square 5
+loword 22136
+hiword 4660
+rgb 197121
+text hello world
+text string "a\b" 'c'
+text value 7
+text value raw VALUE
+join 5
+join number 9
+neg 1
+comma in parens 9
+comma in string "x,y"
+no args 42
+first 9
+varargs 0
+sum 6
+nested 12
+value in macro 100
+value in macro 2 7
+over lines 42
+swap 21
+call 43
+self 5
+self twice 21
+once 2
+calls 2
+pointer 8
+max nested 5
+max nested 2 9
+self in argument 3
+text expanded ((1) > (2) ? (1) : (2))
+text minus -7+1
+neg value 7
+redefined 2
+undef 1
+value again 8
+name alone 3

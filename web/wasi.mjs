@@ -154,6 +154,18 @@ export class MemWasi {
                 this.view().setUint32(opened, fd, true);
                 return ERRNO_SUCCESS;
             },
+            path_unlink_file: (dirfd, path, pathLength) => {
+                const name = this.pathAt(dirfd, path, pathLength);
+                if (name === null || !this.files.delete(name)) return ERRNO_NOENT;
+                return ERRNO_SUCCESS;
+            },
+            path_rename: (dirfd, path, pathLength, newDirfd, newPath, newLength) => {
+                const name = this.pathAt(dirfd, path, pathLength), to = this.pathAt(newDirfd, newPath, newLength);
+                if (name === null || to === null || !this.files.has(name)) return ERRNO_NOENT;
+                this.files.set(to, this.files.get(name));
+                if (to !== name) this.files.delete(name);
+                return ERRNO_SUCCESS;
+            },
             clock_time_get: (clock, precision, time) => {
                 const ns = clock === 0 ? BigInt(Date.now()) * 1000000n : BigInt(Math.round(performance.now() * 1e6));
                 this.view().setBigUint64(time, ns, true);
@@ -169,6 +181,13 @@ export class MemWasi {
             wasi[imp.name] = own[imp.name] ?? (() => ERRNO_NOSYS);
         }
         return { wasi_snapshot_preview1: wasi };
+    }
+
+    // the name of a file in the folder of the program (path_unlink_file, path_rename); null if it is none
+    pathAt(dirfd, path, pathLength) {
+        if (dirfd !== PREOPEN_FD) return null;
+        const name = normalPath(this.decoder.decode(this.bytes(path, pathLength).slice()));
+        return name === '' ? null : name;
     }
 
     // the file fd closed: what was written goes into the file system; false if it is not open

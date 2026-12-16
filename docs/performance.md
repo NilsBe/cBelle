@@ -8,8 +8,8 @@ or separate linker.
 
 ## Benchmarks
 
-Linux x64 (WSL on a Windows laptop), gcc 13.3, clang 18.1, tcc 0.9.27, best of five runs. The timed cBelle binary is the
-self-compiled `linux-x64` build.
+Linux x64 (WSL on a Windows laptop), gcc 13.3, clang 18.1, tcc 0.9.27, best of five runs, measured on 2026-12-05
+(`bench/RESULTS.md`). The timed cBelle binary is the self-compiled `linux-x64` build of that day.
 
 Run time in ms (lower is faster):
 
@@ -28,7 +28,7 @@ Compile time in ms, from source to executable:
 | Source | cBelle | gcc -O0 | gcc -O2 | clang -O0 | clang -O2 | tcc |
 |---|---|---|---|---|---|---|
 | one benchmark program above (30 to 300 lines) | 3 to 12 | 126 to 164 | 128 to 316 | 105 to 123 | 107 to 237 | 5 to 7 |
-| `cbelle.c` (7,943 lines) | 102 | 590 | 3838 | 372 | 4112 | 30 |
+| `cbelle.c` of that day (7,943 lines) | 102 | 590 | 3838 | 372 | 4112 | 30 |
 
 For the `cbelle.c` build below, the compiler footprint is what each tool needs to turn a C file into an executable. The
 first row lists the size of the cBelle binary produced from `cbelle.c`, and the second lists the compiler's own
@@ -43,6 +43,21 @@ footprint. gcc emits assembly and invokes `as` and `ld` via `cc1` and `collect2`
 Output binary sizes: cBelle uses 12,699 bytes (or 16,795 bytes for `sha`); gcc and clang range from 16,000 to 21,000
 bytes; tcc ranges from 3,100 to 10,000 bytes. cBelle places code and data in 4 KB pages and links no custom C runtime,
 only the libc functions it calls.
+
+## A larger program: tcc 0.9.24
+
+cBelle translates the source of tcc 0.9.24 (`tcc.c` with everything it includes, 31,314 lines after `gcc -E`; only
+`#pragma pack` removed and four casts to `signed char` added, since `char` has no sign in cBelle). The tcc it makes
+writes the same object files as a tcc built by gcc, except one byte of a `long double` constant. Best of five runs on
+2026-12-14, on a Windows laptop (gcc and the tcc built by gcc in WSL):
+
+| Compiler | What | Time |
+|---|---|---|
+| cBelle | `tcc.c` into `tcc.exe` (`windows-x86`, a finished program) | 0.52 s |
+| clang 23.1 -O0 / -O2 (i686) | `tcc.c` into an object file only | 0.49 s / 2.85 s |
+| gcc 13.3 -O0 / -O2 (`-m32`) | `tcc.c` into an object file only | 0.66 s / 4.39 s |
+| tcc built by gcc -O0 / -O2 | `tcc -c tcc.c` | 0.038 s / 0.022 s |
+| tcc built by cBelle | `tcc -c tcc.c` | 0.078 s |
 
 ## Where time goes
 

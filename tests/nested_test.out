@@ -1,0 +1,39 @@
+screen b.x 640
+screen b.y 480
+flat 1234
+sizeof rect 16
+sizeof shape 32
+sizeof pixel 12
+sizeof screen.a 8
+sizeof triangle.corners 24
+width 640
+area 307200
+middle 320240
+middle x 320
+length 640
+pointer a 1005
+address b 400
+copy 1040
+assigned 640
+triangle 43
+triangle set 9
+shape pointer 120
+dot 165
+dot more 61
+dot set 99
+dot pointer 107
+local 642
+local copy 51
+local shape 12
+boxes 14
+boxes set 2
+color 5
+next 6
+heading 2
+item 0 52
+item 1 61
+item box 2
+typedef enum 2
+sizeof enum 4
+enum array 11
+cast 2

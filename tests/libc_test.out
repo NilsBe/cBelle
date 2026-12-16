@@ -1,0 +1,63 @@
+hello, world 42
+HELLO, WORLD 42
+0 -1 1
+0 -1
+0 -1
+-1 0
+strerror(0): Success
+strerror(2): No such file or directory
+strerror(9): Bad file descriptor
+strerror(13): Permission denied
+strerror(22): Invalid argument
+strerror(34): Numerical result out of range
+a copy|only|ab|4
+strtol("123abc", 10) = 123, end +3, errno 0
+strtol("  -0x1F", 0) = -31, end +7, errno 0
+strtol("0755", 0) = 493, end +4, errno 0
+strtol("0x", 16) = 0, end +1, errno 0
+strtol("zz", 36) = 1295, end +2, errno 0
+strtol("+42", 10) = 42, end +3, errno 0
+strtol("xyz", 10) = 0, end +0, errno 0
+strtol("2147483647", 10) = 2147483647, end +10, errno 0
+strtol("2147483648", 10) = 2147483647, end +10, errno 34
+strtol("-2147483648", 10) = -2147483648, end +11, errno 0
+strtol("-2147483649", 10) = -2147483648, end +11, errno 34
+strtol("101", 2) = 5, end +3, errno 0
+strtoul("4294967295", 10) = 4294967295, end +10, errno 0
+strtoul("4294967296", 10) = 4294967295, end +10, errno 34
+strtoul("-1", 10) = 4294967295, end +2, errno 0
+strtoul("FFfe", 16) = 65534, end +4, errno 0
+atol -77
+fopen: 1, errno 2
+open: -1, errno 2
+open for writing: 1
+write 18
+close 0
+write at the end 6
+read 5: line 
+lseek 24
+lseek 9
+read 9: line two
+fdopen of dup: three
+fileno 1
+fileno 0 1 2
+unlink 0 -1
+getcwd 1
+_snprintf 9: 12345-a
+0: 1970-01-01 00:00:00 wday 4 yday 0
+951782400: 2000-02-29 00:00:00 wday 2 yday 59
+-1: 1969-12-31 23:59:59 wday 3 yday 364
+1735689599: 2024-12-31 23:59:59 wday 2 yday 365
+2147483647: 2038-01-19 03:14:07 wday 2 yday 18
+mktime 952045200: 2000-3-3 1 wday 5 yday 62
+time 1 1
+localtime 1
+ftime 1 1
+clock 1 1
+strftime 1999-12-31 23:59:58 Fri Friday Dec December 365 11 PM 99 31 52 52 5 5 19 12/31/99 1999-12-31 23:59:58 %
+strftime Fri Dec  5 00:59:58 1999|12/05/99|00:59:58| 5|12 AM
+strftime too small 0
+asctime Fri Dec  5 00:59:58 1999
+fgetpos 0 fsetpos 0 abcXYf
+creat 1 write 5 read 5
+getenv 1

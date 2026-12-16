@@ -1,6 +1,6 @@
-#pragma import user32.dll
+#pragma import msvcrt.dll cdecl
 int __stdcall f(int a);
 int main() {
     return 0;
 }
-// expect: (2): f: __stdcall is for a function with a body that Windows calls (a function of a DLL is stdcall anyway)
+// expect: (2): f: __stdcall, but its DLL is cdecl (#pragma import x.dll cdecl)

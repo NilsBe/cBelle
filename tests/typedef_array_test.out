@@ -1,0 +1,6 @@
+sum 15 55 30 615 6
+cbelle local -1 7
+state 5 42 x -3 42
+diagonal 0 3 4 0
+calls 3
+sizeof 24 16 4 16 24 16 48

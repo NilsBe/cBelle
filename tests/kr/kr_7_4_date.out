@@ -1,0 +1,9 @@
+valid: day 25 month Dec year 1988
+valid: month 12 day 25 year 1988
+valid: month 1 day 2 year 3
+invalid: seventh of May
+6 fields: 17 abc 31 2.50 37.50 Z
+2 fields: 12 34
+1 fields: abc
+empty: -1
+[exit 0]

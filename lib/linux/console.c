@@ -1,8 +1,8 @@
 // The console functions on Linux, with the names of the consoles of the boards (lib\<board>\console.c) and of Windows
-// (lib\console.c): text to the terminal and from the keyboard, milliseconds, the files (in the current folder), the
-// arguments, and exit; all through the libc (libc.so.6, where cbelle --target linux-x86 takes every function without
-// a body from). A PC has no flash; gpio_write shows the state of a pin as text. A program takes them with
-// #include "console.c" and -I cBelle\lib\linux -I cBelle\lib.
+// (lib\console.c): text to the terminal and from the keyboard, milliseconds, the files (in the current folder; by their
+// names, and by a handle for FILE of stdio.c), the arguments, and exit; all through the libc (libc.so.6, where cbelle
+// --target linux-x86 takes every function without a body from). A PC has no flash; gpio_write shows the state of a pin
+// as text. A program takes them with #include "console.c" and -I cBelle\lib\linux -I cBelle\lib.
 // macOS (--target macos-x64, macos-arm64) takes this file too, through lib\macos\console.c: the libSystem has the same functions;
 // different are the number of the clock, the flags of open and where the arguments are (#ifdef __APPLE__).
 // The names of the parameters and locals here begin with c_: in cBelle a local may not have the name of a global of
@@ -18,7 +18,11 @@ int open(const char *name, int flags, int mode);
 int close(int fd);
 int lseek(int fd, int offset, int whence);
 int clock_gettime(int clock, char *ts);
-int fflush(char *stream);
+int fflush(void *stream);
+int unlink(const char *name);
+int renameat(int old_dir, const char *old_name, int new_dir, const char *new_name);
+int dup(int fd);
+char *getcwd(char *buf, unsigned n);
 void _exit(int code);
 #ifdef __APPLE__
 int getpid();
@@ -35,6 +39,16 @@ int sysctl(int *name, unsigned count, char *old, char *old_size, char *new_value
 #else
 #define CON_CLOCK 1
 #define CON_WRITE_NEW 0x241
+#endif
+// O_CREAT, O_TRUNC and AT_FDCWD (the current folder for renameat): other numbers on macOS
+#ifdef __APPLE__
+#define CON_CREATE 0x200
+#define CON_EMPTY 0x400
+#define CON_HERE (-2)
+#else
+#define CON_CREATE 0x40
+#define CON_EMPTY 0x200
+#define CON_HERE (-100)
 #endif
 
 char con_byte[4];
@@ -159,6 +173,87 @@ int flash_read(unsigned c_address, char *c_buf, int c_count) {
     return -1;
 }
 
+// ---------- files by a handle (FILE of <stdio.h>: lib\stdio.c) ----------
+
+// a PC has them; the consoles of the boards only the files by their names above
+#define CON_FILES 1
+
+// the handle of standard input (0), output (1) or error output (2): its fd
+int con_file_std(int c_n) {
+    return c_n;
+}
+
+// the file c_name opened, c_how: 1 to read, 2 to write, 4 new (or emptied), 8 made if it is not there (rw-rw-rw-
+// less the umask, as fopen makes it): its fd, -1 if it cannot be opened
+int con_file_open(const char *c_name, int c_how) {
+    int c_flags = 0;
+    if ((c_how & 3) == 3)
+        c_flags = 2;
+    else if (c_how & 2)
+        c_flags = 1;
+    if (c_how & 12) c_flags = c_flags | CON_CREATE;
+    if (c_how & 4) c_flags = c_flags | CON_EMPTY;
+    return open(c_name, c_flags, 438);
+}
+
+// up to c_n bytes of the file c_h into c_buf: how many came (0 at its end), -1 on an error
+int con_file_read(int c_h, char *c_buf, int c_n) {
+    return read(c_h, c_buf, (unsigned)c_n);
+}
+
+// the c_n bytes at c_buf into the file c_h: how many went, -1 on an error
+int con_file_write(int c_h, const char *c_buf, int c_n) {
+    return write(c_h, c_buf, (unsigned)c_n);
+}
+
+// the place in the file c_h c_offset bytes from its start (c_whence 0), the place now (1) or its end (2): the new
+// place, -1 on an error
+int con_file_seek(int c_h, int c_offset, int c_whence) {
+    return lseek(c_h, c_offset, c_whence);
+}
+
+// the file c_h closed: 0, -1 on an error
+int con_file_close(int c_h) {
+    return close(c_h);
+}
+
+// the file c_name deleted: 0, -1 if it cannot be
+int con_file_remove(const char *c_name) {
+    return unlink(c_name);
+}
+
+// the file c_old under the name c_new (one there before is replaced): 0, -1 if it cannot be
+int con_file_rename(const char *c_old, const char *c_new) {
+    return renameat(CON_HERE, c_old, CON_HERE, c_new);
+}
+
+// a second handle of the file c_h (dup): its fd, -1 if there is none
+int con_file_dup(int c_h) {
+    return dup(c_h);
+}
+
+// the current folder into c_buf (c_n bytes with the 0): 0, -1 if it does not fit
+int con_file_cwd(char *c_buf, int c_n) {
+    if (getcwd(c_buf, (unsigned)c_n) == 0) return -1;
+    return 0;
+}
+
+// ---------- the time of day ----------
+
+// a PC has it (time of <time.h>: lib\time.c); the boards have no clock of the day
+#define CON_WALL 1
+
+// the seconds since 1970-01-01 00:00 UTC (CLOCK_REALTIME), the milliseconds into *c_ms
+int con_wall(int *c_ms) {
+    clock_gettime(0, con_time);
+#ifdef CON_TIME_64
+    *c_ms = con_word(con_time + 8) / 1000000;
+#else
+    *c_ms = con_word(con_time + 4) / 1000000;
+#endif
+    return con_word(con_time);
+}
+
 // the text behind the name of the program on its command line ("" without one): Linux keeps the arguments in
 // /proc/self/cmdline, each with a 0 behind it; the first one is the name of the program, the others are put together
 // with a blank between them
@@ -190,6 +285,53 @@ int con_mac_args() {
     return c_n;
 }
 #endif
+// the value of c_name in the c_n bytes of variables at c_env ("NAME=value", each with a 0 behind it), NULL without it
+char *con_env_find(char *c_env, int c_n, const char *c_name) {
+    int c_i = 0;
+    while (c_i < c_n && c_env[c_i] != 0) {
+        int c_k = 0;
+        while (c_name[c_k] != 0 && c_env[c_i + c_k] == c_name[c_k]) c_k++;
+        if (c_name[c_k] == 0 && c_env[c_i + c_k] == '=') return c_env + c_i + c_k + 1;
+        while (c_i < c_n && c_env[c_i] != 0) c_i++;
+        c_i++;
+    }
+    return 0;
+}
+
+// getenv of <stdlib.h>: the value of the environment variable c_name, NULL without one. Linux has the environment in
+// /proc/self/environ ("NAME=value", each with a 0 behind it), macOS behind the arguments of KERN_PROCARGS2 (up to
+// 16 KB of them).
+#define CON_ENV 1
+char *con_getenv(const char *c_name) {
+    static char c_env[16384];
+#ifdef __APPLE__
+    static int c_mib[3];
+    static char c_size[8];      // a size_t (in the data: the stack of macOS lies above 4 GB)
+    c_mib[0] = 1;       // CTL_KERN
+    c_mib[1] = 49;      // KERN_PROCARGS2
+    c_mib[2] = getpid();
+    for (int c_k = 0; c_k < 8; c_k++) c_size[c_k] = 0;
+    c_size[1] = 0x40;   // 16384
+    if (sysctl(c_mib, 3, c_env, c_size, (char *)0, 0) != 0) return 0;
+    int c_total = con_word(c_size), c_count = con_word(c_env), c_i = 4, c_seen = 0;
+    if (c_total > 16383) c_total = 16383;
+    // the path of the program, the zeros behind it, the arguments: the environment begins behind them
+    while (c_i < c_total && c_env[c_i] != 0) c_i++;
+    while (c_i < c_total && c_env[c_i] == 0) c_i++;
+    while (c_i < c_total && c_seen < c_count) {
+        if (c_env[c_i] == 0) c_seen++;
+        c_i++;
+    }
+    c_env[c_total] = 0;
+    return con_env_find(c_env + c_i, c_total - c_i, c_name);
+#else
+    int c_n = file_read("/proc/self/environ", c_env, 0, 16383);
+    if (c_n < 0) return 0;
+    c_env[c_n] = 0;
+    return con_env_find(c_env, c_n, c_name);
+#endif
+}
+
 char *args() {
     if (con_args_at < 0) {
 #ifdef __APPLE__

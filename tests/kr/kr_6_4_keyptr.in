@@ -1,0 +1,15 @@
+int main(void)
+{
+    int i, count_while = 0;
+    char c;
+    for (i = 0; i < 10; i++) {
+        if (i % 2 == 0)
+            continue;
+        else
+            count_while++;
+    }
+    while (count_while > 0) { count_while--; }
+    switch (c) { case 'a': break; default: break; }
+    unsigned int u; double d; struct point *p;
+    return 0;
+}

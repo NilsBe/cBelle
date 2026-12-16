@@ -1,0 +1,4 @@
+// a list of X macros for pp_test.c: included twice, each time with another COLOR
+COLOR(RED, "red", 0xFF0000)
+COLOR(GREEN, "green", 0x00FF00)
+COLOR(BLUE, "blue", 0x0000FF)

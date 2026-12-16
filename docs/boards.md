@@ -1,7 +1,8 @@
 # Boards
 
-cBelle builds programs for six microcontroller boards: ESP32 and ESP32-S3 (Xtensa), ESP32-C3 and ESP32-S31 (RISC-V), and
-Raspberry Pi Pico and Pico 2 (Arm Cortex-M). These boards have no operating system and no DLLs. A compiled program runs
+cBelle builds programs for microcontroller boards of three architectures: Xtensa (ESP32, ESP32-S3), RISC-V (ESP32-C3,
+ESP32-S31) and Arm Cortex-M (Raspberry Pi Pico, Pico 2); many current boards use these chips. These boards have no
+operating system and no DLLs. A compiled program runs
 on the **console of [Asmonite](https://github.com/NilsBe/asmonite)**, a shell stored in the board's flash with file
 access, WiFi, and a debug monitor. The console loads the program into RAM, calls it, and regains control when it exits.
 
@@ -10,8 +11,8 @@ access, WiFi, and a debug monitor. The console loads the program into RAM, calls
 1. Flash the console onto the board once: `cbrun prepare <port> <board>` (see [cbrun](#cbrun)) on Windows, Linux and
    macOS, or *Prepare Board* in Asmonite. Neither needs external tools.
 2. Compile the program for the board: `cbelle blink.c blink --map blink.map --target pico -I lib/pico -I lib`. This
-   produces a RAM image: at 0x20000000 on the Picos, at 0x40080000 in ESP32 IRAM, and at 0x40380000 on the C3, plus a
-   map file when `--map` is passed.
+   produces a RAM image: at 0x20000000 on the Picos, at 0x40080000 in ESP32 IRAM, at 0x40380000 on the C3 and at
+   0x2F000000 on the S31, plus a map file when `--map` is passed.
 3. Upload the image and run it: `cbrun <port> blink` (into the RAM) or `cbrun <port> blink --boot` (into the flash,
    started after every reset), or run (F9) in Asmonite. A program stored in the board's filesystem runs like a
    command when its name is typed in the console. With the map file, Asmonite debugs the C source with breakpoints,
@@ -57,6 +58,11 @@ across targets: `print`, `println`, `print_int`, `put_char`, `get_char`, `millis
 `exit`, `gpio_output`, and `gpio_write`.
 
 The network library in `lib/net.c`, `tcp.c`, and `tls.c` run UDP, TCP, and TLS 1.3 over the console's WiFi connection.
+
+The headers of `lib/include` work on the boards too, with the console in place of an operating system: `printf`,
+the string functions, `setjmp` and `longjmp` as on the PC; `fopen` gives `NULL`, `open` and the other file functions
+of `<unistd.h>` give -1, `time` gives -1, and there is no `malloc`. Not on the boards yet: `long long`, `float` and
+`double` (cbelle reports an error), and with them `<math.h>`.
 
 ## Running without hardware
 

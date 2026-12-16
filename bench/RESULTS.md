@@ -2,7 +2,8 @@
 
 Measured 2026-12-05 with `python3 bench.py --runs 5` (in WSL on a Windows laptop).
 
-Measured with cbelle (linux-x64, made by itself), gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, Ubuntu clang version 18.1.3 (1ubuntu1) and tcc version 0.9.27 (x86_64 Linux) on Linux x64; the best of 5 runs.
+Measured with cbelle (linux-x64, made by itself), gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, Ubuntu clang version
+18.1.3 (1ubuntu1) and tcc version 0.9.27 (x86_64 Linux) on Linux x64; the best of 5 runs.
 
 Run time in ms (smaller is faster):
 
@@ -41,7 +42,8 @@ Compile time in ms, from the source to the program:
 | sort.c | 4 | 144 | 157 | 105 | 121 | 5 |
 | cbelle.c (7943 lines) | 102 | 590 | 3838 | 372 | 4112 | 30 |
 
-cbelle.c (7943 lines) into a program: the time, the size of the cbelle it makes, and the size of the compiler with what it needs to make a program (gcc: cc1, collect2, as, ld; clang: its libraries of LLVM, ld):
+cbelle.c (7943 lines) into a program: the time, the size of the cbelle it makes, and the size of the compiler with what
+it needs to make a program (gcc: cc1, collect2, as, ld; clang: its libraries of LLVM, ld):
 
 | compiler | time | the program | the compiler |
 |---|---:|---:|---:|

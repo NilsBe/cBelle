@@ -1,0 +1,9 @@
+size 36
+at   0: 6 bytes [ABCDEF]
+at  10: 6 bytes [KLMNOP]
+at  26: 6 bytes [012345]
+at  30: 6 bytes [456789]
+at 100: 0 bytes []
+5+3: [IJKL] now at 12
+last 4: [6789]
+[exit 0]

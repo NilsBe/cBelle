@@ -6,8 +6,54 @@
 #include <stddef.h>
 #include <stdbool.h>
 #include <limits.h>
+#include <assert.h>
 #include <stdio.h>          // a header again: left out, as its guards do in C
 #include "console.c"        // what stdio.h brought already: left out too (gcc: examples/gcc/console.c)
+
+int by_value(const void *a, const void *b);
+
+// what the K&R test set wanted of the library (plan_sprache.md H2, H3): sscanf, strspn, strcspn, strpbrk, strtok,
+// bsearch, div, ldiv, labs, the limits of short and long, ptrdiff_t, assert
+void kr_library() {
+    int a = 0, b = 0, c = 0, n;
+    unsigned u = 0;
+    short s = 0;
+    char w[16], rest[16], ch = '?';
+    n = sscanf(" 42 -7 word", "%d %d %s", &a, &b, w);
+    printf("sscanf %d: %d %d %s\n", n, a, b, w);
+    n = sscanf("0x1f 017 99 ff", "%i %i %u %x", &a, &b, &u, &c);
+    printf("sscanf %d: %d %d %u %d\n", n, a, b, u, c);
+    n = sscanf("12/31/1999", "%d/%d/%d", &a, &b, &c);
+    printf("sscanf %d: %d %d %d\n", n, a, b, c);
+    n = sscanf("key=value;", "%[^=]=%[^;]%n", w, rest, &c);
+    printf("sscanf %d: %s %s %d\n", n, w, rest, c);
+    n = sscanf("-40000 Zx", "%hd %c%*c", &s, &ch);
+    printf("sscanf %d: %d %c\n", n, s, ch);
+    printf("sscanf empty %d, no digits %d, 3 of 5 %d\n", sscanf("", "%d", &a), sscanf("x1", "%d", &a),
+           sscanf("12345", "%3d", &a) + a);
+    const char *line = "the quick brown fox";
+    printf("strspn %d %d strcspn %d %d\n", strspn(line, "the "), strspn("123abc", "0123456789"), strcspn(line, "q"),
+           strcspn("abc", "x"));
+    printf("strpbrk %s %d\n", strpbrk(line, "aeiou"), strpbrk("xyz", "abc") == NULL);
+    char t[] = ",a,b;;c,";
+    for (char *p = strtok(t, ",;"); p != NULL; p = strtok(NULL, ",;"))
+        printf("[%s]", p);
+    printf(" strtok\n");
+    int v[] = {2, 3, 5, 7, 11, 13};
+    int want = 7;
+    int *found = (int *)bsearch(&want, v, 6, sizeof(int), by_value);
+    want = 8;
+    printf("bsearch %d %d\n", (int)(found - v), bsearch(&want, v, 6, sizeof(int), by_value) == NULL);
+    div_t q = div(-17, 5);
+    ldiv_t lq = ldiv(1000000, 7);
+    printf("div %d %d ldiv %d %d labs %d\n", q.quot, q.rem, (int)lq.quot, (int)lq.rem, (int)labs(-100000));
+    printf("short %d %d %d long %d %d %u\n", SHRT_MIN, SHRT_MAX, USHRT_MAX, (int)LONG_MIN, (int)LONG_MAX,
+           (unsigned)ULONG_MAX);
+    ptrdiff_t d = &v[5] - &v[1];
+    assert(d == 4);
+    assert(sizeof(char) == 1);
+    printf("ptrdiff %d, assert passed\n", (int)d);
+}
 
 // below 0, 0 or above 0 as -1, 0, 1 (C says only the sign)
 int sign(int v) {
@@ -56,7 +102,31 @@ void classes() {
     }
 }
 
+// for qsort: two ints, two strings (the elements are char *)
+int by_value(const void *a, const void *b) {
+    return *(const int *)a - *(const int *)b;
+}
+
+int by_name(const void *a, const void *b) {
+    return strcmp(*(char **)a, *(char **)b);
+}
+
+void sorting() {
+    int v[9] = {5, 3, 9, 1, 7, 2, 8, 6, 4};
+    qsort(v, 9, sizeof(int), by_value);
+    printf("qsort");
+    for (int i = 0; i < 9; i++)
+        printf(" %d", v[i]);
+    printf("\n");
+    char *names[4] = {"pear", "apple", "fig", "kiwi"};
+    qsort(names, 4, sizeof(char *), by_name);
+    printf("qsort %s %s %s %s\n", names[0], names[1], names[2], names[3]);
+    qsort(v, 1, sizeof(int), by_value);
+    qsort(v, 0, sizeof(int), by_value);
+}
+
 int main() {
+    kr_library();
     puts("puts: a line");
     putchar('p');
     putchar('\n');
@@ -73,13 +143,19 @@ int main() {
     printf("limits %d %d %u %d %d\n", INT_MAX, INT_MIN, UINT_MAX, CHAR_BIT, UCHAR_MAX);
     strings();
     classes();
+    sorting();
 #if defined(_WIN32) || defined(__linux__) || defined(__APPLE__) || defined(__wasi__)
     char *p = malloc(16);
     strcpy(p, "on the heap");
     printf("malloc: %s\n", p);
     free(p);
+    int *q = malloc(4 * sizeof(int));   // void *: no cast
+    q[3] = 77;
+    printf("malloc int %d\n", q[3]);
+    free(q);
 #else
     printf("malloc: on the heap\n");     // a board has no malloc
+    printf("malloc int 77\n");
 #endif
     return EXIT_SUCCESS;
 }

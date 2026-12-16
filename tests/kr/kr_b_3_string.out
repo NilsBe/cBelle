@@ -1,0 +1,24 @@
+strchr q: quick brown fox jumps over the lazy dog
+strrchr t: the lazy dog
+strchr nul: 1
+strspn: 4 3
+strcspn: 18 3
+strpbrk vowel at 2: e quick brown fox jumps over the lazy dog
+strpbrk none: 1
+strstr: fox jumps over the lazy dog
+strstr second the: the lazy dog
+strstr empty: 1, missing: 1
+token 1: [alpha]
+token 2: [beta]
+token 3: [gamma]
+token 4: [delta]
+first [key] rest [value=more]
+memmove right: 0101234789
+memmove left: 3456789789
+memcpy: ABC6789789
+memset: ABC****789
+memcmp: 1 1 1
+memchr: zy dog
+memchr none: 1
+strerror non-empty: 1
+[exit 0]

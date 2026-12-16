@@ -18,19 +18,38 @@
 // The language. Every program of it is a program of C with the same meaning, if int has 32 bits and char is
 // unsigned (gcc -funsigned-char):
 //
-//   types        int, unsigned, char *, int *, unsigned *, struct name *; void for a function without a value; each
+//   types        int, unsigned, char *, int *, unsigned *, struct name *; void for a function without a value; void *
+//                (a pointer to nothing known: it goes to every pointer to data and back without a cast, compares
+//                with them, takes no *, [i], -> and no arithmetic; malloc, memcpy, qsort take it as in C); each
 //                pointer with more stars (char **argv, int **pp, struct node **link): &p of a pointer, *pp and pp[i]
 //                are pointers; arrays of pointers (char *names[10]) at the top level, as locals and as fields, with
 //                strings as values (char *w[] = {"a", "b"}); char *msg = "hi" at the top level: main stores the
 //                addresses at its start (emit_pointer_values)
-//   long long    the targets of 64 bits (windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64,
-//                macos-arm64; an error elsewhere): long long,
-//                unsigned long long, long long *, unsigned long long *: a local (two slots), a global (a first value of
-//                64 bits), a parameter, a value, a field (on a multiple of 8, the struct rounded up to one, as Windows
-//                and Linux lay it out), an array; whole in the register of an argument of a DLL (printf("%lld")). A
+//   long long    x86, x64, ARM64 and wasm (windows-x86, windows-x64, windows-arm64, linux-x86, linux-x64, linux-arm64,
+//                macos-x64, macos-arm64, wasm32-wasi; an error elsewhere): long long, unsigned long long, long long *,
+//                unsigned long long *: a local (two slots), a global (a first value of 64 bits), a parameter, a
+//                value, a field (on a multiple of 8, the struct rounded up to one, as Windows and Linux lay it out),
+//                an array; whole in the register of an argument of a DLL (printf("%lld")). A
 //                number that does not fit in 32 bits is a long long (hex from 0x8000000000000000 an unsigned long
 //                long), LL and ULL behind it make it one; it goes with both. (long long)i widens with the sign,
-//                (unsigned long long)u and a pointer with zeros, (int)x keeps the low half
+//                (unsigned long long)u and a pointer with zeros, (int)x keeps the low half. On x86 a value is the
+//                pair edx:eax (pair()), a waiting one 8 bytes on the stack, / and % call ll_divmod behind the
+//                functions; linux-x86 puts a long long field on a multiple of 4 (wide_field_align, the i386 ABI).
+//                wasm the same: the low half in $a, the high one in the global $hi, an i64 for each operation
+//                (wasm_ll_get, wasm_ll_set, wasm_pair_operator).
+//                It mixes with int and unsigned as in C (wide_mix): they are widened (an int with its sign, an
+//                unsigned with zeros), a long long beside an unsigned long long becomes one; into 32 bits it keeps
+//                its low half with a warning; as an index and in p + n its low half (the pointers have 32 bits)
+//   float        float and double on the same targets (float_target_check; an error elsewhere), their pointers:
+//                everywhere a long long goes, with + - * /, comparisons, - ! ++ -- += ..., conditions and ?:; not
+//                with % & | ^ ~ << >>, switch or as an index. A value is its bits in the value register (double as
+//                a long long, float as an unsigned), in xmm0/xmm1 (SSE2) or d0/d1 for an operation (fp_binary), an
+//                f32 or f64 on the stack of wasm (wasm_fp_binary); sqrt, floor ... of <math.h> on wasm are its
+//                instructions (wasm_f64_op), the rest in C (lib/math_wasm.c).
+//                long double is a double (as in Microsoft C), 1.5L too.
+//                1.5 is a double, 1.5f a float (TK_FLOAT, fp_to_double: the bits of gcc); constants of globals,
+//                arrays and fields folded as gcc (cv_*, fk_*). Numbers mix as in C; into an integer the fraction is
+//                cut off with a warning. DLL and libc calls as the ABI of the system wants (arg_fp, fp_result)
 //   short        short and unsigned short (also short int): 2 bytes, an element of an array (short a[10], also with
 //                values) and behind a pointer (short *p), read as an int with its sign or with zeros, stored as its
 //                low 16 bits; sizeof(short) 2. A short alone is a field of a struct or a variable (below)
@@ -40,13 +59,20 @@
 //                byte, &s a short *); without a value 0; sizeof(c) 1, sizeof(s) 2
 //   long         an int (unsigned long an unsigned) where C gives it 32 bits: Windows, the targets of 32 bits, the
 //                boards, wasm; an error on linux-x64, linux-arm64 and macOS, where C gives it 64 bits
-//   top level    enum { A = 1, B };   int x = 5;   char *p;   int a[10];   unsigned u[4];   char text[80];
-//                unsigned *sio = (unsigned *)0xD0000000; (an address with a cast: the registers of a board)
+//   top level    enum { A = 1, B };  enum color { RED } c; (an enum is an int)  int x = 5;  char *p;  int a[10];
+//                unsigned u[4];  char text[80];  unsigned *sio = (unsigned *)0xD0000000; (an address with a cast: the
+//                registers of a board)
 //                struct node { int value; struct node *next; int counts[3]; char name[8]; };  struct node g;
-//                struct node nodes[10]; (a field is an int, an unsigned, a pointer, a char or a short alone, or an
-//                array of int, unsigned, char, short or pointers, laid out as in C: each on a multiple of its size,
-//                the struct rounded up to its largest field; struct { char a; short b; int c; } 8 bytes)
+//                struct node nodes[10]; (a field is an int, an unsigned, a pointer, a char or a short alone, a struct,
+//                or an array of int, unsigned, char, short, pointers or structs, laid out as in C: each on a multiple
+//                of its alignment, the struct rounded up to its largest field; struct { char a; short b; int c; } 8
+//                bytes); r.a.x, p->a.x, r.pts[i].x; also in place: struct p { int x, y; } a; union { int i; } u;
+//                bit fields of int and unsigned (unsigned flags : 3, : 0;), as gcc and Microsoft C lay them out
 //                functions; several declarators behind one type, each with its own *: int a, b = 2, *p, c[4];
+//                int *gp = &g; char *t = text; struct p *q = &one; (main puts the address in, as a string's)
+//   extern       extern int x; extern char text[]; extern struct p g; (also in a function): the variable is declared,
+//                its definition is in the program (one file) with the same type; a use may stand above the
+//                definition (extern_above); extern int f(int x); is a prototype
 //   dimensions   int m[3][4], short cube[2][3][4], char names[3][8], struct p grid[2][3]: global, local, static; the
 //                type is an array of all the elements (12 int), the sizes are at the variable (dim_list); m[i][j] the
 //                element i * 4 + j, m[i] the address of its row (an int *); values {{1, 2}, {3}} or flat, a string a
@@ -74,16 +100,22 @@
 //                program, then the words of args(); main calls con_main_args(&argc) at its start)
 //   ...          a function of the program: int sum(int n, ...) reads the rest after #include <stdarg.h> (known
 //                without a file) with va_list ap; va_start(ap, n); va_arg(ap, int); va_end(ap); va_copy(b, a).
-//                va_arg takes int, unsigned, a pointer, long long; the arguments behind ... are computed first,
-//                from the last one (C leaves the order open)
+//                va_arg takes int, unsigned, a pointer, long long, double (a float behind ... is a double); the
+//                arguments behind ... are computed first, from the last one (C leaves the order open)
 //   windows      a function that Windows calls (a window procedure; all four Windows targets): int __stdcall
 //                WndProc(unsigned hwnd, unsigned message, unsigned wparam, unsigned lparam) { ... } takes its
 //                arguments as Windows passes them (x86: on the stack, off itself with ret 16; x64: rcx, rdx, r8, r9
 //                into the room above the return address, rbx back, the value with its sign in rax; ARM64: x0 .. x7
 //                onto the stack in front of its frame, the value with its sign in x0; ARM: push {r0-r3} in front of
 //                its frame, r5 back, the 16 bytes off at its end); its name alone
-//                is its address, an unsigned (wc.lpfnWndProc = WndProc); the program does not call it. #pragma
-//                subsystem windows: a program with windows, which Windows starts without a console.
+//                is its address, a pointer to a __stdcall function (wc.lpfnWndProc = WndProc; also into an
+//                unsigned, as before), of the type LRESULT (__stdcall *)(HWND, ...) (sig_stdcall); the program does
+//                not call it, not through a pointer either. __stdcall in front of a function of a DLL is allowed
+//                (WINAPI). #pragma subsystem windows: a program with windows, which Windows starts without a console.
+//                <windows.h> (lib/include): types, structures, constants, the A functions of user32, gdi32 and
+//                kernel32; a field of __ptr64 (HWND __ptr64 hwnd;) has 8 bytes on windows-x64 and windows-arm64, as
+//                Windows lays out handles, pointers, WPARAM and LPARAM there (written with its high half 0, read as
+//                its low half). int WINAPI WinMain(...) without main: main calls it (lex_win_main), as C's library.
 //   dll          #pragma dll (or --dll; windows-x86, -x64, -arm, -arm64): a DLL instead of an exe (lib.dll), no main.
 //                "#pragma export" above an int __stdcall function puts it into the export table (by its name,
 //                sorted): other programs (cBelle with #pragma import, C, Delphi with stdcall, Python ctypes.WinDLL)
@@ -110,37 +142,48 @@
 //                no DLLs: "#pragma at <address>" above the declaration of a function without a body puts it there
 //                (the console of the Pico: #pragma at 0x20039E20 / void put_char(int c);).
 //   switches     #define NAME, #ifdef NAME, #ifndef NAME, #if / #elif with a condition (defined, numbers, C's
-//                operators), #else, #endif: a group the condition leaves out is not read. cbelle defines __CBELLE__, the names of gcc for the system (_WIN32, _WIN64, __linux__,
+//                operators), #else, #endif: a group the condition leaves out is not read. A name of #define NAME
+//                (without a value) in the text stands for nothing, as in C (#define WINAPI).
+//                cbelle defines __CBELLE__, the names of gcc for the system (_WIN32, _WIN64, __linux__,
 //                __i386__, __x86_64__, __aarch64__, __arm__, __xtensa__, __riscv) and CBELLE_ with the target in
 //                capitals (CBELLE_WINDOWS_X86, CBELLE_LINUX_ARM, CBELLE_PICO2, CBELLE_ESP32S3)
 //   #define      #define PORT 23457, #define NAME "asmodbg", #define MASK (A | B): from there on the name stands for
-//                the tokens of its value, as in C; no parameters, no #undef, a second #define with another value is
-//                an error
+//                the tokens of its value, as in C; a second #define with another value is an error (#undef NAME
+//                first). Macros as in C: #define MAX(a, b) ((a) > (b) ? (a) : (b)), # and ##, ... with __VA_ARGS__,
+//                \ at the end of a line goes on in the next one
 //   const        left out (C's const only forbids writing; cbelle does not check it), as inline, register and
 //                volatile; static at the top level left out (the program is one file), in a function a global with
 //                a local name: static int n = 0; keeps its value. 12u, 0xCCu: an unsigned. unsigned char is char
-//                (char is unsigned). Escapes as in C: \n \t \0 \012 (octal) \x41 \a \b \f \v \\ \' \" \?
+//                (char is unsigned); signed int, signed short, signed, signed char (a byte with its sign). Octal
+//                numbers (0666). Escapes as in C: \n \t \0 \012 (octal) \x41 \a \b \f \v \\ \' \" \?
 //   typedef      at the top level: typedef unsigned DWORD, *LPDWORD; typedef char *LPSTR; typedef struct node NODE;
 //                typedef struct [name] { fields } POINT; (without a name the struct is called POINT): the name stands
-//                for the type wherever a type may stand; no typedef of an array or a function, no pointer to a
-//                pointer
+//                for the type wherever a type may stand; typedef int jmp_buf[6]: each declaration with it an array
+//                of that size (a parameter: a pointer to its first element); no typedef of a function
 //   statements   { }  if else  while  do while  for  switch case default  break  continue  return  x = e;
 //                int x = e, *q;  x += e;  x++;  ++x;  p[i] = e;  p->value = e;  g.counts[2] += e;  *p = e;  (*p)++;
 //                *p++ = e;  f(x);  goto end;  end: (a label);  arrays with values: int t[] = {1, 2};  char s[] = "abc";
-//                a = 1, b = 2;  (the comma: each part a statement)
+//                a = 1, b = 2;  (the comma: each part a statement); structs with values: struct p x = {1, 2};
+//                struct key keys[] = {{"auto", 0}, {"break", 0}};  struct p { int x, y; }; in a function (known
+//                from there on, as one of the top level);  x; x + 1; (void)f(); (a value alone: a warning without a
+//                call or an assignment in it, as from gcc; (void) says it is meant)
 //   expressions  ?:  || && | ^ & == != < <= > >= << >> + - * / %   - ~ !   (int)x (unsigned)x (char *)x (int *)x
 //                (unsigned *)x (struct name *)x   *p (the same as p[0]: not of a struct name *, which takes ->)
 //                f(x)  p[i]  p->next->value  g.name  nodes[i].value  &g  &x  &nodes[i]  &p->value  &text[i]
 //                sizeof(int) sizeof x sizeof *p  12  0x1F  'c'  "text" ("abc" "def" is one string, as in C: a long
 //                text over lines); an assignment and ++ / -- also as a value: a = b = 0, if ((p = f()) != 0),
-//                while ((c = s[i]) != 0), p[n++] = c, *p++ = c, c = *p++, ++x (as in C; an expression alone as a
-//                statement only as an assignment or a call); the comma operator: while (c = next(), c != 0)
-//   not there    the preprocessor (but #include "...", #define, the switches and #pragma import, target, at), macros
-//                with parameters, floats, a struct as a value of a function without a body or with ...
-//   warnings     int with unsigned in < <= > >= / %: the int becomes an unsigned, as in C (-1 a large number)
-//   stricter     long long does not mix with int or unsigned without a cast; a local has no name of the top level
-//                and none of another local that lives; p + n (not n + p); a struct is declared above its use (a
-//                field may point to its own struct); \x with two hex digits only
+//                while ((c = s[i]) != 0), p[n++] = c, *p++ = c, c = *p++, ++x (as in C); +x; the comma operator:
+//                while (c = next(), c != 0); __func__ (the name of the function, a char *), __LINE__, __FILE__
+//                (the name of the file as given)
+//   directives   #include, #define, #undef, the switches, #error, #warning; #pragma import, target, at, subsystem,
+//                resource, dll, export, once (another #pragma: a warning, left out)
+//   not there    #pragma pack, #line; a struct as a value of a function without a body or with ...
+//   warnings     int with unsigned in < <= > >= / %: the int becomes an unsigned, as in C (-1 a large number); a
+//                long long into 32 bits (an assignment, an argument, return): the high half is lost, as in C; a
+//                float or a double into an integer: the fraction is lost
+//   stricter     a local has no name of the top level and none of another local that lives; p + n (not n + p); a
+//                struct is declared above its use (a field may point to its own struct; struct name; ahead: a pointer
+//                to it)
 //
 // The parts of this file, in four groups, in the order a program goes through them (each part begins with a line
 // "// ---------- name ----------", each group with "// ========== NAME =========="):
@@ -706,13 +749,16 @@ enum { LINE_BITS = 20, LINE_MASK = 0xFFFFF };
 struct file {
     int name, start, end;
     int library;    // 1: a header of #include <...> or a file it brings (read once, again it is left out)
+    int once;       // 1: #pragma once in it (an #include of it again is left out)
 };
 char *file_text = 0;
 int file_text_length = 0;
 struct file *files = 0;
 int file_count = 0;
 int file_last_line = 1;     // the place of the last line lex_file read (the end of file 0 when lex is done)
-int lex_depth = 0;          // the { the lexer has read and not closed yet: an #include only stands at 0
+int lex_depth = 0;          // the { the lexer has read and not closed yet
+int lex_in_body = 0;        // 1: the lexer is in the body of a function (no #include there: one file a function)
+int include_depth = 0;      // the #include inside each other (a file that includes itself would never end)
 
 // "file(line): " (line: a place, the file in its high bits)
 void out_place(int line) {
@@ -788,7 +834,8 @@ char *ensure_room(char *p, int n, int size) {
 
 // TK_PRAGMA: "#pragma import <file> [cdecl]", its text the name of the file, its value 1 with cdecl; TK_EXPORT:
 // "#pragma export" (the function below it goes into the export table of the DLL)
-enum { TK_NAME = 0, TK_NUMBER = 1, TK_STRING = 2, TK_OP = 3, TK_EOF = 4, TK_PRAGMA = 5, TK_AT = 6, TK_EXPORT = 7 };
+enum { TK_NAME = 0, TK_NUMBER = 1, TK_STRING = 2, TK_OP = 3, TK_EOF = 4, TK_PRAGMA = 5, TK_AT = 6, TK_EXPORT = 7,
+       TK_FLOAT = 8 };
 // TY_SPTR + n: a pointer to struct n; TY_SVAL + n: struct n itself (a global struct, an element a[i] of structs):
 // only a field behind it (g.f, a[i].f) or & in front of it give a value. TY_I64, TY_U64: long long, unsigned long long
 // (only on the targets with 64-bit registers); TY_PI64, TY_PU64 the pointers to them; TY_N64 a number of the source
@@ -800,15 +847,22 @@ enum { TK_NAME = 0, TK_NUMBER = 1, TK_STRING = 2, TK_OP = 3, TK_EOF = 4, TK_PRAG
 // struct node ** TY_SPTR + n + TY_DEEP; its element is a pointer (4 bytes on every target). TY_I16, TY_U16: short,
 // unsigned short, the base of a declaration (short *p, short a[10]) and the type of a variable alone; TY_PI16, TY_PU16
 // the pointers to them (an element of 2 bytes, read as an int: with its sign, with zeros). TY_U8: a char variable
-// alone. A variable of 1 or 2 bytes (small_size) lies in a word, its value with zeros above it: each store narrows it
+// alone. TY_I8: a signed char variable alone, also the base of a declaration (signed char *p, signed char a[4]);
+// TY_PI8 the pointer to it (an element of 1 byte, read with its sign). A variable of 1 or 2 bytes (small_size) lies in
+// a word, its value with zeros above it: each store narrows it
 // (& 0xFF, & 0xFFFF), a load of a short gives its sign; its value is an int (value_type), as C widens it.
 // TY_FUNC + n: a pointer to a function of signature n (sig_ret, sig_count, sig_first; one number for each signature).
+// TY_PVOID: void *, a pointer to nothing known: it goes to every pointer to data and back without a cast, as in C, and
+// takes no *, [i], -> and no arithmetic (a cast first); TY_VOIDB: "void" in front of its "*", the base of a
+// declaration only (a declarator makes it TY_PVOID).
 enum { TY_NONE = 0, TY_NUMBER = 1, TY_I32 = 2, TY_U32 = 3, TY_PCHAR = 4, TY_PINT = 5, TY_PU32 = 6, TY_I64 = 7,
        TY_U64 = 8, TY_PI64 = 9, TY_PU64 = 10, TY_N64 = 11, TY_TCHARP = 12, TY_I16 = 13, TY_U16 = 14, TY_PI16 = 15,
-       TY_PU16 = 16, TY_U8 = 17, TY_SPTR = 1000, TY_SVAL = 2000, TY_FUNC = 3000, TY_DEEP = 65536 };
+       TY_PU16 = 16, TY_U8 = 17, TY_PVOID = 18, TY_VOIDB = 19, TY_I8 = 20,
+       TY_PI8 = 21, TY_F32 = 22, TY_F64 = 23, TY_PF32 = 24, TY_PF64 = 25, TY_SPTR = 1000, TY_SVAL = 2000,
+       TY_FUNC = 3000, TY_DEEP = 65536 };
 enum { MESSAGE_ROOM = 1024 };
 char *source = 0;
-int source_length = 0;
+int source_length = 0, source_room = 0;     // source_room: its bytes (the text of a macro goes behind the files)
 char *pool = 0;
 int pool_length = 0;
 // a number of 64 bits: value its low word, high its high word, wide 1 (long long) or 2 (unsigned long long); else
@@ -828,9 +882,10 @@ char *tok_text(int k) {
     return pool + toks[k].start;
 }
 
-// the text of token k is s (comparing a token with a C string)
+// the text of token k is s (comparing a token with a C string); a string is none of them (its text ")" is no ")":
+// printf(")") has one argument)
 int tok_is(int k, const char *s) {
-    return same_chars(tok_text(k), s, toks[k].length) && s[toks[k].length] == 0;
+    return same_chars(tok_text(k), s, toks[k].length) && s[toks[k].length] == 0 && toks[k].kind != TK_STRING;
 }
 
 // tokens a and b have the same text
@@ -873,7 +928,8 @@ void msg_token(int k) {
 // each field on a multiple of its alignment (a char 1, a short 2, an int, an unsigned, a pointer 4, a long long 8), the
 // struct rounded up to its largest one (struct { char a; short b; int c; } 8 bytes, struct { char a, b, c; } 3). A
 // field is an int, an unsigned, a pointer, a long long, a char or a short alone (type TY_I32, read as an int: access
-// its access_size), or an array (count elements, type its pointer type as with an array of the top level).
+// its access_size), a struct (TY_SVAL + its number, in place), or an array (count elements, type its pointer type as
+// with an array of the top level; of structs TY_SPTR + its number).
 struct sdef {
     int name;       // its token
     int words;      // the words it takes as a local or a global alone: its size rounded up
@@ -881,6 +937,8 @@ struct sdef {
     int align;      // the alignment of its largest field
     int first, fields;
     int is_union;   // a union: each field at 0, its size that of the largest
+    int body;       // the token of its "{" once its fields are read; -1 while they are read; 0 for one declared
+                    // ahead (struct name;) whose fields have not come yet
 };
 struct fdef {
     int name;       // its token
@@ -889,6 +947,9 @@ struct fdef {
     int bytes;      // its place in bytes
     int access;     // a char or a short alone: its access_size (1, 2, 3); else 0
     int count;      // an array: the number of its elements; else 0
+    int ptr64;      // __ptr64 on windows-x64 and windows-arm64: a pointer or a number in 8 bytes, the high half 0
+    int width;      // a bit field (unsigned flags : 3;): its bits, in the int of 4 bytes at bytes; else 0
+    int bit;        // a bit field: its lowest bit in that int (the first field of an int at bit 0, as C lays it out)
 };
 struct sdef *sdefs = 0;
 int struct_total = 0;
@@ -903,11 +964,24 @@ int find_struct(int k) {
     return -1;
 }
 
+// the struct whose fields stand in the braces from token k on (read already: a pass that reads them again), or -1
+int struct_at_body(int k) {
+    for (int i = 0; i < struct_total; i++) {
+        if (sdefs[i].body == k) return i;
+    }
+    return -1;
+}
+
 // The names of typedef: typedef_name[i] its token, typedef_type[i] the type it stands for: a type of parse_base (int,
 // unsigned, long long, unsigned long long, char, struct name: TY_SVAL + n) or a pointer (TY_PINT .. TY_PU64,
-// TY_SPTR + n; char * is TY_TCHARP, since TY_PCHAR is char alone there)
-int *typedef_name = 0, *typedef_type = 0;
+// TY_SPTR + n; char * is TY_TCHARP, since TY_PCHAR is char alone there); typedef_dim[i] the size of a typedef of an
+// array (typedef int jmp_buf[6]: the type int, the size 6), else 0
+int *typedef_name = 0, *typedef_type = 0, *typedef_dim = 0;
 int typedef_count = 0;
+int typedef_scope = 0;      // the typedefs from here on are of the block being read (a name there may hide one outside)
+// the size of the typedef of an array the base read last names (parse_base), else 0: each declarator behind it is an
+// array of that size (jmp_buf a, b;), as if "[6]" stood behind its name (array_size, array_next)
+int tdim = 0;
 
 // struct or union at token k
 int struct_word(int k) {
@@ -917,7 +991,8 @@ int struct_word(int k) {
 // the typedef named by token k (declared above k), or -1
 int find_typedef(int k) {
     if (typedef_count == 0 || toks[k].kind != TK_NAME) return -1;
-    for (int i = 0; i < typedef_count; i++) {
+    // the newest first: a typedef of a block hides one of the same name outside it
+    for (int i = typedef_count - 1; i >= 0; i--) {
         if (typedef_name[i] < k && toks_same(typedef_name[i], k)) return i;
     }
     return -1;
@@ -945,13 +1020,14 @@ int is_func_ptr(int t) {
 
 // The signatures of the pointers to functions: n has the type sig_ret[n] of its value and sig_count[n] parameters of
 // the types sig_params[sig_first[n] ..]. The same signature has the same number (the same type, the same number).
-int *sig_ret = 0, *sig_count = 0, *sig_first = 0, *sig_params = 0;
-int sig_total = 0, sig_param_total = 0;
+// sig_stdcall[n]: a pointer to a function that Windows calls (__stdcall), which the program does not call itself.
+int *sig_ret = 0, *sig_count = 0, *sig_first = 0, *sig_params = 0, *sig_stdcall = 0;
+int sig_total = 0, sig_param_total = 0, func_stdcall = 0;
 
-// the type TY_FUNC + n of the signature ret (n parameters ps); new behind the others
+// the type TY_FUNC + n of the signature ret (n parameters ps; __stdcall: func_stdcall); new behind the others
 int func_type(int ret, int n, int *ps) {
     for (int i = 0; i < sig_total; i++) {
-        if (sig_ret[i] != ret || sig_count[i] != n) continue;
+        if (sig_ret[i] != ret || sig_count[i] != n || sig_stdcall[i] != func_stdcall) continue;
         int same = 1;
         for (int j = 0; j < n; j++) {
             if (sig_params[sig_first[i] + j] != ps[j]) same = 0;
@@ -961,6 +1037,8 @@ int func_type(int ret, int n, int *ps) {
     sig_ret = ensure_room_int(sig_ret, sig_total);
     sig_count = ensure_room_int(sig_count, sig_total);
     sig_first = ensure_room_int(sig_first, sig_total);
+    sig_stdcall = ensure_room_int(sig_stdcall, sig_total);
+    sig_stdcall[sig_total] = func_stdcall;
     sig_ret[sig_total] = ret;
     sig_count[sig_total] = n;
     sig_first[sig_total] = sig_param_total;
@@ -980,7 +1058,8 @@ int struct_of(int t) {
 
 int is_pointer(int t) {
     return t == TY_PCHAR || t == TY_PINT || t == TY_PU32 || t == TY_PI64 || t == TY_PU64 || t == TY_PI16 ||
-           t == TY_PU16 || is_struct_ptr(t) || is_func_ptr(t) || t >= TY_DEEP;
+           t == TY_PU16 || t == TY_PVOID || t == TY_PI8 || t == TY_PF32 || t == TY_PF64 || is_struct_ptr(t) ||
+           is_func_ptr(t) || t >= TY_DEEP;
 }
 
 // short *, unsigned short *: an element of 2 bytes
@@ -993,10 +1072,21 @@ int short_base(int t) {
     return t == TY_I16 || t == TY_U16;
 }
 
-// a variable of 1 or 2 bytes (char c, short s, unsigned short u): as access_size 1 a char, 2 an unsigned short, 3 a
-// short; else 0
+// char *, signed char *: an element of 1 byte
+int byte_pointer(int t) {
+    return t == TY_PCHAR || t == TY_PI8;
+}
+
+// char, signed char (the base of a declaration: char is TY_PCHAR there)
+int byte_base(int t) {
+    return t == TY_PCHAR || t == TY_I8;
+}
+
+// a variable of 1 or 2 bytes (char c, short s, unsigned short u, signed char b): as access_size 1 a char, 2 an
+// unsigned short, 3 a short, 5 a signed char; else 0
 int small_size(int t) {
     if (t == TY_U8) return 1;
+    if (t == TY_I8) return 5;
     if (t == TY_U16) return 2;
     if (t == TY_I16) return 3;
     return 0;
@@ -1018,9 +1108,25 @@ int struct_val(int n) {
     return TY_SVAL + n;
 }
 
-// a value of 64 bits: long long, unsigned long long, a number of 64 bits
-int wide_type(int t) {
+// an integer of 64 bits: long long, unsigned long long, a number of 64 bits
+int wide_int(int t) {
     return t == TY_I64 || t == TY_U64 || t == TY_N64;
+}
+
+// float, double (TY_F32, TY_F64): a value of floating point, its bits in the value register (a float as an unsigned, a
+// double as a long long) and in an FPU register only for an operation
+int float_type(int t) {
+    return t == TY_F32 || t == TY_F64;
+}
+
+// a pointer to a value of 64 bits: an element of 8 bytes
+int wide_ptr(int t) {
+    return t == TY_PI64 || t == TY_PU64 || t == TY_PF64;
+}
+
+// a value of 64 bits: a long long (wide_int) or a double; it is loaded, stored and passed as 8 bytes
+int wide_type(int t) {
+    return wide_int(t) || t == TY_F64;
 }
 
 const char *type_name(int t) {
@@ -1038,6 +1144,13 @@ const char *type_name(int t) {
     if (t == TY_U16) return "unsigned short";
     if (t == TY_PI16) return "short *";
     if (t == TY_PU16) return "unsigned short *";
+    if (t == TY_PVOID) return "void *";
+    if (t == TY_I8) return "signed char";
+    if (t == TY_PI8) return "signed char *";
+    if (t == TY_F32) return "float";
+    if (t == TY_F64) return "double";
+    if (t == TY_PF32) return "float *";
+    if (t == TY_PF64) return "double *";
     return "void";
 }
 
@@ -1052,7 +1165,8 @@ void msg_type(int t) {
         // int (*)(int, char *)
         int n = t - TY_FUNC;
         msg_type(sig_ret[n]);
-        msg_str(" (*)(");
+        if (sig_stdcall[n]) msg_str(" (__stdcall *)(");
+        else msg_str(" (*)(");
         for (int j = 0; j < sig_count[n]; j++) {
             if (j > 0) msg_str(", ");
             msg_type(sig_params[sig_first[n] + j]);
@@ -1120,6 +1234,14 @@ void err_optype(int k, const char *a, int t, const char *b) {
     msg_str(a);
     msg_type(t);
     msg_str(b);
+    err_msg();
+}
+
+// the error "an index is an integer, not <type t>" (a float or a double in [ ])
+void err_index_float(int t) {
+    msg_start();
+    msg_str("an index is an integer, not ");
+    msg_type(t);
     err_msg();
 }
 
@@ -1349,9 +1471,14 @@ int intel() {
     return !arm64() && !riscv() && !xtensa() && !thumb_code() && !wasm();
 }
 
-// a target with long long (its registers have 64 bits): x64 and ARM64
+// a target with long long: x64 and ARM64 (in a register of 64 bits), x86 (in a pair, edx:eax), wasm ($a and $hi)
 int wide_target() {
-    return x64() || arm64();
+    return intel() || arm64() || wasm();
+}
+
+// a target with float and double: x86, x64, ARM64 and wasm
+int float_target() {
+    return intel() || arm64() || wasm();
 }
 
 // the name of target t, as --target and #pragma target take it (in the order of the TARGET_ constants)
@@ -1378,7 +1505,7 @@ const char *target_name(int t) {
 }
 
 // the version of cBelle (its releases on GitHub: v1.0.0 ...)
-#define CBELLE_VERSION "1.2.0"
+#define CBELLE_VERSION "1.3.0"
 
 // cbelle --version: the version; exit code 0
 void version() {
@@ -1508,7 +1635,8 @@ int read_into_source(char *name) {
     if (h == INVALID_HANDLE) return -1;
     int start = source_length;
     while (1) {
-        source = grow_bytes(source, source_length + 65536 + 4);
+        source_room = source_length + 65536 + 4;
+        source = grow_bytes(source, source_room);
         int n = sys_read(h, source + source_length, 65536);
         if (n < 0) file_error(name, "cannot be read");
         if (n == 0) break;
@@ -1523,6 +1651,7 @@ int read_into_source(char *name) {
     files[f].start = start;
     files[f].end = source_length;
     files[f].library = 0;
+    files[f].once = 0;
     file_count++;
     int i = 0;
     while (1) {
@@ -1584,7 +1713,7 @@ int op_length(char *s) {
 
 // the escape at source[i], the character behind a backslash: its value; escape_end the index behind it. As in C: \n
 // \r \t \a \b \f \v \\ \' \" \?, an octal number of 1 to 3 digits (\012 is 10, \0 alone 0; at most \377), \x with
-// two hex digits
+// one or more hex digits (at most \xff)
 int escape_end = 0;
 int escape_value(int i, int line) {
     int c = source[i], v = 0;
@@ -1611,12 +1740,18 @@ int escape_value(int i, int line) {
     case '\'': return 39;
     case '"': return 34;
     case '?': return 63;
-    case 'x':
-        // exactly two hex digits; in C a third one would belong to the number too (\x41B is no character)
-        if (!is_hex(source[i + 1]) || !is_hex(source[i + 2]) || is_hex(source[i + 3]))
-            fail(line, "\\x needs two hex digits, not more");
-        escape_end = i + 3;
-        return hex_pair(source + i + 1);
+    case 'x': {
+        // as many hex digits as follow (\x7 is 7, \x041 is 65); the value fits in a byte
+        int n = 1;
+        if (!is_hex(source[i + 1])) fail(line, "\\x needs a hex digit behind it");
+        while (is_hex(source[i + n])) {
+            v = v * 16 + hex_value(source[i + n]);
+            if (v > 255) fail(line, "a hex escape is at most \\xff (one byte)");
+            n++;
+        }
+        escape_end = i + n;
+        return v;
+    }
     }
     msg_start();
     msg_str("unknown escape \\");
@@ -1643,6 +1778,984 @@ int lex_char(int i, int line) {
     return escape_end;
 }
 
+// The text of a C floating literal into the bits of a double or a float (IEEE 754, rounded to nearest, ties to even,
+// as gcc and the strtod of glibc give them), without floating point and with 32-bit int and unsigned only (for the
+// lexer of cbelle.c, which also runs where there is no long long: linux-arm, WebAssembly).
+//
+//     int fp_to_double(char *s, int len, unsigned *hi, unsigned *lo);
+//     int fp_to_float(char *s, int len, unsigned *bits);
+//
+// s, len: the literal without its suffix (f, F, l, L): decimal (1.5, .5, 1., 1e10, 2.5E-3) or hexadecimal of C99
+// (0x1.8p3, 0X.Cp-2, the p part may be missing). They give 1, or 0 if the text is not such a literal (the bits are
+// then those of what was read up to there). A float is rounded from the exact value, not from a double.
+//
+// How: the digits are a big integer D and the literal is D * 10^E (decimal) or D * 2^E (hex). With 10^E = 5^E * 2^E
+// the value is N / M * 2^B with big integers N and M (one of them a power of 5, the other D). M is shifted against N
+// until N / M lies in [1, 2); then the bits of the quotient come one by one by compare, subtract and shift, as many as
+// the precision has at that exponent (fewer for a subnormal), one more to round, and a remainder that is not 0 is the
+// sticky bit. A decimal keeps at most FP_DIGITS significant digits: a digit 1 behind them stands for any further digit
+// that is not 0, which rounds the same (a halfway point of a double has at most 767 significant digits). Exponents
+// far out of range give infinity or 0 before any big number is made.
+//
+// The big integers are arrays of 16-bit limbs in unsigned words, the lowest first (a limb times a limb fits in 32
+// bits); a length counts the limbs in use, the highest of them not 0.
+
+#define FP_DIGITS 800
+#define FP_HEXDIGITS 30
+#define FP_LIMBS 320
+
+char fp_dig[FP_DIGITS + 2];     // the significant digits, the first not 0 (values 0 .. 9 or 0 .. 15)
+int fp_ndig;                    // how many
+int fp_exp;                     // the literal is the digits as an integer times 10^fp_exp (hex: 2^fp_exp)
+int fp_hex;                     // 1 for a hexadecimal literal
+unsigned fp_n[FP_LIMBS];        // the numerator N
+int fp_nlen;
+unsigned fp_m[FP_LIMBS];        // the denominator M
+int fp_mlen;
+unsigned fp_mant_hi;            // the result of fp_round: the significand (bits 63 .. 32 and 31 .. 0)
+unsigned fp_mant_lo;
+int fp_e2;                      // and the exponent: the value is in [2^fp_e2, 2^(fp_e2 + 1)) before rounding
+
+// a times k plus add (k, add below 65536) in place: the new length
+int fp_mul_small(unsigned *a, int len, unsigned k, unsigned add) {
+    unsigned carry = add;
+    int i;
+    for (i = 0; i < len; i++) {
+        unsigned t = a[i] * k + carry;
+        a[i] = t & 0xFFFF;
+        carry = t >> 16;
+    }
+    while (carry != 0) {
+        a[len] = carry & 0xFFFF;
+        carry = carry >> 16;
+        len++;
+    }
+    return len;
+}
+
+// the number of bits of a (0 for 0)
+int fp_bitlen(unsigned *a, int len) {
+    int bits;
+    unsigned top;
+    if (len == 0) return 0;
+    bits = (len - 1) * 16;
+    top = a[len - 1];
+    while (top != 0) {
+        bits++;
+        top = top >> 1;
+    }
+    return bits;
+}
+
+// a shifted left by k bits in place: the new length
+int fp_shl(unsigned *a, int len, int k) {
+    int words = k >> 4;
+    int bits = k & 15;
+    int i;
+    if (len == 0) return 0;
+    if (bits != 0) {
+        unsigned carry = 0;
+        for (i = 0; i < len; i++) {
+            unsigned t = (a[i] << bits) | carry;
+            a[i] = t & 0xFFFF;
+            carry = t >> 16;
+        }
+        if (carry != 0) {
+            a[len] = carry;
+            len++;
+        }
+    }
+    if (words != 0) {
+        for (i = len - 1; i >= 0; i--) a[i + words] = a[i];
+        for (i = 0; i < words; i++) a[i] = 0;
+        len = len + words;
+    }
+    return len;
+}
+
+// -1, 0 or 1 as a is below, equal to or above b
+int fp_cmp(unsigned *a, int alen, unsigned *b, int blen) {
+    int i;
+    if (alen != blen) return alen < blen ? -1 : 1;
+    for (i = alen - 1; i >= 0; i--) {
+        if (a[i] != b[i]) return a[i] < b[i] ? -1 : 1;
+    }
+    return 0;
+}
+
+// a minus b in place (a not below b): the new length
+int fp_sub(unsigned *a, int alen, unsigned *b, int blen) {
+    unsigned borrow = 0;
+    int i;
+    for (i = 0; i < alen; i++) {
+        unsigned t = a[i] - borrow;
+        if (i < blen) t = t - b[i];
+        a[i] = t & 0xFFFF;
+        borrow = (t >> 16) & 1;
+    }
+    while (alen > 0 && a[alen - 1] == 0) alen--;
+    return alen;
+}
+
+// a times 5^k in place: the new length
+int fp_mul_pow5(unsigned *a, int len, int k) {
+    while (k >= 6) {
+        len = fp_mul_small(a, len, 15625, 0);
+        k = k - 6;
+    }
+    while (k > 0) {
+        len = fp_mul_small(a, len, 5, 0);
+        k--;
+    }
+    return len;
+}
+
+// the value of the hex digit c, -1 if c is none
+int fp_hexval(int c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+// s, len into fp_dig, fp_ndig, fp_exp and fp_hex: 1 if all of it is a literal, 0 if not
+int fp_parse(char *s, int len) {
+    int i = 0, point = 0, sticky = 0, any = 0, base = 10, step = 1, keep = FP_DIGITS;
+    int v, eneg = 0, eval = 0, edigits = 0;
+    fp_ndig = 0;
+    fp_exp = 0;
+    fp_hex = 0;
+    if (len >= 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
+        fp_hex = 1;
+        base = 16;
+        step = 4;
+        keep = FP_HEXDIGITS;
+        i = 2;
+    }
+    while (i < len) {
+        int c = s[i];
+        if (c == '.') {
+            if (point) return 0;
+            point = 1;
+            i++;
+            continue;
+        }
+        v = fp_hexval(c);
+        if (v < 0 || v >= base) break;
+        any = 1;
+        i++;
+        if (fp_ndig == 0 && v == 0) {
+            if (point) fp_exp = fp_exp - step;      // a leading zero behind the point
+            continue;
+        }
+        if (fp_ndig < keep) {
+            fp_dig[fp_ndig] = v;
+            fp_ndig++;
+            if (point) fp_exp = fp_exp - step;
+        } else {
+            if (v != 0) sticky = 1;
+            if (!point) fp_exp = fp_exp + step;     // a digit left out in front of the point
+        }
+    }
+    if (!any) return 0;
+    if (i < len && (s[i] == 'e' || s[i] == 'E' || s[i] == 'p' || s[i] == 'P')) {
+        if ((s[i] == 'p' || s[i] == 'P') != fp_hex) return 0;
+        i++;
+        if (i < len && (s[i] == '+' || s[i] == '-')) {
+            eneg = s[i] == '-';
+            i++;
+        }
+        while (i < len && s[i] >= '0' && s[i] <= '9') {
+            if (eval < 100000000) eval = eval * 10 + s[i] - '0';
+            edigits++;
+            i++;
+        }
+        if (edigits == 0) return 0;
+    }
+    if (eneg) fp_exp = fp_exp - eval;
+    else fp_exp = fp_exp + eval;
+    // trailing zeros into the exponent; not when digits were left out: the digit for them comes right behind
+    if (!fp_hex && !sticky) {
+        while (fp_ndig > 0 && fp_dig[fp_ndig - 1] == 0) {
+            fp_ndig--;
+            fp_exp++;
+        }
+    }
+    if (sticky) {
+        fp_dig[fp_ndig] = 1;
+        fp_ndig++;
+        fp_exp = fp_exp - step;
+    }
+    return i == len;
+}
+
+// the parsed literal rounded to prec bits of significand with the smallest normal exponent emin and the largest
+// emax: 0 for zero, 2 for infinity, 1 for a number in fp_mant_hi, fp_mant_lo and fp_e2 (the significand is an
+// integer; for a normal number prec bits long, else shorter, it may also have become 2^prec by rounding)
+int fp_round(int prec, int emin, int emax) {
+    int i, e, b2, nbits, bit, round;
+    if (fp_ndig == 0) return 0;
+    fp_mant_hi = 0;
+    fp_mant_lo = 0;
+    // ranges where no big number is needed: the value is in [base^(ndig - 1 + exp), base^(ndig + exp))
+    if (fp_hex) {
+        if ((fp_ndig - 1) * 4 + fp_exp > emax + 1) return 2;
+        if (fp_ndig * 4 + fp_exp < emin - prec - 1) return 0;
+    } else {
+        if (fp_ndig - 1 + fp_exp > 310) return 2;       // 1e310 is above DBL_MAX
+        if (fp_ndig + fp_exp < -325) return 0;          // 1e-325 is below half of the smallest subnormal
+    }
+    // N = the digits, M = 1, the value N / M * 2^b2
+    fp_nlen = 0;
+    if (fp_hex) {
+        for (i = 0; i < fp_ndig; i++) fp_nlen = fp_mul_small(fp_n, fp_nlen, 16, fp_dig[i]);
+    } else {
+        i = 0;
+        while (i + 4 <= fp_ndig) {
+            fp_nlen = fp_mul_small(fp_n, fp_nlen, 10000,
+                                   fp_dig[i] * 1000 + fp_dig[i + 1] * 100 + fp_dig[i + 2] * 10 + fp_dig[i + 3]);
+            i = i + 4;
+        }
+        while (i < fp_ndig) {
+            fp_nlen = fp_mul_small(fp_n, fp_nlen, 10, fp_dig[i]);
+            i++;
+        }
+    }
+    fp_m[0] = 1;
+    fp_mlen = 1;
+    b2 = fp_exp;
+    if (!fp_hex) {
+        if (fp_exp > 0) fp_nlen = fp_mul_pow5(fp_n, fp_nlen, fp_exp);
+        else fp_mlen = fp_mul_pow5(fp_m, fp_mlen, -fp_exp);
+    }
+    // N / M into [1, 2): e is the exponent of its highest bit
+    e = fp_bitlen(fp_n, fp_nlen) - fp_bitlen(fp_m, fp_mlen);
+    if (e > 0) fp_mlen = fp_shl(fp_m, fp_mlen, e);
+    else fp_nlen = fp_shl(fp_n, fp_nlen, -e);
+    if (fp_cmp(fp_n, fp_nlen, fp_m, fp_mlen) < 0) {
+        fp_nlen = fp_shl(fp_n, fp_nlen, 1);
+        e--;
+    }
+    e = e + b2;
+    fp_e2 = e;
+    if (e > emax) return 2;
+    nbits = prec;                       // the bits down to the last one the format keeps at this exponent
+    if (e < emin) nbits = prec - (emin - e);
+    if (nbits < 0) return 0;            // below half of the smallest subnormal
+    round = 0;
+    for (i = 0; i <= nbits; i++) {
+        bit = 0;
+        if (fp_cmp(fp_n, fp_nlen, fp_m, fp_mlen) >= 0) {
+            fp_nlen = fp_sub(fp_n, fp_nlen, fp_m, fp_mlen);
+            bit = 1;
+        }
+        if (i < nbits) {
+            fp_mant_hi = (fp_mant_hi << 1) | (fp_mant_lo >> 31);
+            fp_mant_lo = (fp_mant_lo << 1) | bit;
+        } else {
+            round = bit;
+        }
+        if (fp_nlen != 0) fp_nlen = fp_shl(fp_n, fp_nlen, 1);
+    }
+    // round to nearest, ties to even: the rest of N is the sticky bit
+    if (round && (fp_nlen != 0 || (fp_mant_lo & 1))) {
+        fp_mant_lo++;
+        if (fp_mant_lo == 0) fp_mant_hi++;
+    }
+    if (fp_mant_hi == 0 && fp_mant_lo == 0) return 0;
+    return 1;
+}
+
+// the literal s, len as a double: its bits in hi (sign, exponent, top of the fraction) and lo; 1 if s is a literal
+int fp_to_double(char *s, int len, unsigned *hi, unsigned *lo) {
+    int ok = fp_parse(s, len);
+    int r = fp_round(53, -1022, 1023);
+    *hi = 0;
+    *lo = 0;
+    if (r == 2) {
+        *hi = 0x7FF00000;
+    } else if (r == 1) {
+        // a subnormal is its significand; a normal number puts (exponent + 1022) above it: the leading 1 adds the
+        // last 1 of the biased exponent, and a significand rounded up to 2^53 the next exponent
+        *hi = fp_mant_hi;
+        *lo = fp_mant_lo;
+        if (fp_e2 >= -1022) *hi = *hi + ((unsigned)(fp_e2 + 1022) << 20);
+        if (*hi >= 0x7FF00000) {
+            *hi = 0x7FF00000;
+            *lo = 0;
+        }
+    }
+    return ok;
+}
+
+// the literal s, len as a float: its bits in bits; 1 if s is a literal
+int fp_to_float(char *s, int len, unsigned *bits) {
+    int ok = fp_parse(s, len);
+    int r = fp_round(24, -126, 127);
+    *bits = 0;
+    if (r == 2) {
+        *bits = 0x7F800000;
+    } else if (r == 1) {
+        *bits = fp_mant_lo;
+        if (fp_e2 >= -126) *bits = *bits + ((unsigned)(fp_e2 + 126) << 23);
+        if (*bits >= 0x7F800000) *bits = 0x7F800000;
+    }
+    return ok;
+}
+
+// Arithmetic with constants of double and float for the folding of cbelle (double g = 1.0 / 3;), with the bits gcc
+// gives, without floating point and with 32-bit int and unsigned only. It comes behind fpconv.c and uses its big
+// integers (fp_mul_small, fp_bitlen, fp_shl, fp_cmp, fp_sub: 16-bit limbs in unsigned words, the lowest first).
+//
+// A double is a pair of words (hi with the sign, the exponent and the top 20 bits of the fraction; lo), a float one
+// word. Rounding is to nearest, ties to even, also into subnormals; zeros keep their sign as in IEEE 754.
+//
+//     void fk_add(unsigned ahi, unsigned alo, unsigned bhi, unsigned blo, unsigned *rhi, unsigned *rlo);  a + b
+//     void fk_sub(...), fk_mul(...), fk_div(...)  the same for a - b, a * b, a / b
+//     int fk_compare(unsigned ahi, unsigned alo, unsigned bhi, unsigned blo);  -1, 0, 1; 2 if one is a NaN (-0 == 0)
+//     unsigned fk_addf(unsigned a, unsigned b), fk_subf, fk_mulf, fk_divf;  float: the double result rounded to
+//                  float once more, which is exact for + - * / (53 >= 2 * 24 + 2)
+//     int fk_comparef(unsigned a, unsigned b);
+//     void fk_from_i32(int x, unsigned *rhi, unsigned *rlo), fk_from_u32(unsigned x, ...),
+//          fk_from_i64(unsigned xhi, unsigned xlo, ...), fk_from_u64(unsigned xhi, unsigned xlo, ...)  to double
+//     unsigned fk_from_i32f(int x), fk_from_u32f(unsigned x), fk_from_i64f(xhi, xlo), fk_from_u64f(xhi, xlo)
+//                  to float, rounded once from the exact integer
+//     unsigned fk_to_float(unsigned hi, unsigned lo);   void fk_from_float(unsigned f, unsigned *rhi, unsigned *rlo);
+//     int fk_to_i32(hi, lo); unsigned fk_to_u32(hi, lo); void fk_to_i64(hi, lo, *rhi, *rlo), fk_to_u64(...)
+//     int fk_to_i32f(f) ... (the same from a float)   toward zero
+//
+// Out of range in a conversion to an integer (C leaves it undefined) gives what x86 gives: i32 0x80000000, i64
+// 0x8000000000000000 (cvttsd2si: also for a NaN); u32 the low 32 bits of the i64 conversion (gcc on x64);
+// u64 below 2^63 the i64 conversion, from 2^63 to below 2^64 exact, else 0x8000000000000000. A NaN that an operation
+// makes is the default NaN of x86 (0xFFF80000 00000000, float 0xFFC00000); a NaN operand gives it too, and
+// fk_to_float of a NaN keeps its sign and the top of its payload, quieted (as cvtsd2ss).
+
+#define FK_LIMBS 12
+#define FK_ZERO 0
+#define FK_FINITE 1
+#define FK_INF 2
+#define FK_NAN 3
+
+unsigned fk_am[FK_LIMBS];       // the significands of the operands and of the result (big integers)
+unsigned fk_bm[FK_LIMBS];
+unsigned fk_rm[FK_LIMBS];
+unsigned fk_tm[FK_LIMBS];       // room for a division
+
+// the 64 bits xhi:xlo into the big integer m: its length
+int fk_load64(unsigned *m, unsigned xhi, unsigned xlo) {
+    int len = 4;
+    m[0] = xlo & 0xFFFF;
+    m[1] = xlo >> 16;
+    m[2] = xhi & 0xFFFF;
+    m[3] = xhi >> 16;
+    while (len > 0 && m[len - 1] == 0) len--;
+    return len;
+}
+
+// the low 64 bits of the big integer m (length len) into *xhi, *xlo
+void fk_get64(unsigned *m, int len, unsigned *xhi, unsigned *xlo) {
+    unsigned w[4];
+    int i;
+    for (i = 0; i < 4; i++) w[i] = i < len ? m[i] : 0;
+    *xlo = w[0] | (w[1] << 16);
+    *xhi = w[2] | (w[3] << 16);
+}
+
+// the double hi, lo (dbl 1) or the float lo (dbl 0) taken apart: FK_ZERO, FK_FINITE, FK_INF or FK_NAN; *sign 0 or 1;
+// a finite value is the integer m (length *len) times 2^*e
+int fk_unpack(unsigned hi, unsigned lo, int dbl, unsigned *m, int *len, int *e, int *sign) {
+    unsigned ex, fhi, flo;
+    *len = 0;
+    *e = 0;
+    if (dbl) {
+        *sign = hi >> 31;
+        ex = (hi >> 20) & 0x7FF;
+        fhi = hi & 0xFFFFF;
+        flo = lo;
+        if (ex == 0x7FF) return (fhi | flo) != 0 ? FK_NAN : FK_INF;
+        if (ex == 0) {
+            if ((fhi | flo) == 0) return FK_ZERO;
+            *e = -1074;
+        } else {
+            fhi = fhi | 0x100000;
+            *e = (int)ex - 1075;
+        }
+    } else {
+        *sign = lo >> 31;
+        ex = (lo >> 23) & 0xFF;
+        fhi = 0;
+        flo = lo & 0x7FFFFF;
+        if (ex == 0xFF) return flo != 0 ? FK_NAN : FK_INF;
+        if (ex == 0) {
+            if (flo == 0) return FK_ZERO;
+            *e = -149;
+        } else {
+            flo = flo | 0x800000;
+            *e = (int)ex - 150;
+        }
+    }
+    *len = fk_load64(m, fhi, flo);
+    return FK_FINITE;
+}
+
+// 1 if one of the lowest k bits of m (length len) is not 0
+int fk_low_bits(unsigned *m, int len, int k) {
+    int i;
+    for (i = 0; i < len && k > 0; i++) {
+        if (k >= 16) {
+            if (m[i] != 0) return 1;
+        } else if ((m[i] & ((1u << k) - 1)) != 0) {
+            return 1;
+        }
+        k = k - 16;
+    }
+    return 0;
+}
+
+// m >> k in place (the bits below fall out): the new length
+int fk_shr(unsigned *m, int len, int k) {
+    int words = k >> 4, bits = k & 15, i, nlen;
+    if (k <= 0) return len;
+    if (words >= len) return 0;
+    nlen = len - words;
+    for (i = 0; i < nlen; i++) m[i] = m[i + words];
+    if (bits != 0) {
+        for (i = 0; i < nlen; i++) {
+            unsigned up = i + 1 < nlen ? m[i + 1] : 0;
+            m[i] = ((m[i] >> bits) | (up << (16 - bits))) & 0xFFFF;
+        }
+    }
+    while (nlen > 0 && m[nlen - 1] == 0) nlen--;
+    return nlen;
+}
+
+// m >> k in place, a 1 in the lowest bit if a bit that is not 0 fell out (it stands for the rest, far below the bit
+// where the result is rounded): the new length
+int fk_shr_jam(unsigned *m, int len, int k) {
+    int lost = fk_low_bits(m, len, k);
+    len = fk_shr(m, len, k);
+    if (lost) {
+        if (len == 0) {
+            m[0] = 0;
+            len = 1;
+        }
+        m[0] = m[0] | 1;
+    }
+    return len;
+}
+
+// a plus b into a: the new length
+int fk_add_big(unsigned *a, int alen, unsigned *b, int blen) {
+    unsigned carry = 0;
+    int i, n = alen > blen ? alen : blen;
+    for (i = 0; i < n; i++) {
+        unsigned t = carry;
+        if (i < alen) t = t + a[i];
+        if (i < blen) t = t + b[i];
+        a[i] = t & 0xFFFF;
+        carry = t >> 16;
+    }
+    if (carry != 0) {
+        a[n] = carry;
+        n++;
+    }
+    return n;
+}
+
+// the value (-1)^sign * m * 2^e (m of length len, changed) rounded to a double (dbl 1: into *rhi, *rlo) or a float
+// (dbl 0: into *rlo, *rhi 0)
+void fk_pack(int sign, unsigned *m, int len, int e, int dbl, unsigned *rhi, unsigned *rlo) {
+    int prec = dbl ? 53 : 24, emin = dbl ? -1022 : -126, emax = dbl ? 1023 : 127;
+    int L, top, nbits, shift, round = 0, sticky = 0;
+    unsigned mhi, mlo, shi = sign ? 0x80000000 : 0;
+    *rhi = 0;
+    *rlo = 0;
+    L = fp_bitlen(m, len);
+    if (L == 0) {
+        if (dbl) *rhi = shi;
+        else *rlo = shi;
+        return;
+    }
+    top = e + L - 1;                    // the exponent of the highest bit
+    if (top > emax) {
+        if (dbl) *rhi = shi | 0x7FF00000;
+        else *rlo = shi | 0x7F800000;
+        return;
+    }
+    nbits = prec;                       // the bits the format keeps at this exponent
+    if (top < emin) nbits = prec - (emin - top);
+    if (nbits < 0) {
+        if (dbl) *rhi = shi;
+        else *rlo = shi;
+        return;
+    }
+    shift = L - nbits;
+    if (shift <= 0) {
+        len = fp_shl(m, len, -shift);
+    } else {
+        round = (m[(shift - 1) >> 4] >> ((shift - 1) & 15)) & 1;    // the bit below the last one kept
+        sticky = fk_low_bits(m, len, shift - 1);                     // and the bits below that
+        len = fk_shr(m, len, shift);
+    }
+    fk_get64(m, len, &mhi, &mlo);
+    if (round && (sticky || (mlo & 1))) {
+        mlo++;
+        if (mlo == 0) mhi++;
+    }
+    if (dbl) {
+        // a subnormal is its significand, a normal number puts (exponent + 1022) above it (its leading 1 adds the
+        // last 1); a significand rounded up to 2^53 moves to the next exponent, up to infinity
+        if (top >= emin) mhi = mhi + ((unsigned)(top + 1022) << 20);
+        if (mhi >= 0x7FF00000) {
+            mhi = 0x7FF00000;
+            mlo = 0;
+        }
+        *rhi = shi | mhi;
+        *rlo = mlo;
+    } else {
+        if (top >= emin) mlo = mlo + ((unsigned)(top + 126) << 23);
+        if (mlo >= 0x7F800000) mlo = 0x7F800000;
+        *rlo = shi | mlo;
+    }
+}
+
+// the default NaN of x86 as a double
+void fk_nan(unsigned *rhi, unsigned *rlo) {
+    *rhi = 0xFFF80000;
+    *rlo = 0;
+}
+
+// a + b, or a - b with negb 1 (b with its sign turned)
+void fk_addsub(unsigned ahi, unsigned alo, unsigned bhi, unsigned blo, int negb, unsigned *rhi, unsigned *rlo) {
+    int ca, cb, la, lb, ea, eb, sa, sb, d, c, e, sign;
+    ca = fk_unpack(ahi, alo, 1, fk_am, &la, &ea, &sa);
+    cb = fk_unpack(bhi, blo, 1, fk_bm, &lb, &eb, &sb);
+    if (negb) sb = 1 - sb;
+    if (ca == FK_NAN || cb == FK_NAN || (ca == FK_INF && cb == FK_INF && sa != sb)) {
+        fk_nan(rhi, rlo);
+        return;
+    }
+    if (ca == FK_INF || cb == FK_INF) {
+        sign = ca == FK_INF ? sa : sb;
+        *rhi = (sign ? 0x80000000 : 0) | 0x7FF00000;
+        *rlo = 0;
+        return;
+    }
+    if (ca == FK_ZERO && cb == FK_ZERO) {
+        *rhi = sa && sb ? 0x80000000 : 0;       // -0 + -0 is -0, else +0
+        *rlo = 0;
+        return;
+    }
+    if (cb == FK_ZERO) {
+        fk_pack(sa, fk_am, la, ea, 1, rhi, rlo);
+        return;
+    }
+    if (ca == FK_ZERO) {
+        fk_pack(sb, fk_bm, lb, eb, 1, rhi, rlo);
+        return;
+    }
+    // A the operand with the larger exponent, shifted left up to 64 bits onto the exponent of B; B shifted right
+    // beyond that, its lost bits a 1 at the bottom (more than 60 bits under the rounding of the result)
+    if (ea < eb) {
+        int t;
+        unsigned w;
+        int i;
+        for (i = 0; i < FK_LIMBS; i++) {
+            w = fk_am[i];
+            fk_am[i] = fk_bm[i];
+            fk_bm[i] = w;
+        }
+        t = la; la = lb; lb = t;
+        t = ea; ea = eb; eb = t;
+        t = sa; sa = sb; sb = t;
+    }
+    d = ea - eb;
+    if (d <= 64) {
+        la = fp_shl(fk_am, la, d);
+        e = eb;
+    } else {
+        la = fp_shl(fk_am, la, 64);
+        lb = fk_shr_jam(fk_bm, lb, d - 64);
+        e = ea - 64;
+    }
+    if (sa == sb) {
+        la = fk_add_big(fk_am, la, fk_bm, lb);
+        fk_pack(sa, fk_am, la, e, 1, rhi, rlo);
+        return;
+    }
+    c = fp_cmp(fk_am, la, fk_bm, lb);
+    if (c == 0) {
+        *rhi = 0;                               // x - x is +0
+        *rlo = 0;
+        return;
+    }
+    if (c > 0) {
+        la = fp_sub(fk_am, la, fk_bm, lb);
+        fk_pack(sa, fk_am, la, e, 1, rhi, rlo);
+    } else {
+        lb = fp_sub(fk_bm, lb, fk_am, la);
+        fk_pack(sb, fk_bm, lb, e, 1, rhi, rlo);
+    }
+}
+
+// a + b of two doubles
+void fk_add(unsigned ahi, unsigned alo, unsigned bhi, unsigned blo, unsigned *rhi, unsigned *rlo) {
+    fk_addsub(ahi, alo, bhi, blo, 0, rhi, rlo);
+}
+
+// a - b of two doubles
+void fk_sub(unsigned ahi, unsigned alo, unsigned bhi, unsigned blo, unsigned *rhi, unsigned *rlo) {
+    fk_addsub(ahi, alo, bhi, blo, 1, rhi, rlo);
+}
+
+// a * b of two doubles
+void fk_mul(unsigned ahi, unsigned alo, unsigned bhi, unsigned blo, unsigned *rhi, unsigned *rlo) {
+    int ca, cb, la, lb, ea, eb, sa, sb, i, j, len;
+    unsigned shi;
+    ca = fk_unpack(ahi, alo, 1, fk_am, &la, &ea, &sa);
+    cb = fk_unpack(bhi, blo, 1, fk_bm, &lb, &eb, &sb);
+    shi = sa != sb ? 0x80000000 : 0;
+    if (ca == FK_NAN || cb == FK_NAN || (ca == FK_INF && cb == FK_ZERO) || (ca == FK_ZERO && cb == FK_INF)) {
+        fk_nan(rhi, rlo);
+        return;
+    }
+    *rlo = 0;
+    if (ca == FK_INF || cb == FK_INF) {
+        *rhi = shi | 0x7FF00000;
+        return;
+    }
+    if (ca == FK_ZERO || cb == FK_ZERO) {
+        *rhi = shi;
+        return;
+    }
+    // the product of the significands, limb by limb (a limb times a limb plus two limbs fits in 32 bits)
+    for (i = 0; i < FK_LIMBS; i++) fk_rm[i] = 0;
+    for (i = 0; i < la; i++) {
+        unsigned carry = 0;
+        for (j = 0; j < lb; j++) {
+            unsigned t = fk_am[i] * fk_bm[j] + fk_rm[i + j] + carry;
+            fk_rm[i + j] = t & 0xFFFF;
+            carry = t >> 16;
+        }
+        fk_rm[i + lb] = carry;
+    }
+    len = la + lb;
+    while (len > 0 && fk_rm[len - 1] == 0) len--;
+    fk_pack(sa != sb, fk_rm, len, ea + eb, 1, rhi, rlo);
+}
+
+// a / b of two doubles
+void fk_div(unsigned ahi, unsigned alo, unsigned bhi, unsigned blo, unsigned *rhi, unsigned *rlo) {
+    int ca, cb, la, lb, ea, eb, sa, sb, s, i, qlen, rlen, bits;
+    unsigned shi;
+    ca = fk_unpack(ahi, alo, 1, fk_am, &la, &ea, &sa);
+    cb = fk_unpack(bhi, blo, 1, fk_bm, &lb, &eb, &sb);
+    shi = sa != sb ? 0x80000000 : 0;
+    if (ca == FK_NAN || cb == FK_NAN || (ca == FK_INF && cb == FK_INF) || (ca == FK_ZERO && cb == FK_ZERO)) {
+        fk_nan(rhi, rlo);
+        return;
+    }
+    *rlo = 0;
+    if (ca == FK_INF || cb == FK_ZERO) {
+        *rhi = shi | 0x7FF00000;
+        return;
+    }
+    if (ca == FK_ZERO || cb == FK_INF) {
+        *rhi = shi;
+        return;
+    }
+    // the quotient of A << s by B with at least 56 bits, bit by bit; a remainder is a 1 at its bottom
+    s = fp_bitlen(fk_bm, lb) - fp_bitlen(fk_am, la) + 56;
+    la = fp_shl(fk_am, la, s);
+    bits = fp_bitlen(fk_am, la);
+    qlen = 0;
+    rlen = 0;
+    for (i = bits - 1; i >= 0; i--) {
+        unsigned bit = (fk_am[i >> 4] >> (i & 15)) & 1;
+        unsigned q = 0;
+        rlen = fp_mul_small(fk_tm, rlen, 2, bit);
+        if (fp_cmp(fk_tm, rlen, fk_bm, lb) >= 0) {
+            rlen = fp_sub(fk_tm, rlen, fk_bm, lb);
+            q = 1;
+        }
+        qlen = fp_mul_small(fk_rm, qlen, 2, q);
+    }
+    if (rlen != 0) {
+        if (qlen == 0) {
+            fk_rm[0] = 0;
+            qlen = 1;
+        }
+        fk_rm[0] = fk_rm[0] | 1;
+    }
+    fk_pack(sa != sb, fk_rm, qlen, ea - eb - s, 1, rhi, rlo);
+}
+
+// a compared with b (doubles): -1, 0 or 1 as a is below, equal to or above b; 2 if one of them is a NaN
+int fk_compare(unsigned ahi, unsigned alo, unsigned bhi, unsigned blo) {
+    unsigned ma = ahi & 0x7FFFFFFF, mb = bhi & 0x7FFFFFFF;
+    int c;
+    if (ma > 0x7FF00000 || (ma == 0x7FF00000 && alo != 0)) return 2;
+    if (mb > 0x7FF00000 || (mb == 0x7FF00000 && blo != 0)) return 2;
+    if ((ma | alo | mb | blo) == 0) return 0;                       // -0 == +0
+    if ((ahi >> 31) != (bhi >> 31)) return (ahi >> 31) ? -1 : 1;
+    c = 0;
+    if (ma != mb) c = ma < mb ? -1 : 1;
+    else if (alo != blo) c = alo < blo ? -1 : 1;
+    return (ahi >> 31) ? -c : c;
+}
+
+// the 64-bit integer xhi:xlo (signed with sgn 1) as a double (dbl 1) or a float (dbl 0), rounded once
+void fk_from64(unsigned xhi, unsigned xlo, int sgn, int dbl, unsigned *rhi, unsigned *rlo) {
+    int neg = 0, len;
+    if (sgn && (xhi >> 31)) {
+        neg = 1;
+        xhi = ~xhi;
+        xlo = ~xlo + 1;
+        if (xlo == 0) xhi++;
+    }
+    len = fk_load64(fk_rm, xhi, xlo);
+    fk_pack(neg, fk_rm, len, 0, dbl, rhi, rlo);
+}
+
+void fk_from_i32(int x, unsigned *rhi, unsigned *rlo) {
+    fk_from64(x < 0 ? 0xFFFFFFFF : 0, (unsigned)x, 1, 1, rhi, rlo);
+}
+
+void fk_from_u32(unsigned x, unsigned *rhi, unsigned *rlo) {
+    fk_from64(0, x, 0, 1, rhi, rlo);
+}
+
+void fk_from_i64(unsigned xhi, unsigned xlo, unsigned *rhi, unsigned *rlo) {
+    fk_from64(xhi, xlo, 1, 1, rhi, rlo);
+}
+
+void fk_from_u64(unsigned xhi, unsigned xlo, unsigned *rhi, unsigned *rlo) {
+    fk_from64(xhi, xlo, 0, 1, rhi, rlo);
+}
+
+unsigned fk_from_i32f(int x) {
+    unsigned hi, lo;
+    fk_from64(x < 0 ? 0xFFFFFFFF : 0, (unsigned)x, 1, 0, &hi, &lo);
+    return lo;
+}
+
+unsigned fk_from_u32f(unsigned x) {
+    unsigned hi, lo;
+    fk_from64(0, x, 0, 0, &hi, &lo);
+    return lo;
+}
+
+unsigned fk_from_i64f(unsigned xhi, unsigned xlo) {
+    unsigned hi, lo;
+    fk_from64(xhi, xlo, 1, 0, &hi, &lo);
+    return lo;
+}
+
+unsigned fk_from_u64f(unsigned xhi, unsigned xlo) {
+    unsigned hi, lo;
+    fk_from64(xhi, xlo, 0, 0, &hi, &lo);
+    return lo;
+}
+
+// the double hi, lo as a float, rounded to nearest even (also into subnormals)
+unsigned fk_to_float(unsigned hi, unsigned lo) {
+    int c, len, e, sign;
+    unsigned rhi, rlo;
+    c = fk_unpack(hi, lo, 1, fk_rm, &len, &e, &sign);
+    if (c == FK_NAN) return (hi & 0x80000000) | 0x7FC00000 | ((hi & 0xFFFFF) << 3) | (lo >> 29);
+    if (c == FK_INF) return (hi & 0x80000000) | 0x7F800000;
+    fk_pack(sign, fk_rm, len, e, 0, &rhi, &rlo);
+    return rlo;
+}
+
+// the float f as a double (exact)
+void fk_from_float(unsigned f, unsigned *rhi, unsigned *rlo) {
+    int c, len, e, sign;
+    c = fk_unpack(0, f, 0, fk_rm, &len, &e, &sign);
+    *rlo = 0;
+    if (c == FK_NAN) {
+        *rhi = (f & 0x80000000) | 0x7FF80000 | ((f & 0x7FFFFF) >> 3);
+        *rlo = f << 29;
+        return;
+    }
+    if (c == FK_INF) {
+        *rhi = (f & 0x80000000) | 0x7FF00000;
+        return;
+    }
+    fk_pack(sign, fk_rm, len, e, 1, rhi, rlo);
+}
+
+// the double hi, lo toward zero as a 64-bit integer: *rhi, *rlo its magnitude, *neg its sign; 1 if it fits in 64
+// bits, 0 if not (or a NaN or an infinity)
+int fk_trunc64(unsigned hi, unsigned lo, unsigned *rhi, unsigned *rlo, int *neg) {
+    int c, len, e;
+    c = fk_unpack(hi, lo, 1, fk_rm, &len, &e, neg);
+    *rhi = 0;
+    *rlo = 0;
+    if (c == FK_NAN || c == FK_INF) return 0;
+    if (c == FK_ZERO) return 1;
+    if (e >= 0) {
+        if (fp_bitlen(fk_rm, len) + e > 64) return 0;
+        len = fp_shl(fk_rm, len, e);
+    } else {
+        len = fk_shr(fk_rm, len, -e);
+    }
+    fk_get64(fk_rm, len, rhi, rlo);
+    return 1;
+}
+
+// the double toward zero as a signed 64-bit integer (out of range: 0x8000000000000000)
+void fk_to_i64(unsigned hi, unsigned lo, unsigned *rhi, unsigned *rlo) {
+    unsigned mhi, mlo;
+    int neg;
+    int ok = fk_trunc64(hi, lo, &mhi, &mlo, &neg);
+    if (!ok || ((mhi >> 31) && !(neg && mhi == 0x80000000 && mlo == 0))) {
+        *rhi = 0x80000000;
+        *rlo = 0;
+        return;
+    }
+    if (neg) {
+        mhi = ~mhi;
+        mlo = ~mlo + 1;
+        if (mlo == 0) mhi++;
+    }
+    *rhi = mhi;
+    *rlo = mlo;
+}
+
+// the double toward zero as an unsigned 64-bit integer (below 2^63 as fk_to_i64, from 2^64 0x8000000000000000)
+void fk_to_u64(unsigned hi, unsigned lo, unsigned *rhi, unsigned *rlo) {
+    unsigned mhi, mlo;
+    int neg;
+    int ok = fk_trunc64(hi, lo, &mhi, &mlo, &neg);
+    if (ok && !neg && (mhi >> 31)) {
+        *rhi = mhi;
+        *rlo = mlo;
+        return;
+    }
+    fk_to_i64(hi, lo, rhi, rlo);
+}
+
+// the double toward zero as an int (out of range: 0x80000000)
+int fk_to_i32(unsigned hi, unsigned lo) {
+    unsigned mhi, mlo;
+    int neg;
+    int ok = fk_trunc64(hi, lo, &mhi, &mlo, &neg);
+    if (!ok || mhi != 0 || mlo > 0x80000000 || (mlo == 0x80000000 && !neg)) return (int)0x80000000;
+    return neg ? (int)(0 - mlo) : (int)mlo;
+}
+
+// the double toward zero as an unsigned (out of range: the low 32 bits of fk_to_i64)
+unsigned fk_to_u32(unsigned hi, unsigned lo) {
+    unsigned rhi, rlo;
+    fk_to_i64(hi, lo, &rhi, &rlo);
+    return rlo;
+}
+
+// the same for floats: each one goes through the double it is exactly
+unsigned fk_floatop(unsigned a, unsigned b, int op) {
+    unsigned ahi, alo, bhi, blo, rhi, rlo;
+    fk_from_float(a, &ahi, &alo);
+    fk_from_float(b, &bhi, &blo);
+    if (op == 0) fk_add(ahi, alo, bhi, blo, &rhi, &rlo);
+    else if (op == 1) fk_sub(ahi, alo, bhi, blo, &rhi, &rlo);
+    else if (op == 2) fk_mul(ahi, alo, bhi, blo, &rhi, &rlo);
+    else fk_div(ahi, alo, bhi, blo, &rhi, &rlo);
+    if (fk_compare(rhi, rlo, rhi, rlo) == 2) return 0xFFC00000;   // the default NaN of x86 as a float
+    return fk_to_float(rhi, rlo);
+}
+
+unsigned fk_addf(unsigned a, unsigned b) { return fk_floatop(a, b, 0); }
+unsigned fk_subf(unsigned a, unsigned b) { return fk_floatop(a, b, 1); }
+unsigned fk_mulf(unsigned a, unsigned b) { return fk_floatop(a, b, 2); }
+unsigned fk_divf(unsigned a, unsigned b) { return fk_floatop(a, b, 3); }
+
+int fk_comparef(unsigned a, unsigned b) {
+    unsigned ahi, alo, bhi, blo;
+    fk_from_float(a, &ahi, &alo);
+    fk_from_float(b, &bhi, &blo);
+    return fk_compare(ahi, alo, bhi, blo);
+}
+
+int fk_to_i32f(unsigned f) {
+    unsigned hi, lo;
+    fk_from_float(f, &hi, &lo);
+    return fk_to_i32(hi, lo);
+}
+
+unsigned fk_to_u32f(unsigned f) {
+    unsigned hi, lo;
+    fk_from_float(f, &hi, &lo);
+    return fk_to_u32(hi, lo);
+}
+
+void fk_to_i64f(unsigned f, unsigned *rhi, unsigned *rlo) {
+    unsigned hi, lo;
+    fk_from_float(f, &hi, &lo);
+    fk_to_i64(hi, lo, rhi, rlo);
+}
+
+void fk_to_u64f(unsigned f, unsigned *rhi, unsigned *rlo) {
+    unsigned hi, lo;
+    fk_from_float(f, &hi, &lo);
+    fk_to_u64(hi, lo, rhi, rlo);
+}
+
+// the end of a floating literal at source[i] (its digits, a . and its fraction, an exponent e or p; not its suffix),
+// or -1 when it is no floating literal (an integer: no . and no exponent)
+int float_end(int i) {
+    int j = i, hex = 0, dot = 0;
+    if (source[i] == '0' && (source[i + 1] == 'x' || source[i + 1] == 'X')) {
+        hex = 1;
+        j = i + 2;
+        while (is_hex(source[j])) j++;
+    } else {
+        while (is_digit(source[j])) j++;
+    }
+    if (source[j] == '.') {
+        dot = 1;
+        j++;
+        while ((hex && is_hex(source[j])) || (!hex && is_digit(source[j]))) j++;
+    }
+    int e = source[j];
+    if ((hex && (e == 'p' || e == 'P')) || (!hex && (e == 'e' || e == 'E'))) {
+        int k = j + 1;
+        if (source[k] == '+' || source[k] == '-') k++;
+        if (!is_digit(source[k])) return -1;
+        while (is_digit(source[k])) k++;
+        return k;
+    }
+    if (dot) return j;
+    return -1;
+}
+
+// a floating literal from source[i] to end (float_end), its suffix behind it: a token TK_FLOAT, value the bits of
+// the double (high its high word, wide 0) or of the float (with f or F: wide 1); the index behind it
+int lex_float(int i, int end, int line) {
+    if (!float_target())
+        fail(line, "float and double are on x86, x64, ARM64 and WebAssembly (not yet on ARM32 and the boards)");
+    int j = end, is_float = 0;
+    if (source[j] == 'f' || source[j] == 'F') {
+        is_float = 1;
+        j++;
+    } else if (source[j] == 'l' || source[j] == 'L') j++;      // long double: a double (parse_long)
+    if (is_name_char(source[j])) fail(line, "a letter right behind a number");
+    if (source[i] == '0' && (source[i + 1] == 'x' || source[i + 1] == 'X')) {
+        int k = i;
+        while (source[k] != 'p' && source[k] != 'P' && k < end) k++;
+        if (k == end) fail(line, "a hex floating number has an exponent: 0x1.8p3");
+    }
+    unsigned hi = 0, lo = 0;
+    int ok = 0;
+    if (is_float) ok = fp_to_float(source + i, end - i, &lo);
+    else ok = fp_to_double(source + i, end - i, &hi, &lo);
+    if (!ok) fail(line, "the floating number is not right");
+    add_tok(TK_FLOAT, line, lo, 0, 0);
+    toks[tok_count - 1].high = (int)hi;
+    toks[tok_count - 1].wide = is_float;
+    return j;
+}
+
 // a number at source[i]; the index behind it. On a target with long long a number has up to 64 bits (cbelle itself
 // has no long long: two words, v and high): one that does not fit in 32 bits is a long long (a decimal one, a hex one
 // up to 0x7FFFFFFFFFFFFFFF) or an unsigned long long (hex from 0x8000000000000000 on), as in C; LL or ULL behind it
@@ -1650,6 +2763,8 @@ int lex_char(int i, int line) {
 // long when it does not fit in 32 bits; its token has start 1 (a number has no text). L alone (also UL, LU) where long
 // has 32 bits: the number as without it.
 int lex_number(int i, int line) {
+    int fe = float_end(i);
+    if (fe >= 0) return lex_float(i, fe, line);
     unsigned v = 0, high = 0;
     int j = i, hex = 0, u = 0, ells = 0;
     // the suffix at the end of the name characters (u and l are no hex digits): U, L, LL in any order and case
@@ -1681,8 +2796,19 @@ int lex_number(int i, int line) {
         int n = j - i - 2;
         if (!wide_target() && (n == 0 || n > 8)) fail(line, "a hex number has 1 to 8 digits");
         if (n == 0 || n > 16) fail(line, "a hex number has 1 to 16 digits");
+    } else if (source[i] == '0' && is_digit(source[i + 1])) {
+        // an octal number (0666): its type as that of a hex number
+        hex = 1;
+        j = i + 1;
+        while (is_digit(source[j])) {
+            if (source[j] > '7') fail(line, "an octal number (0 in front) has the digits 0 to 7");
+            if ((high >> 29) != 0) fail(line, "the octal number is too large");
+            high = (high << 3) + (v >> 29);
+            v = v * 8 + (unsigned)(source[j] - '0');
+            j++;
+        }
+        if (!wide_target() && high != 0) fail(line, "the octal number is too large for 32 bits");
     } else {
-        if (source[i] == '0' && is_digit(source[i + 1])) fail(line, "a number does not start with 0 (no octal)");
         while (is_digit(source[j])) {
             int d = source[j] - '0';
             if (!wide_target()) {
@@ -1708,8 +2834,7 @@ int lex_number(int i, int line) {
     int w = 0;
     if (ells == 2) {
         if (!wide_target())
-            fail(line, "LL: long long is only on the targets of 64 bits (windows-x64, windows-arm64, linux-x64, "
-                       "linux-arm64, macos-x64, macos-arm64)");
+            fail(line, "LL: long long is on x86, x64, ARM64 and WebAssembly (not yet on ARM32 and the boards)");
         w = 1;
         if (u) w = 2;
     }
@@ -1735,7 +2860,7 @@ int lex_number(int i, int line) {
 
 // the place behind the spaces and tabs at source[i]
 int skip_blanks(int i) {
-    while (source[i] == ' ' || source[i] == '\t') i++;
+    while (source[i] == ' ' || source[i] == '\t' || source[i] == '\f' || source[i] == '\v') i++;
     return i;
 }
 
@@ -1821,12 +2946,13 @@ int stdarg = 0;
 // #include "name" or <name> (source[i] at the quote or the <). "name": the file next to the file of the line, else in
 // a folder of -I. <name>: a header of cBelle in the folder include of a folder of -I (lib/include); <stdarg.h> is
 // known without a file (as in every compiler: the arguments of ... are its own business). The file is lexed here, its
-// tokens in the place of the line, as C does. A file of the program that is there already is an error: C would get
-// its definitions twice. A header and the files it brings are read once; again they are left out, as the guards of a
-// header do in C. The index behind the line.
+// tokens in the place of the line, as C does; again it is read again, as in C (its guard #ifndef leaves it out, or a
+// list of X macros gets other values), also inside { } of a struct, an enum or a value (not in the body of a
+// function: the map has one file for each). A file with #pragma once, a header and the files it brings are read
+// once; again they are left out, as the guards of a header do in C. The index behind the line.
 int lex_include(int i, int line) {
     // (inside a function its lines would be of two files: the map has one file for each function)
-    if (lex_depth > 0) fail(line, "#include stands at the top level, not inside { }");
+    if (lex_in_body) fail(line, "#include stands outside of the body of a function (the map has one file for each)");
     int header = source[i] == '<';
     if (!header && source[i] != '"')
         fail(line, "#include: the name in quotes (#include \"file\") or in <> (#include <stdio.h>)");
@@ -1851,13 +2977,9 @@ int lex_include(int i, int line) {
     for (int t = -1 + header; f < 0 && t < include_dir_count; t++) {
         include_path(t, parent, start, stop, header);
         for (int k = 0; k < file_count; k++) {
-            if (same_name(path_text, file_text + files[k].name)) {
-                if (header || files[parent].library || files[k].library) return i;
-                msg_start();
-                for (int m = start; m < stop; m++) msg_char(source[m]);
-                msg_str(" is included twice (C would have its definitions twice)");
-                fail(line, message);
-            }
+            if (same_name(path_text, file_text + files[k].name) &&
+                (header || files[parent].library || files[k].library || files[k].once))
+                return i;
         }
         f = read_into_source(path_text);
     }
@@ -1871,7 +2993,10 @@ int lex_include(int i, int line) {
         fail(line, message);
     }
     files[f].library = header || files[parent].library;
+    if (include_depth >= 64) fail(line, "#include inside 64 others (a file that includes itself?)");
+    include_depth++;
     lex_file(f);
+    include_depth--;
     return i;
 }
 
@@ -1879,6 +3004,16 @@ int lex_include(int i, int line) {
 // the comment); else the message msg
 int directive_end(int i, int line, const char *msg) {
     i = skip_blanks(i);
+    while (source[i] == '/' && source[i + 1] == '*') {
+        // a comment /* */ (one that goes on below: the lexer reads it)
+        int k = i + 2;
+        while (source[k] != 0 && !(source[k] == '*' && source[k + 1] == '/')) {
+            if (source[k] == '\n' || source[k] == '\r') return i;
+            k++;
+        }
+        if (source[k] == 0) return i;
+        i = skip_blanks(k + 2);
+    }
     if (source[i] == '/' && source[i + 1] == '/') return i;
     if (source[i] != 0 && source[i] != '\n' && source[i] != '\r') fail(line, msg);
     return i;
@@ -1924,6 +3059,171 @@ int lex_subsystem(int i, int line) {
     return directive_end(i, line, "more text behind the #pragma");
 }
 
+// The resources of a program for Windows (#pragma resource): data Windows reads from the exe itself. Each one has a
+// type (3 an image of an icon, 14 a group of icons, 24 the manifest) and a number; they are kept in the order of type
+// and number (the order of the table in the exe), their bytes one behind the other in res_data.
+struct resource {
+    int type;
+    int id;
+    int start;          // the place of its bytes in res_data
+    int length;
+};
+struct resource *resources = 0;
+int resource_count = 0, resource_line = 0, icon_images = 0, icon_groups = 0;
+char *res_data = 0;
+int res_data_length = 0;
+
+void add_resource(int type, int id, int start, int length, int line) {
+    int at = resource_count;
+    for (int r = resource_count - 1; r >= 0; r--) {
+        if (resources[r].type == type && resources[r].id == id)
+            fail(line, "#pragma resource: there is one of this kind with this number already");
+        if (resources[r].type > type || (resources[r].type == type && resources[r].id > id)) at = r;
+    }
+    resources = (struct resource *)ensure_room((char *)resources, resource_count, sizeof(struct resource));
+    for (int r = resource_count; r > at; r--) resources[r] = resources[r - 1];
+    resources[at].type = type;
+    resources[at].id = id;
+    resources[at].start = start;
+    resources[at].length = length;
+    resource_count++;
+}
+
+void res_byte(int c) {
+    res_data = ensure_room_byte(res_data, res_data_length);
+    res_data[res_data_length] = c;
+    res_data_length++;
+}
+
+void res_str(const char *s) {
+    for (int i = 0; s[i] != 0; i++) res_byte(s[i]);
+}
+
+int res_u16(int p) {
+    return (res_data[p] & 255) | ((res_data[p + 1] & 255) << 8);
+}
+
+int res_u32(int p) {
+    return res_u16(p) | (res_u16(p + 2) << 16);
+}
+
+// the file named in quotes at source[i], next to the file of the line, onto the end of res_data (its start is
+// res_file_start); the index behind the closing quote
+int res_file_start = 0;
+
+int resource_file(int i, int line) {
+    if (source[i] != '"')
+        fail(line, "#pragma resource: the name of the file in quotes (#pragma resource icon \"app.ico\")");
+    int start = i + 1;
+    i = start;
+    while (source[i] != '"') {
+        if (source[i] == 0 || source[i] == '\n' || source[i] == '\r')
+            fail(line, "#pragma resource: the name has no end");
+        i++;
+    }
+    if (i - start >= NAME_ROOM - 10) fail(line, "#pragma resource: the name is too long");
+    include_path(-1, line >> LINE_BITS, start, i, 0);
+    unsigned h = sys_open(path_text, 0);
+    if (h == INVALID_HANDLE) {
+        msg_start();
+        msg_str("#pragma resource: ");
+        for (int k = start; k < i; k++) msg_char(source[k]);
+        msg_str(" not found");
+        fail(line, message);
+    }
+    res_file_start = res_data_length;
+    while (1) {
+        res_data = grow_bytes(res_data, res_data_length + 65536);
+        int n = sys_read(h, res_data + res_data_length, 65536);
+        if (n < 0) file_error(path_text, "cannot be read");
+        if (n == 0) break;
+        res_data_length += n;
+    }
+    sys_close(h);
+    return i + 1;
+}
+
+// An icon file (.ico): 6 bytes (0, type 1, the number of images), then 16 bytes for each image (width, height,
+// colors, 0, planes, bits per pixel, its size, its place in the file), then the images. In the exe each image is a
+// resource of type 3 of its own, and the group (type 14) is the same list with the number of the image in place of
+// its place in the file (14 bytes each). The group with the smallest number is the icon of the exe.
+void resource_icon(int id, int line) {
+    int f = res_file_start, length = res_data_length - f;
+    int n = 0;
+    if (length >= 6) n = res_u16(f + 4);
+    if (length < 6 || res_u16(f) != 0 || res_u16(f + 2) != 1 || n == 0 || 6 + 16 * n > length)
+        fail(line, "#pragma resource icon: not an icon file (.ico)");
+    for (int k = 0; k < n; k++) {
+        int e = f + 6 + 16 * k, size = res_u32(e + 8), place = res_u32(e + 12);
+        if (size <= 0 || place < 6 + 16 * n || place > length || size > length - place)
+            fail(line, "#pragma resource icon: an image of the icon file lies outside of it");
+    }
+    int group = res_data_length;
+    for (int k = 0; k < 6; k++) res_byte(res_data[f + k]);
+    for (int k = 0; k < n; k++) {
+        int e = f + 6 + 16 * k;
+        for (int b = 0; b < 12; b++) res_byte(res_data[e + b]);
+        icon_images++;
+        res_byte(icon_images & 255);
+        res_byte(icon_images >> 8);
+        add_resource(3, icon_images, f + res_u32(e + 12), res_u32(e + 8), line);
+    }
+    add_resource(14, id, group, 6 + 14 * n, line);
+}
+
+// The manifest of cbelle: the controls of Windows in their look of today (Common Controls 6), started as the user
+// who starts it (without the question for an administrator Windows asks for a name like setup.exe)
+const char *default_manifest =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n"
+    "<assembly xmlns=\"urn:schemas-microsoft-com:asm.v1\" manifestVersion=\"1.0\">\r\n"
+    "  <dependency>\r\n"
+    "    <dependentAssembly>\r\n"
+    "      <assemblyIdentity type=\"win32\" name=\"Microsoft.Windows.Common-Controls\" version=\"6.0.0.0\"\r\n"
+    "        processorArchitecture=\"*\" publicKeyToken=\"6595b64144ccf1df\" language=\"*\"/>\r\n"
+    "    </dependentAssembly>\r\n"
+    "  </dependency>\r\n"
+    "  <trustInfo xmlns=\"urn:schemas-microsoft-com:asm.v3\">\r\n"
+    "    <security>\r\n"
+    "      <requestedPrivileges>\r\n"
+    "        <requestedExecutionLevel level=\"asInvoker\" uiAccess=\"false\"/>\r\n"
+    "      </requestedPrivileges>\r\n"
+    "    </security>\r\n"
+    "  </trustInfo>\r\n"
+    "</assembly>\r\n";
+
+// "#pragma resource icon [<number>] "file.ico"" (the first group has number 1 unless named: LoadIconA(instance,
+// MAKEINTRESOURCE(1))) or "#pragma resource manifest ["file"]" (without a file the one of cbelle; number 1, in a DLL
+// 2, as Windows looks for them). The index behind the line.
+int lex_resource(int i, int line) {
+    if (lex_depth > 0) fail(line, "#pragma resource stands at the top level, not in a function");
+    resource_line = line;
+    if (source_word(i, "icon")) {
+        i = skip_blanks(i + 4);
+        int id = icon_groups + 1;
+        if (is_digit(source[i])) {
+            id = 0;
+            while (is_digit(source[i])) {
+                id = id * 10 + source[i] - '0';
+                if (id > 65535) fail(line, "#pragma resource icon: the number is from 1 to 65535");
+                i++;
+            }
+            if (id == 0) fail(line, "#pragma resource icon: the number is from 1 to 65535");
+            i = skip_blanks(i);
+        }
+        icon_groups++;
+        i = resource_file(i, line);
+        resource_icon(id, line);
+    } else if (source_word(i, "manifest")) {
+        i = skip_blanks(i + 8);
+        int start = res_data_length;
+        if (source[i] == '"') i = resource_file(i, line);
+        else res_str(default_manifest);
+        if (res_data_length == start) fail(line, "#pragma resource manifest: the file is empty");
+        add_resource(24, 1, start, res_data_length - start, line);
+    } else fail(line, "#pragma resource icon \"file.ico\" or #pragma resource manifest [\"file\"]");
+    return directive_end(i, line, "more text behind the #pragma");
+}
+
 // "#pragma at <address>": a token TK_AT, its value the address; the function declared right below it is one of the
 // board at that address (the console of the Pico: put_char at 0x20039E20). The index behind the line.
 int lex_at(int i, int line) {
@@ -1934,12 +3234,12 @@ int lex_at(int i, int line) {
     return directive_end(i, line, "more text behind the #pragma");
 }
 
-// The switches: "#define NAME" (a name for #ifdef), "#ifdef NAME", "#ifndef NAME", "#else", "#endif"; and
-// "#define NAME value": the name stands for the tokens of the value from there on (as in C; no parameters). A group
+// The switches: "#define NAME" (a name for #ifdef), "#ifdef NAME", "#ifndef NAME", "#else", "#endif"; and "#define NAME
+// value": the name stands for the tokens of the value from there on (as in C; with parameters a macro, below). A group
 // the condition leaves out is not read, only its comments, strings and lines with # (an #ifdef in it, its #else and
 // #endif); its lines count. An #ifdef has its #endif in its own file. The names of the program (their text in the
-// source) are in define_start and define_length, their values in define_value .. define_value_end (start -1: none),
-// the open #ifdef in conds; cond_skip: the depth of the #ifdef whose group is left out (0: none), cond_base: the open
+// source) are in define_start and define_length, their values in define_value .. define_value_end (start -1: none), the
+// open #ifdef in conds; cond_skip: the depth of the #ifdef whose group is left out (0: none), cond_base: the open
 // #ifdef of the files around the one the lexer reads; define_values: the number of names with a value, define_depth:
 // the values being read inside each other.
 enum { COND_ROOM = 32, DEFINE_DEPTH = 16 };
@@ -1951,6 +3251,14 @@ struct cond conds[COND_ROOM];
 int cond_count = 0, cond_skip = 0, cond_base = 0;
 int *define_start = 0, *define_length = 0, *define_value = 0, *define_value_end = 0;
 int define_count = 0, define_values = 0, define_depth = 0;
+// A #define with parameters (a macro, #define MAX(a, b) ((a) > (b) ? (a) : (b))): define_params[d] the number of its
+// parameters (-1: a name without them), define_first[d] the first one in macro_param_start and macro_param_length
+// (their text in the source), define_varargs[d] 1 with ... behind them (__VA_ARGS__), define_active[d] 1 while its
+// text is read (its name there stays a name, as in C); define_funcs: the number of macros. pp_lines: the line ends
+// the lexer read below lex_file (a #define over lines with \, the arguments of a macro over lines), which counts them.
+int *define_params = 0, *define_first = 0, *define_varargs = 0, *define_active = 0;
+int *macro_param_start = 0, *macro_param_length = 0;
+int define_funcs = 0, define_empty = 0, macro_param_count = 0, pp_lines = 0;  // define_empty: #define NAME alone
 
 // the n characters at s are the text w
 int name_is(char *s, int n, const char *w) {
@@ -2005,16 +3313,86 @@ int directive_name(int i, int line, const char *msg) {
     return i;
 }
 
+// a line end at source[i] (\n, \r\n or \r alone)
+int line_end_at(int i) {
+    return source[i] == '\n' || source[i] == '\r';
+}
+
+// the index behind the line end at source[i]
+int behind_line_end(int i) {
+    if (source[i] == '\r' && source[i + 1] == '\n') return i + 2;
+    return i + 1;
+}
+
+// The parameters of a macro, source[i] behind the "(" of "#define NAME(": names (none: "()"), the last one may be
+// "..."; each onto macro_param_start and macro_param_length, their number into *count, *varargs 1 with "...". The
+// index behind the ")".
+int macro_params(int i, int line, int *count, int *varargs) {
+    int first = macro_param_count;
+    *count = 0;
+    *varargs = 0;
+    i = skip_blanks(i);
+    if (source[i] == ')') return i + 1;
+    while (1) {
+        if (source[i] == '.' && source[i + 1] == '.' && source[i + 2] == '.') {
+            *varargs = 1;
+            i = skip_blanks(i + 3);
+            if (source[i] != ')') fail(line, "... is the last parameter of a macro: #define LOG(f, ...)");
+            return i + 1;
+        }
+        if (!is_alpha(source[i])) fail(line, "a parameter of a macro is a name: #define MAX(a, b) ...");
+        int e = i;
+        while (is_name_char(source[e])) e++;
+        for (int p = first; p < macro_param_count; p++) {
+            if (macro_param_length[p] == e - i && same_chars(source + macro_param_start[p], source + i, e - i))
+                fail(line, "a parameter of a macro twice");
+        }
+        macro_param_start = ensure_room_int(macro_param_start, macro_param_count);
+        macro_param_length = ensure_room_int(macro_param_length, macro_param_count);
+        macro_param_start[macro_param_count] = i;
+        macro_param_length[macro_param_count] = e - i;
+        macro_param_count++;
+        *count = *count + 1;
+        i = skip_blanks(e);
+        if (source[i] == ')') return i + 1;
+        if (source[i] != ',') fail(line, "\",\" or \")\" expected between the parameters of a macro");
+        i = skip_blanks(i + 1);
+    }
+    return i;
+}
+
+// "#undef NAME" (source[i] at the name): from here on the name is not defined (a name it does not know: nothing, as
+// in C). The index behind the line.
+int lex_undef(int i, int line) {
+    int stop = directive_name(i, line, "#undef needs a name: #undef MAX");
+    if (predefined(source + i, stop - i)) fail(line, "cbelle defines this name itself: #undef does not take it");
+    int d = find_define(i, stop - i);
+    if (d >= 0) {
+        if (define_params[d] >= 0) define_funcs--;
+        else if (define_value[d] >= 0) define_values--;
+        else define_empty--;
+        define_length[d] = 0;               // find_define finds it no more (a name has a length)
+    }
+    return directive_end(stop, line, "more text behind #undef NAME");
+}
+
 // "#define NAME" or "#define NAME value" (source[i] at the name): it is defined from here on. The value goes up to
 // the end of the line or a comment // (a /* */ inside the line is skipped; one that goes on below ends it). The same
-// #define twice is allowed, as in C; another value for a name is an error (there is no #undef), and so is a value
-// for a name of cbelle. The index behind the value.
+// #define twice is allowed, as in C; another value for a name is an error (#undef first), and so is a value for a
+// name of cbelle. The index behind the value.
 int lex_define(int i, int line) {
     int stop = directive_name(i, line, "#define needs a name: #define FAST");
-    if (source[stop] == '(') fail(line, "#define with parameters: there are no macros (a function instead)");
-    int value = skip_blanks(stop), end = value, last = value;
+    int params = -1, first = macro_param_count, varargs = 0, after = stop;
+    if (source[stop] == '(') after = macro_params(stop + 1, line, &params, &varargs);
+    int value = skip_blanks(after), end = value, last = value;
     while (source[end] != 0 && source[end] != '\n' && source[end] != '\r') {
         int c = source[end];
+        if (c == '\\' && line_end_at(end + 1)) {
+            // \ at the end of the line: the value goes on in the next one
+            end = behind_line_end(end + 1);
+            pp_lines++;
+            continue;
+        }
         if (c == '/' && source[end + 1] == '/') break;
         if (c == '/' && source[end + 1] == '*') {
             int k = end + 2;
@@ -2038,30 +3416,50 @@ int lex_define(int i, int line) {
             last = end;
         }
     }
-    if (value == stop && last > value) fail(line, "#define NAME value: a blank between the name and the value");
+    if (params < 0 && value == stop && last > value)
+        fail(line, "#define NAME value: a blank between the name and the value");
     if (predefined(source + i, stop - i)) {
         if (last > value) fail(line, "cbelle defines this name itself, without a value");
         return end;
     }
     int d = find_define(i, stop - i);
     if (d >= 0) {
-        int n = define_value[d] < 0 ? 0 : define_value_end[d] - define_value[d];
-        if (n != last - value || (n > 0 && !same_chars(source + define_value[d], source + value, n)))
-            fail(line, "a second #define of the name with another value (there is no #undef)");
+        // the same #define again (a macro: its parameters and its text the same)
+        int from = stop, old = define_start[d] + define_length[d];
+        if (params < 0) from = value;
+        if (define_params[d] < 0) old = define_value[d];
+        int n = old < 0 ? 0 : define_value_end[d] - old;
+        if ((params < 0) != (define_params[d] < 0) || n != last - from ||
+            (n > 0 && !same_chars(source + old, source + from, n)))
+            fail(line, "a second #define of the name with another value (#undef NAME first)");
+        macro_param_count = first;
         return end;
     }
     define_start = ensure_room_int(define_start, define_count);
     define_length = ensure_room_int(define_length, define_count);
     define_value = ensure_room_int(define_value, define_count);
     define_value_end = ensure_room_int(define_value_end, define_count);
+    define_params = ensure_room_int(define_params, define_count);
+    define_first = ensure_room_int(define_first, define_count);
+    define_varargs = ensure_room_int(define_varargs, define_count);
+    define_active = ensure_room_int(define_active, define_count);
     define_start[define_count] = i;
     define_length[define_count] = stop - i;
     define_value[define_count] = -1;
-    if (last > value) {
+    define_params[define_count] = params;
+    define_first[define_count] = first;
+    define_varargs[define_count] = varargs;
+    define_active[define_count] = 0;
+    if (params >= 0) {
+        // a macro: its text (perhaps none) is read at each call
+        define_value[define_count] = value;
+        define_value_end[define_count] = last;
+        define_funcs++;
+    } else if (last > value) {
         define_value[define_count] = value;
         define_value_end[define_count] = last;
         define_values++;
-    }
+    } else define_empty++;
     define_count++;
     return end;
 }
@@ -2126,7 +3524,13 @@ void pp_blanks() {
             pp_frames--;
             pp_at = pp_back[pp_frames];
             pp_end = pp_stop[pp_frames];
-        } else if (source[pp_at] == ' ' || source[pp_at] == '\t') pp_at++;
+        } else if (source[pp_at] == ' ' || source[pp_at] == '\t' || source[pp_at] == '\f' || source[pp_at] == '\v')
+            pp_at++;
+        else if (source[pp_at] == '\\' && line_end_at(pp_at + 1)) {
+            // \ at the end of the line: the condition goes on in the next one (counted when it is the #if line)
+            pp_at = behind_line_end(pp_at + 1);
+            if (pp_end < 0) pp_lines++;
+        }
         else if (source[pp_at] == '/' && source[pp_at + 1] == '*') {
             int k = pp_at + 2;
             while (source[k] != 0 && source[k] != '\n' && source[k] != '\r'
@@ -2151,6 +3555,8 @@ void pp_next(int expand) {
         while (is_name_char(source[pp_at])) pp_at++;
         pp_length = pp_at - pp_start;
         int d = find_define(pp_start, pp_length);
+        if (expand && d >= 0 && define_params[d] >= 0)
+            fail(pp_line, "#if: a macro with parameters is not there in #if");
         if (expand && d >= 0 && define_value[d] >= 0) {
             if (pp_frames >= DEFINE_DEPTH) fail(pp_line, "#if: the values of #define inside 16 others");
             pp_back[pp_frames] = pp_at;
@@ -2383,13 +3789,15 @@ int lex_elif(int i, int line) {
 // A line with # (the # at source[i], at the start of its line): #include "file" (lex_include), the switches #define,
 // #if, #elif, #ifdef, #ifndef, #else, #endif, "#pragma target <board>" (lex_target), "#pragma at <address>" (lex_at), or
 // "#pragma import <file> [cdecl]": a token TK_PRAGMA, its text the name of the file, its value 1 with cdecl. C ignores
-// a #pragma it does not know, so the program stays C. Every other line with # is an error: there is no preprocessor.
+// a #pragma it does not know, so the program stays C; cbelle leaves out one it does not know as well (a warning, as
+// gcc -Wall gives), but not #pragma pack (without it a struct would have another layout). #pragma once: the file is
+// read once. #error ends the translation with its text, #warning gives it as a warning. Every other line with # is an
+// error.
 // In a group an #ifdef leaves out only the switches #if, #elif, #ifdef, #ifndef, #else, #endif count. The index behind the line,
 // or behind the # in a group that is left out.
 int lex_directive(int i, int line) {
-    const char *form = "no preprocessor: of the lines with # only #include \"file\" and <header>, #define, "
-                       "#if, #elif, #ifdef, #ifndef, #else, #endif and #pragma import, target, at, subsystem, dll, "
-                       "export";
+    const char *form = "no preprocessor: of the lines with # only #include \"file\" and <header>, #define, #undef, "
+                       "#if, #elif, #ifdef, #ifndef, #else, #endif, #error, #warning and #pragma";
     for (int b = i - 1; b >= files[line >> LINE_BITS].start && source[b] != '\n' && source[b] != '\r'; b--) {
         if (source[b] != ' ' && source[b] != '\t') {
             if (cond_skip > 0) return i + 1;
@@ -2405,12 +3813,24 @@ int lex_directive(int i, int line) {
     if (source_word(i, "endif")) return lex_else_endif(i + 5, line, 1);
     if (cond_skip > 0) return i;
     if (source_word(i, "define")) return lex_define(skip_blanks(i + 6), line);
+    if (source_word(i, "undef")) return lex_undef(skip_blanks(i + 5), line);
     if (source_word(i, "include")) return lex_include(skip_blanks(i + 7), line);
+    if (source_word(i, "error") || source_word(i, "warning")) {
+        // #error text: the translation ends with it; #warning text: a warning (as gcc)
+        int w = source_word(i, "warning"), k = skip_blanks(i + 5 + 2 * w);
+        msg_start();
+        msg_str(w ? "#warning " : "#error ");
+        while (source[k] != 0 && source[k] != '\n' && source[k] != '\r') msg_char(source[k++]);
+        if (!w) fail(line, message);
+        warn(line, message);
+        return k;
+    }
     if (!source_word(i, "pragma")) fail(line, form);
     i = skip_blanks(i + 6);
     if (source_word(i, "target")) return lex_target(skip_blanks(i + 6), line);
     if (source_word(i, "at")) return lex_at(skip_blanks(i + 2), line);
     if (source_word(i, "subsystem")) return lex_subsystem(skip_blanks(i + 9), line);
+    if (source_word(i, "resource")) return lex_resource(skip_blanks(i + 8), line);
     if (source_word(i, "dll")) {
         make_dll = 1;
         dll_line = line;
@@ -2420,7 +3840,24 @@ int lex_directive(int i, int line) {
         add_text_tok(TK_EXPORT, line, i, i + 6);
         return directive_end(i + 6, line, "more text behind the #pragma");
     }
-    if (!source_word(i, "import")) fail(line, form);
+    if (source_word(i, "once")) {
+        files[line >> LINE_BITS].once = 1;
+        return directive_end(i + 4, line, "more text behind #pragma once");
+    }
+    if (source_word(i, "pack"))
+        fail(line, "#pragma pack is not there yet (cbelle lays a struct out as C does without it)");
+    if (!source_word(i, "import")) {
+        // a #pragma cbelle does not know is left out, as C does (gcc -Wall warns about it)
+        int k = i;
+        while (is_name_char(source[k])) k++;
+        msg_start();
+        msg_str("#pragma ");
+        for (int m = i; m < k; m++) msg_char(source[m]);
+        msg_str(" is not known to cbelle: left out");
+        warn(line, message);
+        while (source[k] != 0 && source[k] != '\n' && source[k] != '\r') k++;
+        return k;
+    }
     i = skip_blanks(i + 6);
     int start = i;
     while (source[i] != 0 && source[i] != ' ' && source[i] != '\t' && source[i] != '\n' && source[i] != '\r') i++;
@@ -2431,12 +3868,11 @@ int lex_directive(int i, int line) {
         toks[tok_count - 1].value = 1;
         i = skip_blanks(i + 5);
     }
-    if (source[i] == '/' && source[i + 1] == '/') return i;
-    if (source[i] != 0 && source[i] != '\n' && source[i] != '\r') fail(line, form);
-    return i;
+    return directive_end(i, line, "#pragma import <file> [cdecl]: more text behind it");
 }
 
 void lex_value(int d, int line);
+int macro_call(int d, int j, int line);
 
 // The token at source[i] (a name, a number, a character, a string or an operator), of the line; the index behind
 // it. C's const only forbids writing: the word is left out, as inline, register and volatile (hints to a compiler
@@ -2444,27 +3880,61 @@ void lex_value(int d, int line);
 // program is one file for C as well); in a function it stays: the parser makes a global with a local name
 // (static_declaration).
 // A name with a #define value: the tokens of the value instead.
+// "( __stdcall *" (CALLBACK of windows.h in a pointer to a function): __stdcall is left out, its "*" has the value 1
+int stdcall_star = 0;
+// WinMain and main in the program (lex_win_main): the line of the first WinMain, -1; a main
+int winmain_line = -1, main_seen = 0;
+
 int lex_token(int i, int line) {
     int c = source[i];
     if (is_alpha(c)) {
         int j = i;
         while (is_name_char(source[j])) j++;
         int n = j - i;
+        if (stdcall_star) fail(line, "__stdcall in brackets stands in front of the *: LRESULT (__stdcall *f)(...)");
+        if (n == 9 && same_chars(source + i, "__stdcall", 9) && tok_count > 0 && tok_is(tok_count - 1, "(")) {
+            stdcall_star = 1;
+            return j;
+        }
+        if (n == 7 && winmain_line < 0 && same_chars(source + i, "WinMain", 7)) winmain_line = line;
+        if (n == 4 && same_chars(source + i, "main", 4)) main_seen = 1;
         if (n == 5 && same_chars(source + i, "const", 5)) return j;
         if (n == 6 && same_chars(source + i, "inline", 6)) return j;
         if (n == 8 && (same_chars(source + i, "register", 8) || same_chars(source + i, "volatile", 8))) return j;
         if (n == 6 && lex_depth == 0 && same_chars(source + i, "static", 6)) return j;
-        if (define_values > 0) {
+        if (n == 8 && same_chars(source + i, "__LINE__", 8)) {
+            // the number of the line, the name of the file as a string, as C has them (G5)
+            add_tok(TK_NUMBER, line, (unsigned)(line & LINE_MASK), 0, 0);
+            return j;
+        }
+        if (n == 8 && same_chars(source + i, "__FILE__", 8)) {
+            int p = pool_length;
+            char *name = file_text + files[line >> LINE_BITS].name;
+            for (int z = 0; name[z] != 0; z++) pool_add(name[z]);
+            add_tok(TK_STRING, line, 0, p, pool_length - p);
+            return j;
+        }
+        if (define_values > 0 || define_funcs > 0 || define_empty > 0) {
             int d = find_define(i, n);
-            if (d >= 0 && define_value[d] >= 0) {
-                lex_value(d, line);
-                return j;
-            }
+            if (d >= 0 && define_params[d] >= 0) {
+                // a macro: with "(" behind it a call (its text instead), else a name (as in C)
+                if (!define_active[d]) {
+                    int k = macro_call(d, j, line);
+                    if (k >= 0) return k;
+                }
+            } else if (d >= 0 && define_value[d] >= 0) {
+                // a name inside its own value stays a name, as in C (#define snprintf _snprintf with
+                // #define _snprintf snprintf gives snprintf)
+                if (!define_active[d]) {
+                    lex_value(d, line);
+                    return j;
+                }
+            } else if (d >= 0) return j;    // #define WINAPI alone: the name stands for nothing, as in C
         }
         add_text_tok(TK_NAME, line, i, j);
         return j;
     }
-    if (is_digit(c)) return lex_number(i, line);
+    if (is_digit(c) || (c == '.' && is_digit(source[i + 1]))) return lex_number(i, line);
     if (c == '\'') {
         int p = pool_length;
         if (source[i + 1] == '\'') fail(line, "an empty character");
@@ -2495,26 +3965,411 @@ int lex_token(int i, int line) {
         fail(line, message);
     }
     add_text_tok(TK_OP, line, i, i + n);
-    if (c == '{') lex_depth++;
-    else if (c == '}') lex_depth--;
+    if (stdcall_star) {
+        if (n != 1 || c != '*')
+            fail(line, "__stdcall in brackets stands in front of the *: LRESULT (__stdcall *f)(...)");
+        toks[tok_count - 1].value = 1;
+        stdcall_star = 0;
+    }
+    if (c == '{') {
+        // a { at the top level behind a ) starts the body of a function (a struct, enum or value has none there)
+        if (lex_depth == 0 && tok_count >= 2 && toks[tok_count - 2].kind == TK_OP && tok_is(tok_count - 2, ")"))
+            lex_in_body = 1;
+        lex_depth++;
+    } else if (c == '}') {
+        lex_depth--;
+        if (lex_depth == 0) lex_in_body = 0;
+    }
     return i + n;
 }
 
 // the tokens of the value of #define d (source[define_value[d] .. define_value_end[d] - 1]; a /* */ in it is
-// skipped) in the place of its name, of the line of the name
+// skipped) in the place of its name, of the line of the name; its name in it stays a name (define_active)
 void lex_value(int d, int line) {
-    if (define_depth == DEFINE_DEPTH) fail(line, "a #define whose value leads back to its name");
+    if (define_depth == DEFINE_DEPTH) fail(line, "a #define whose value has values inside 16 others");
     define_depth++;
+    define_active[d] = 1;
     int i = define_value[d], end = define_value_end[d];
     while (i < end) {
         if (source[i] == ' ' || source[i] == '\t') i++;
+        else if (source[i] == '\\' && line_end_at(i + 1)) i = behind_line_end(i + 1);
         else if (source[i] == '/' && source[i + 1] == '*') {
             i += 2;
             while (source[i] != '*' || source[i + 1] != '/') i++;
             i += 2;
         } else i = lex_token(i, line);
     }
+    define_active[d] = 0;
     define_depth--;
+}
+
+// ---------- macros with parameters ----------
+// A call of a macro, NAME(a, b): its arguments are the text between the "(" and the ")" that closes it, split at
+// the commas outside ( ) (mac_arg_s .. mac_arg_e in the source; a string may hold a comma). The text of the macro with
+// them in the place of its parameters goes behind the files in source (macro_text) and is read in the place of the
+// call, as lex_value reads a value: the macros in it are called there, their arguments taken from that text, the
+// macro itself not (define_active). As in C an argument is expanded first (expand_text: the macros in it called, as
+// text) unless # or ## stands beside its parameter; a name that is not expanded there because its macro is being
+// expanded gets the byte 1 in front: it stays a name (C's "painted blue"). The byte 2 keeps two pieces apart (around
+// an argument, - x with x = -1 is - -1, not --1) as a blank does, but # leaves it out (as C keeps tokens apart).
+enum { MACRO_ARGS = 64, MACRO_ARG_ROOM = 1024 };
+int mac_arg_s[MACRO_ARG_ROOM], mac_arg_e[MACRO_ARG_ROOM], mac_arg_top;
+
+// a byte onto the end of source (the text of a macro)
+void src_add(int c) {
+    if (source_length + 8 > source_room) {
+        source_room = 2 * source_length + 64;
+        source = grow_bytes(source, source_room);
+    }
+    source[source_length] = (char)c;
+    source_length++;
+}
+
+// the index behind the string or character that starts at source[i] (its quote), in the line of the macro
+int skip_quoted(int i, int line) {
+    int q = source[i];
+    i++;
+    while (source[i] != q) {
+        if (source[i] == 0 || line_end_at(i)) fail(line, "a string or a character in the call of a macro has no end");
+        if (source[i] == '\\') i++;
+        i++;
+    }
+    return i + 1;
+}
+
+// the index behind the comment /* */ at source[i]; its line ends onto *lines
+int skip_block_comment(int i, int line, int *lines) {
+    i += 2;
+    while (!(source[i] == '*' && source[i + 1] == '/')) {
+        if (source[i] == 0) fail(line, "the comment has no end");
+        if (source[i] == '\n' || (source[i] == '\r' && source[i + 1] != '\n')) *lines = *lines + 1;
+        i++;
+    }
+    return i + 2;
+}
+
+// the start of a message with the name of macro d
+void msg_macro(int d) {
+    msg_start();
+    for (int z = 0; z < define_length[d]; z++) msg_char(source[define_start[d] + z]);
+}
+
+// the parameter of macro d named by the n characters at source[i]: its number, the number of parameters for
+// __VA_ARGS__ (behind ...), -1 for another name
+int macro_param(int d, int i, int n) {
+    for (int p = 0; p < define_params[d]; p++) {
+        int k = define_first[d] + p;
+        if (macro_param_length[k] == n && same_chars(source + macro_param_start[k], source + i, n)) return p;
+    }
+    if (define_varargs[d] && n == 11 && same_chars(source + i, "__VA_ARGS__", 11)) return define_params[d];
+    return -1;
+}
+
+// a blank or the byte 2 at source[i] (in the text of a macro)
+int macro_blank(int i) {
+    return source[i] == ' ' || source[i] == '\t' || source[i] == 2 || line_end_at(i);
+}
+
+// the text source[s .. e - 1] of an argument onto the end of source, without the blanks around it; a comment and a
+// line end become a blank. As a string (stringify 1, # in front of a parameter): in quotes, the blanks inside as one,
+// a " and a \ of a string or a character in it with a \ in front, as C does.
+void macro_arg_text(int s, int e, int line, int stringify) {
+    while (s < e && macro_blank(s)) s++;
+    while (e > s && macro_blank(e - 1)) e--;
+    if (stringify) src_add('"');
+    int blank = 0, lines = 0;
+    while (s < e) {
+        int c = source[s];
+        if (c == ' ' || c == '\t' || line_end_at(s) || (c == '/' && source[s + 1] == '*') ||
+            (c == '/' && source[s + 1] == '/')) {
+            if (c == '/' && source[s + 1] == '*') s = skip_block_comment(s, line, &lines);
+            else if (c == '/') {
+                while (s < e && !line_end_at(s)) s++;
+            } else s++;
+            blank = 1;
+            continue;
+        }
+        if (blank) src_add(' ');
+        blank = 0;
+        if (c == '"' || c == '\'') {
+            int k = skip_quoted(s, line);
+            while (s < k) {
+                if (stringify && (source[s] == '"' || source[s] == '\\')) src_add('\\');
+                src_add(source[s]);
+                s++;
+            }
+        } else {
+            if ((c != 1 && c != 2) || !stringify) src_add(c);
+            s++;
+        }
+    }
+    if (stringify) src_add('"');
+}
+
+// source[t ..] (the text a piece was built in) gives way to source[u ..] (that text expanded), which moves down to t
+void text_down(int t, int u) {
+    int n = source_length - u;
+    for (int z = 0; z < n; z++) source[t + z] = source[u + z];
+    source_length = t + n;
+}
+
+void expand_text(int s, int e, int line);
+
+// argument p of the call (n arguments from mac_arg_s[base]) of macro d onto the end of source; p = the number of its
+// parameters: __VA_ARGS__, the arguments from there on with their commas. how 0: as it stands, 1: as a string (#),
+// 2: expanded (the macros in it called)
+void macro_arg(int d, int base, int p, int n, int line, int how) {
+    int t = source_length;
+    if (p < define_params[d]) macro_arg_text(mac_arg_s[base + p], mac_arg_e[base + p], line, how == 1);
+    else if (n > p) macro_arg_text(mac_arg_s[base + p], mac_arg_e[base + n - 1], line, how == 1);
+    else if (how == 1) macro_arg_text(0, 0, line, 1);
+    if (how == 2) {
+        int u = source_length;
+        expand_text(t, u, line);
+        text_down(t, u);
+    }
+}
+
+// The text of macro d for a call with n arguments (from mac_arg_s[base]) onto the end of source: a parameter becomes
+// the text of its argument with a blank on each side (- x with x = -1 stays - -1), # in front of one its text as a
+// string, ## joins what stands on both sides into one piece (a ## b: ab), the arguments there without the blanks.
+// For a value (no parameters) its text, a # in it as it stands.
+void macro_text(int d, int base, int n, int line) {
+    int i = define_value[d], end = define_value_end[d], start = source_length, paste = 0;
+    int params = define_params[d] >= 0;
+    while (i < end) {
+        int c = source[i];
+        if (c == '\\' && line_end_at(i + 1)) {
+            i = behind_line_end(i + 1);
+            if (!paste) src_add(' ');
+        } else if (c == ' ' || c == '\t') {
+            i++;
+            if (!paste) src_add(' ');
+        } else if (c == '/' && source[i + 1] == '*') {
+            int lines = 0;
+            i = skip_block_comment(i, line, &lines);
+            if (!paste) src_add(' ');
+        } else if (params && c == '#' && source[i + 1] == '#') {
+            while (source_length > start && (source[source_length - 1] == ' ' || source[source_length - 1] == 2))
+                source_length--;
+            paste = 1;
+            i += 2;
+        } else if (params && c == '#') {
+            int k = skip_blanks(i + 1), e = k;
+            while (is_name_char(source[e])) e++;
+            int p = -1;
+            if (is_alpha(source[k])) p = macro_param(d, k, e - k);
+            if (p < 0) fail(line, "# in a macro stands in front of a parameter: #define TEXT(x) #x");
+            macro_arg(d, base, p, n, line, 1);
+            i = e;
+            paste = 0;
+        } else if (c == '"' || c == '\'') {
+            int k = skip_quoted(i, line);
+            while (i < k) {
+                src_add(source[i]);
+                i++;
+            }
+            paste = 0;
+        } else if (is_alpha(c)) {
+            int e = i;
+            while (is_name_char(source[e])) e++;
+            int p = -1;
+            if (params) p = macro_param(d, i, e - i);
+            if (p >= 0) {
+                int glued = source[skip_blanks(e)] == '#' && source[skip_blanks(e) + 1] == '#';
+                if (!paste) src_add(2);
+                macro_arg(d, base, p, n, line, paste || glued ? 0 : 2);
+                if (!glued) src_add(2);
+            } else {
+                while (i < e) {
+                    src_add(source[i]);
+                    i++;
+                }
+            }
+            i = e;
+            paste = 0;
+        } else if (is_digit(c)) {
+            // a number with its letters and points (0x1F, 10UL) in one piece
+            while (is_name_char(source[i]) || source[i] == '.') {
+                src_add(source[i]);
+                i++;
+            }
+            paste = 0;
+        } else {
+            src_add(c);
+            i++;
+            paste = 0;
+        }
+    }
+}
+
+// The arguments of a call of macro d whose "(" stands in front of source[k], up to the ")" that closes it (before
+// source[limit]): mac_arg_s/e[mac_arg_top ..], their number onto *count, the line ends in them onto *lines; the index
+// behind the ")".
+int macro_args(int d, int k, int limit, int line, int *count, int *lines) {
+    int depth = 0, n = 0, s = k, base = mac_arg_top;
+    while (1) {
+        int c = source[k];
+        if (c == 0 || k >= limit) {
+            msg_macro(d);
+            msg_str(": the call has no \")\"");
+            fail(line, message);
+        }
+        if (c == '"' || c == '\'') {
+            k = skip_quoted(k, line);
+            continue;
+        }
+        if (c == '/' && source[k + 1] == '*') {
+            k = skip_block_comment(k, line, lines);
+            continue;
+        }
+        if (c == '/' && source[k + 1] == '/') {
+            while (source[k] != 0 && !line_end_at(k)) k++;
+            continue;
+        }
+        if (c == '\n' || (c == '\r' && source[k + 1] != '\n')) *lines = *lines + 1;
+        if (c == '(') depth++;
+        else if ((c == ')' && depth == 0) || (c == ',' && depth == 0)) {
+            if (n == MACRO_ARGS) fail(line, "a call of a macro has 64 arguments at most");
+            if (base + n == MACRO_ARG_ROOM) fail(line, "macros called in arguments of others: 1024 arguments at most");
+            mac_arg_s[base + n] = s;
+            mac_arg_e[base + n] = k;
+            n++;
+            s = k + 1;
+            if (c == ')') break;
+        } else if (c == ')') depth--;
+        k++;
+    }
+    // NAME() of a macro without parameters: no argument
+    if (n == 1 && define_params[d] == 0) {
+        int b = mac_arg_s[base];
+        while (b < mac_arg_e[base] && macro_blank(b)) b++;
+        if (b == mac_arg_e[base]) n = 0;
+    }
+    if (n != define_params[d] && !(define_varargs[d] && n >= define_params[d])) {
+        msg_macro(d);
+        msg_str(": ");
+        msg_number(define_params[d]);
+        if (define_varargs[d]) msg_str(" or more");
+        msg_str(" arguments wanted, ");
+        msg_number(n);
+        msg_str(" given");
+        fail(line, message);
+    }
+    *count = n;
+    return k + 1;
+}
+
+// the text of macro d (its n arguments at mac_arg_top) onto the end of source, the macros in it called (d not)
+void macro_expanded(int d, int n, int line) {
+    int t = source_length, base = mac_arg_top;
+    src_add(2);
+    mac_arg_top = base + n;
+    macro_text(d, base, n, line);
+    mac_arg_top = base;
+    src_add(2);
+    int u = source_length;
+    if (define_depth == DEFINE_DEPTH) fail(line, "a macro whose text calls macros inside 16 others");
+    define_depth++;
+    define_active[d] = 1;
+    expand_text(t, u, line);
+    define_active[d] = 0;
+    define_depth--;
+    text_down(t, u);
+}
+
+// the text source[s .. e - 1] (of a macro, without comments and line ends) onto the end of source with the macros in
+// it called: a value its text, a macro with "(" behind it its text with the arguments, each again expanded
+void expand_text(int s, int e, int line) {
+    int i = s;
+    while (i < e) {
+        int c = source[i];
+        if (c == '"' || c == '\'') {
+            int k = skip_quoted(i, line);
+            while (i < k) {
+                src_add(source[i]);
+                i++;
+            }
+        } else if (is_digit(c)) {
+            while (i < e && (is_name_char(source[i]) || source[i] == '.')) {
+                src_add(source[i]);
+                i++;
+            }
+        } else if (is_alpha(c) || c == 1) {
+            int j = i + 1;
+            while (j < e && is_name_char(source[j])) j++;
+            int d = -1, n = 0, lines = 0;
+            if (c != 1) d = find_define(i, j - i);
+            if (d >= 0 && define_active[d]) src_add(1);
+            else if (d >= 0 && define_params[d] >= 0) {
+                int k = j;
+                while (k < e && (source[k] == ' ' || source[k] == 2)) k++;
+                if (k < e && source[k] == '(') {
+                    i = macro_args(d, k + 1, e, line, &n, &lines);
+                    macro_expanded(d, n, line);
+                    continue;
+                }
+            } else if (d >= 0 && define_value[d] >= 0) {
+                macro_expanded(d, 0, line);
+                i = j;
+                continue;
+            } else if (d >= 0 && define_params[d] < 0) {
+                i = j;                      // #define NAME alone: nothing
+                continue;
+            }
+            while (i < j) {
+                src_add(source[i]);
+                i++;
+            }
+        } else {
+            src_add(c);
+            i++;
+        }
+    }
+}
+
+// A name of macro d ends at source[j]: when "(" follows (behind blanks, line ends and comments), the call. Its
+// arguments up to the ")" that closes it, the text of the macro with them read in the place of the call (as from
+// the line of the name); the index behind the ")". -1 without "(": the name stays a name, as in C.
+int macro_call(int d, int j, int line) {
+    int k = j, lines = 0, n = 0;
+    while (1) {
+        int c = source[k];
+        if (c == '\n' || (c == '\r' && source[k + 1] != '\n')) {
+            lines++;
+            k++;
+        } else if (c == ' ' || c == '\t' || c == '\r' || c == 2) k++;
+        else if (c == '/' && source[k + 1] == '*') k = skip_block_comment(k, line, &lines);
+        else if (c == '/' && source[k + 1] == '/') {
+            while (source[k] != 0 && !line_end_at(k)) k++;
+        } else break;
+    }
+    if (source[k] != '(') return -1;
+    k = macro_args(d, k + 1, 0x7FFFFFFF, line, &n, &lines);
+    if (define_depth == 0) pp_lines += lines;
+    int t = source_length, base = mac_arg_top;
+    mac_arg_top = base + n;
+    macro_text(d, base, n, line);
+    mac_arg_top = base;
+    int e = source_length;
+    for (int z = 0; z < 4; z++) src_add(0);     // the lexer looks a few bytes ahead
+    if (define_depth == DEFINE_DEPTH) fail(line, "a macro whose text calls macros inside 16 others");
+    define_depth++;
+    define_active[d] = 1;
+    int i = t;
+    while (i < e) {
+        if (source[i] == ' ' || source[i] == '\t' || source[i] == 2) i++;
+        else if (source[i] == 1) {
+            // a name whose macro was being expanded: a name
+            int b = i + 1;
+            i = b;
+            while (is_name_char(source[i])) i++;
+            add_text_tok(TK_NAME, line, b, i);
+        } else i = lex_token(i, line);
+    }
+    define_active[d] = 0;
+    define_depth--;
+    return k;
 }
 
 // the tokens of file f (its bytes source[files[f].start .. files[f].end - 1]); an #include in it lexes the other file
@@ -2529,7 +4384,7 @@ void lex_file(int f) {
         if (c == '\n' || (c == '\r' && source[i + 1] != '\n')) {
             line++;
             i++;
-        } else if (c == ' ' || c == '\t' || c == '\r') i++;
+        } else if (c == ' ' || c == '\t' || c == '\r' || c == '\f' || c == '\v') i++;
         else if (c == '/' && source[i + 1] == '/') {
             while (i < end && source[i] != '\n' && source[i] != '\r') i++;
         } else if (c == '/' && source[i + 1] == '*') {
@@ -2542,8 +4397,11 @@ void lex_file(int f) {
                 i++;
             }
             i += 2;
-        } else if (c == '#') i = lex_directive(i, line);
-        else if (cond_skip > 0) {
+        } else if (c == '#') {
+            i = lex_directive(i, line);
+            line += pp_lines;           // a #define over lines (\ at their end)
+            pp_lines = 0;
+        } else if (cond_skip > 0) {
             // a group an #ifdef leaves out: a string or a character up to its quote (a /* in it starts no comment)
             i++;
             if (c == '"' || c == '\'') {
@@ -2553,7 +4411,11 @@ void lex_file(int f) {
                 }
                 if (source[i] == c) i++;
             }
-        } else i = lex_token(i, line);
+        } else {
+            i = lex_token(i, line);
+            line += pp_lines;           // the arguments of a macro over lines
+            pp_lines = 0;
+        }
     }
     if (cond_count > cond_base) {
         struct cond *last = &conds[cond_count - 1];
@@ -2564,9 +4426,26 @@ void lex_file(int f) {
     file_last_line = line;
 }
 
+// A program for Windows with WinMain and without main (as C has it with windows.h): the main the C library has, in the
+// line of WinMain: int main() { return WinMain(GetModuleHandleA(0), 0, GetCommandLineA(), SW_SHOWDEFAULT); }
+void lex_win_main() {
+    if (winmain_line < 0 || main_seen || !windows()) return;
+    const char *text = "int main() { return WinMain(GetModuleHandleA(0), 0, GetCommandLineA(), 10); }";
+    int t = source_length;
+    for (int z = 0; text[z] != 0; z++) src_add(text[z]);
+    int e = source_length;
+    for (int z = 0; z < 4; z++) src_add(0);     // the lexer looks a few bytes ahead
+    int i = t;
+    while (i < e) {
+        if (source[i] == ' ') i++;
+        else i = lex_token(i, winmain_line);
+    }
+}
+
 // the tokens of the program (file 0, the files it includes in their places), then the end
 void lex() {
     lex_file(0);
+    lex_win_main();
     // twice: the parser looks one token ahead. Their place: the last line of file 0
     add_tok(TK_EOF, file_last_line, 0, 0, 0);
     add_tok(TK_EOF, file_last_line, 0, 0, 0);
@@ -2605,6 +4484,7 @@ struct sym {
     int exported;       // a function of a DLL with #pragma export above it: in its export table
     int in_function;    // a static variable of a function: 1 (find_sym leaves it out; a local names it)
     int dims, ndims;    // an array of more dimensions (int m[3][4]): its sizes in dim_list from dims on, ndims of them
+    int builtin;        // setjmp (1) and longjmp (2) of <setjmp.h>: cbelle makes their code (emit_builtin), else 0
 };
 struct sym *syms = 0;
 int sym_total = 0, *param_types = 0, param_total = 0;
@@ -2634,6 +4514,7 @@ void expect(const char *s) {
 
 // the text of token k is one of the words of list (each with a space behind it)
 int token_in(int k, const char *list) {
+    if (toks[k].kind == TK_STRING) return 0;    // a string is none of them (as in tok_is)
     int i = 0;
     while (list[i] != 0) {
         int j = i;
@@ -2646,17 +4527,22 @@ int token_in(int k, const char *list) {
 
 // token k is a word of the language
 int is_keyword(int k) {
-    return token_in(k, "break case char continue default do else enum for goto if int long return short sizeof "
-                       "struct switch typedef unsigned void while ");
+    return token_in(k, "break case char continue default do double else enum float for goto if int long return short "
+                       "sizeof struct switch typedef unsigned void while ");
 }
 
 // a type starts at token k: a word of a type or the name of a typedef
 int void_func_ptr(int k);
 
+// void * at k: the type void * (a cast, a declaration)
+int void_pointer(int k) {
+    return tok_is(k, "void") && tok_is(k + 1, "*");
+}
+
 int type_start(int k) {
     return toks[k].kind == TK_NAME &&
-           (token_in(k, "int unsigned char struct union long short ") || find_typedef(k) >= 0 ||
-            (stdarg && tok_is(k, "va_list")) || void_func_ptr(k));
+           (token_in(k, "int unsigned char struct union long short enum signed float double ") ||
+            find_typedef(k) >= 0 || (stdarg && tok_is(k, "va_list")) || void_func_ptr(k) || void_pointer(k));
 }
 
 // A pointer to a function, "(*name)(int, char *)" (also "(*name[4])(int)", without a name in a parameter of a
@@ -2690,8 +4576,8 @@ int void_func_ptr(int k) {
 // the type of a variable starts here
 int is_type_word() {
     return is_word("int") || is_word("unsigned") || is_word("char") || struct_word(token) || is_word("long") ||
-           is_word("short") ||
-           find_typedef(token) >= 0 || (stdarg && is_word("va_list")) || void_func_ptr(token);
+           is_word("short") || is_word("enum") || is_word("signed") || is_word("float") || is_word("double") ||
+           find_typedef(token) >= 0 || (stdarg && is_word("va_list")) || void_func_ptr(token) || void_pointer(token);
 }
 
 // the struct named by the token at token (declared above it); the token behind it
@@ -2707,10 +4593,112 @@ int struct_named() {
     return n;
 }
 
+// struct n has its fields above here, not only "struct name;" (as C: its size, a field, an element need them; a
+// pointer to it does not); a struct whose fields are being read (-1) passes, struct_body checks that one
+void struct_known(int n) {
+    if (sdefs[n].body != 0 && sdefs[n].body < token) return;
+    msg_start();
+    msg_str("struct ");
+    msg_token(sdefs[n].name);
+    msg_str(" has no fields here yet (declared ahead: a pointer to it until its fields come)");
+    err_msg();
+}
+
+int struct_body(int k);
+int new_struct(int k, int kw);
+void skip_braced_block();
+
+// a typedef may name a struct declared ahead only (typedef struct node NODE;): parse_typedef
+int struct_ahead_ok = 0;
+
+// struct name, union name, also with its fields in place (struct p { int x, y; } a; a field union { ... } u;, a
+// struct without a name: struct { ... } v;): its number; a pass that reads the fields again takes the struct they
+// gave. Behind it a pointer (*) may name one declared ahead only (struct name;) or not yet at all (it declares it).
+int struct_type() {
+    token++;
+    int k = -1;
+    if (!is_op("{")) {
+        k = expect_name();
+        if (!is_op("{")) {
+            // (typedef struct node NODE; and struct node *p; declare the struct ahead too, as in C)
+            if ((struct_ahead_ok || is_op("*")) && find_struct(k) < 0) return new_struct(k, k - 1);
+            token = k;
+            int n = struct_named();
+            if (!is_op("*") && !struct_ahead_ok) struct_known(n);
+            return n;
+        }
+    }
+    int n = struct_at_body(token);
+    if (n >= 0) {
+        skip_braced_block();
+        return n;
+    }
+    struct_ahead_ok = 0;
+    return struct_body(k);
+}
+
+// the struct from token k on has its fields in place: struct name { or struct {
+int struct_in_place(int k) {
+    return struct_word(k) && (tok_is(k + 1, "{") || (toks[k + 1].kind == TK_NAME && tok_is(k + 2, "{")));
+}
+
+// the token behind the "}" of the fields of the struct from token k on (struct_in_place)
+int behind_struct(int k) {
+    while (!tok_is(k, "{")) k++;
+    int depth = 0;
+    while (1) {
+        int op = toks[k].kind == TK_OP;
+        if (toks[k].kind == TK_EOF) return k;
+        if (op && tok_is(k, "{")) depth++;
+        else if (op && tok_is(k, "}")) {
+            depth--;
+            if (depth == 0) return k + 1;
+        }
+        k++;
+    }
+    return k;
+}
+
+// a declaration from token k on that declares a struct only: struct name; (ahead), struct name { ... }; (no variable)
+int struct_alone(int k) {
+    if (struct_word(k) && toks[k + 1].kind == TK_NAME && tok_is(k + 2, ";")) return 1;
+    return struct_in_place(k) && tok_is(behind_struct(k), ";");
+}
+
+// the token behind the ";" of the declaration from token k on (struct_alone)
+int behind_struct_alone(int k) {
+    if (!struct_in_place(k)) return k + 3;
+    return behind_struct(k) + 1;
+}
+
+// "struct name;" (also union) at token: the struct declared ahead, its fields come later (a pointer to it before
+// them, as in C); on behind its ";". 0 for anything else.
+int struct_ahead() {
+    if (!struct_word(token) || toks[token + 1].kind != TK_NAME || !tok_is(token + 2, ";")) return 0;
+    int k = token + 1, n = find_struct(k);
+    if (n < 0) new_struct(k, token);
+    else if (sdefs[n].is_union != tok_is(token, "union")) fail_name(toks[k].line, k, ": struct and union for one name");
+    token += 3;
+    return 1;
+}
+
 // "long long" at token (also "long long int"), signed (TY_I64) or behind "unsigned" (TY_U64). long alone (also "long
 // int") is an int (TY_I32, TY_U32) where C gives it 32 bits: Windows, the targets of 32 bits, the boards, wasm; on
 // linux-x64, linux-arm64 and macOS C gives it 64 bits, there it is an error (same results as gcc on every target).
+// float and double: on the targets of long long (x86, x64, ARM64), in the FPU there
+void float_target_check() {
+    if (!float_target())
+        err_here("float and double are on x86, x64, ARM64 and WebAssembly (not yet on ARM32 and the boards)");
+}
+
 int parse_long(int sign) {
+    if (tok_is(token + 1, "double")) {
+        // long double is a double, as in Microsoft C (gcc gives it the 80 bits of the x87 on Linux x86 and x64)
+        if (!sign) err_here("unsigned long double: no such type");
+        float_target_check();
+        token += 2;
+        return TY_F64;
+    }
     if (!tok_is(token + 1, "long")) {
         if (elf64() || macos())
             err_here("long has 64 bits on Linux and macOS of 64 bits, cbelle has it only where it has 32: write int "
@@ -2721,8 +4709,7 @@ int parse_long(int sign) {
         return TY_U32;
     }
     if (!wide_target())
-        err_here("long long is only on the targets of 64 bits (windows-x64, windows-arm64, linux-x64, linux-arm64, "
-                 "macos-x64, macos-arm64)");
+        err_here("long long is on x86, x64, ARM64 and WebAssembly (not yet on ARM32 and the boards)");
     token += 2;
     if (is_word("int")) token++;
     if (sign) return TY_I64;
@@ -2732,8 +4719,29 @@ int parse_long(int sign) {
 // The words of a type, which the declarators behind them share (int a, *p;): "int" (TY_I32), "unsigned" (TY_U32),
 // "long long" (TY_I64), "unsigned long long" (TY_U64), "char" and "unsigned char" (TY_PCHAR: char is unsigned in
 // cbelle), "short" and "unsigned short" (TY_I16, TY_U16; also with int behind it), "struct name" (TY_SVAL + its
-// number), the name of a typedef (its type); with allow_void also "void" (TY_NONE)
+// number), the name of a typedef (its type), "enum ..." (an int); with allow_void also "void" (TY_NONE)
+// an array follows: "[" at the token, or the base is a typedef of an array
+int array_next() {
+    return is_op("[") || tdim > 0;
+}
+
+int parse_enum_type();
+
 int parse_base(int allow_void) {
+    tdim = 0;
+    if (is_word("enum")) return parse_enum_type();
+    if (is_word("signed")) {
+        // signed int, signed short, signed long long, signed alone: as without it (G5)
+        token++;
+        if (is_word("char")) {
+            // signed char: a byte with its sign (char itself is unsigned in cbelle)
+            token++;
+            return TY_I8;
+        }
+        if (is_word("short") || is_word("long")) return parse_base(0);
+        if (is_word("int")) token++;
+        return TY_I32;
+    }
     // va_list (#include <stdarg.h>): a char * that walks over the arguments of ..., as gcc has it on x86
     if (stdarg && is_word("va_list")) {
         token++;
@@ -2742,12 +4750,11 @@ int parse_base(int allow_void) {
     int d = find_typedef(token);
     if (d >= 0) {
         token++;
+        tdim = typedef_dim[d];
+        if (is_struct_val(typedef_type[d]) && !is_op("*") && !struct_ahead_ok) struct_known(struct_of(typedef_type[d]));
         return typedef_type[d];
     }
-    if (struct_word(token)) {
-        token++;
-        return struct_val(struct_named());
-    }
+    if (struct_word(token)) return struct_val(struct_type());
     if (is_word("int")) {
         token++;
         return TY_I32;
@@ -2757,6 +4764,12 @@ int parse_base(int allow_void) {
         token++;
         if (is_word("int")) token++;
         return TY_I16;
+    }
+    if (is_word("float") || is_word("double")) {
+        float_target_check();
+        token++;
+        if (tok_is(token - 1, "float")) return TY_F32;
+        return TY_F64;
     }
     if (is_word("unsigned")) {
         token++;
@@ -2776,6 +4789,11 @@ int parse_base(int allow_void) {
     if (is_word("char")) {
         token++;
         return TY_PCHAR;
+    }
+    // void *: the base void, its declarator makes it a pointer (void *p, void **pp, void *f(...))
+    if (void_pointer(token)) {
+        token++;
+        return TY_VOIDB;
     }
     // void also as the type of the value of a pointer to a function (void (*done)(void))
     if (!(allow_void && is_word("void")) && !void_func_ptr(token))
@@ -2823,6 +4841,7 @@ int func_params(int ret) {
 // "(*name)(...)" at the "(": the type of a pointer to a function returning ret; the token at its name (or behind the
 // parameters, when there is none)
 int func_declarator(int ret) {
+    int stdcall = toks[token + 1].value;     // (__stdcall *f): the lexer left __stdcall out
     token += 2;
     int name = token, d = 0;
     while (!(d == 0 && is_op(")"))) {
@@ -2835,6 +4854,14 @@ int func_declarator(int ret) {
     token++;
     if (!is_op("(")) err_here("the parameters of the pointer to a function expected: int (*f)(int)");
     int t = func_params(value_type(ret));
+    if (stdcall) {
+        // the same signature as one Windows calls (its parameters copied: func_type may move sig_params)
+        int n = t - TY_FUNC, ps[16];
+        for (int j = 0; j < sig_count[n]; j++) ps[j] = sig_params[sig_first[n] + j];
+        func_stdcall = 1;
+        t = func_type(sig_ret[n], sig_count[n], ps);
+        func_stdcall = 0;
+    }
     if (close_at == name) return t;
     fp_close = close_at;
     fp_after = token;
@@ -2845,6 +4872,7 @@ int func_declarator(int ret) {
 // the type of a declarator with the words base (parse_base): with its "*" a pointer, each further "*" a pointer to
 // it. A typedef of a pointer is one already (LPSTR *p: a pointer to a pointer). "(*f)(int)": a pointer to a function.
 int declarator_type(int base) {
+    if (tdim > 0 && is_op("*")) err_here("a pointer to the typedef of an array is not there");
     fp_close = -1;
     int t = plain_declarator(base);
     if (is_op("(") && tok_is(token + 1, "*")) return func_declarator(t);
@@ -2857,7 +4885,12 @@ int struct_value_ok = 0, struct_returns = 0;
 int plain_declarator(int base) {
     int t = base;
     if (base == TY_TCHARP) t = TY_PCHAR;
-    else if (is_struct_val(base)) {
+    else if (base == TY_VOIDB) {
+        // void *: the first star (parse_base saw it)
+        if (!is_op("*")) err_here("void is the type of a function without a value; a variable is void *");
+        token++;
+        t = TY_PVOID;
+    } else if (is_struct_val(base)) {
         if (!is_op("*") && struct_value_ok) return base;
         if (!is_op("*"))
             err_here("a struct is used through a pointer here: struct name *p (a struct stands at the top level)");
@@ -2870,10 +4903,13 @@ int plain_declarator(int base) {
         if (!is_op("*")) return base;
         token++;
         if (base == TY_I32) t = TY_PINT;
+        else if (base == TY_I8) t = TY_PI8;
         else if (base == TY_I16) t = TY_PI16;
         else if (base == TY_U16) t = TY_PU16;
         else if (base == TY_I64) t = TY_PI64;
         else if (base == TY_U64) t = TY_PU64;
+        else if (base == TY_F32) t = TY_PF32;
+        else if (base == TY_F64) t = TY_PF64;
         else t = TY_PU32;
     }
     // each further star: a pointer to it (char **argv)
@@ -2893,19 +4929,31 @@ int array_type(int base) {
     if (base == TY_U16) return TY_PU16;
     if (base == TY_I64) return TY_PI64;
     if (base == TY_U64) return TY_PU64;
+    if (base == TY_I8) return TY_PI8;
+    if (base == TY_F32) return TY_PF32;
+    if (base == TY_F64) return TY_PF64;
     return 0;
+}
+
+// the error for *p, p[i], p + n of a void * (it points to nothing known)
+void void_no_element() {
+    err_here("void * points to nothing known: convert it first, (char *)p or (int *)p, or assign it to such a pointer");
 }
 
 // what a pointer of type t points to (not char, not a struct): int, unsigned, long long, unsigned long long
 int element_type(int t) {
+    if (t == TY_PVOID) void_no_element();
     if (t == TY_PU32) return TY_U32;
     if (t == TY_PI64) return TY_I64;
     if (t == TY_PU64) return TY_U64;
+    if (t == TY_PF32) return TY_F32;
+    if (t == TY_PF64) return TY_F64;
     return TY_I32;
 }
 
 // what *p gives for a pointer p: struct n for a pointer to it, else the element (element_type)
 int pointed_to(int t) {
+    if (t == TY_PVOID) void_no_element();
     if (t >= TY_DEEP) return t - TY_DEEP;
     if (has_struct(t)) return struct_val(struct_of(t));
     return element_type(t);
@@ -2914,7 +4962,16 @@ int pointed_to(int t) {
 // "int", "unsigned", "char *", "int *", "unsigned *", "struct name *"; with allow_void also "void" (TY_NONE)
 int parse_type(int allow_void) {
     int base = parse_base(allow_void);
-    if (base == TY_NONE) return TY_NONE;
+    if (tdim > 0) {
+        // a parameter of the type of a typedef of an array (void f(jmp_buf env)): a pointer to its first element
+        if (is_op("*")) err_here("a pointer to the typedef of an array is not there");
+        tdim = 0;
+        if (is_struct_val(base)) return struct_ptr(struct_of(base));
+        if (base == TY_PCHAR) return TY_PCHAR;
+        return array_type(base);
+    }
+    // (void alone; void (*f)(int) is a pointer to a function, also as a parameter)
+    if (base == TY_NONE && !is_op("(")) return TY_NONE;
     return declarator_type(base);
 }
 
@@ -2968,28 +5025,114 @@ int parse_sizeof() {
         // the name of a typedef alone: the size of its type (a struct whole)
         int t = typedef_type[d];
         token++;
-        if (is_struct_val(t)) n = sdefs[struct_of(t)].size;
-        else if (t == TY_PCHAR) n = 1;
+        if (is_struct_val(t)) {
+            struct_known(struct_of(t));
+            n = sdefs[struct_of(t)].size;
+        } else if (byte_base(t)) n = 1;
         else if (short_base(t)) n = 2;
         else if (wide_type(t)) n = 8;
+        if (typedef_dim[d] > 0) n = n * typedef_dim[d];
     } else if (is_word("char") && tok_is(token + 1, ")")) {
         token++;
         n = 1;
     } else if (struct_word(token) && !tok_is(token + 2, "*")) {
-        token++;
-        n = sdefs[struct_named()].size;
+        n = sdefs[struct_type()].size;
     } else {
         // short and unsigned short alone: 2 bytes
         int base = parse_base(0);
         if (short_base(base) && is_op(")")) n = 2;
+        else if (base == TY_I8 && is_op(")")) n = 1;
         else if (wide_type(declarator_type(base))) n = 8;
     }
     expect(")");
     return n;
 }
 
+int element_size(int t);
+int field_of(int n);
+
+// the fields behind the "->" or the "," of offsetof in struct n (f.g[2]: a field, then .field and [number] of an
+// array field): their place in bytes from the start of the struct, as offsetof gives it
+int offset_chain(int n) {
+    int f = field_of(n);
+    int at = fdefs[f].bytes, t = fdefs[f].type, count = fdefs[f].count;
+    if (fdefs[f].width > 0) err_here("offsetof is not for a bit field (as in C: its bits have no place of their own)");
+    while (is_op(".") || is_op("[")) {
+        if (is_op("[")) {
+            if (count == 0) err_here("offsetof: [ ] behind a field that is no array");
+            token++;
+            at = at + const_expr() * element_size(t);
+            expect("]");
+            count = 0;
+            t = pointed_to(t);
+        } else {
+            if (count > 0 || !is_struct_val(t)) err_here("offsetof: . behind a field that is no struct");
+            token++;
+            f = field_of(struct_of(t));
+            if (fdefs[f].width > 0)
+                err_here("offsetof is not for a bit field (as in C: its bits have no place of their own)");
+            at = at + fdefs[f].bytes;
+            t = fdefs[f].type;
+            count = fdefs[f].count;
+        }
+    }
+    return at;
+}
+
+// the type of a struct at token (struct name, a typedef of one) as offsetof takes it: its number
+int offset_struct() {
+    int d = find_typedef(token);
+    if (struct_word(token)) return struct_type();
+    if (d < 0 || !is_struct_val(typedef_type[d]) || typedef_dim[d] > 0)
+        err_here("offsetof takes a struct: offsetof(struct name, field)");
+    token++;
+    return struct_of(typedef_type[d]);
+}
+
+// __builtin_offsetof(T, f.g[2]) at token (offsetof of stddef.h): the place of the field in bytes
+int builtin_offsetof() {
+    token++;
+    expect("(");
+    int n = offset_struct();
+    expect(",");
+    int at = offset_chain(n);
+    expect(")");
+    return at;
+}
+
+// &((T *)0)->f.g[2] behind a cast to a number, offsetof as C's headers write it ((size_t)&((T *)0)->f): the place of
+// the field in bytes
+int const_offset() {
+    token++;
+    expect("(");
+    expect("(");
+    int t = parse_type(0);
+    if (!is_struct_ptr(t)) err_here("a constant of & is offsetof only: (size_t)&((struct name *)0)->field");
+    expect(")");
+    if (toks[token].kind != TK_NUMBER || toks[token].value != 0)
+        err_here("a constant of & is offsetof only: (size_t)&((struct name *)0)->field");
+    token++;
+    expect(")");
+    expect("->");
+    return offset_chain(struct_of(t));
+}
+
 int const_primary() {
     if (is_word("sizeof")) return parse_sizeof();
+    if (is_word("__builtin_offsetof")) return builtin_offsetof();
+    if (is_op("(") && type_start(token + 1)) {
+        // a cast: (unsigned)x, (char)x its 8 bits as C converts it; (size_t)&((T *)0)->f is offsetof
+        token++;
+        int t = parse_type(0);
+        expect(")");
+        if (is_op("&")) return const_offset();
+        int v = const_primary(), small = small_size(t);
+        if (small == 1) return v & 255;
+        if (small == 2) return v & 0xFFFF;
+        if (small == 5) return (v << 24) >> 24;
+        if (small == 3) return (v << 16) >> 16;
+        return v;
+    }
     if (toks[token].kind == TK_NUMBER) {
         if (toks[token].wide) err_here("a number of 64 bits in a constant (a constant is an int)");
         token++;
@@ -3008,6 +5151,10 @@ int const_primary() {
     if (is_op("~")) {
         token++;
         return ~const_primary();
+    }
+    if (is_op("+")) {
+        token++;
+        return const_primary();
     }
     if (toks[token].kind == TK_NAME) {
         int s = find_sym(token);
@@ -3058,9 +5205,247 @@ int const_expr() {
     return const_level(0);
 }
 
-// a new symbol behind the others
+// ---------- constants of floating point (FLT), folded as gcc folds them (fk_*: with words of 32 bits only) ----------
+
+// the constant computed last: its type (TY_F64, TY_F32, TY_I32, TY_U32, TY_I64, TY_U64) and its bits in cv_hi:cv_lo
+// (a float, an int and an unsigned in cv_lo, cv_hi 0)
+int cv_type = TY_I32;
+unsigned cv_hi = 0, cv_lo = 0;
+
+int narrow_int(int t);
+int wide_int(int t);
+int fp_common(int a, int b);
+
+// a floating number or the word float or double (a cast) in the constant from token on (up to a , ; : or a bracket
+// that closes at its level)
+int float_ahead() {
+    int depth = 0;
+    for (int k = token; toks[k].kind != TK_EOF; k++) {
+        if (toks[k].kind == TK_FLOAT || tok_is(k, "float") || tok_is(k, "double")) return 1;
+        if (toks[k].kind != TK_OP) continue;
+        if (token_in(k, "( [ { ")) depth++;
+        else if (token_in(k, ") ] } ")) {
+            if (depth == 0) return 0;
+            depth--;
+        } else if (depth == 0 && token_in(k, ", ; : ")) return 0;
+    }
+    return 0;
+}
+
+// the constant converted to type t (a number type), as C converts it
+void cv_convert(int t) {
+    unsigned h = cv_hi, l = cv_lo;
+    int f = cv_type;
+    if (f == t) return;
+    if (t == TY_F64) {
+        if (f == TY_F32) fk_from_float(l, &cv_hi, &cv_lo);
+        else if (f == TY_I32) fk_from_i32((int)l, &cv_hi, &cv_lo);
+        else if (f == TY_U32) fk_from_u32(l, &cv_hi, &cv_lo);
+        else if (f == TY_I64) fk_from_i64(h, l, &cv_hi, &cv_lo);
+        else fk_from_u64(h, l, &cv_hi, &cv_lo);
+    } else if (t == TY_F32) {
+        cv_hi = 0;
+        if (f == TY_F64) cv_lo = fk_to_float(h, l);
+        else if (f == TY_I32) cv_lo = fk_from_i32f((int)l);
+        else if (f == TY_U32) cv_lo = fk_from_u32f(l);
+        else if (f == TY_I64) cv_lo = fk_from_i64f(h, l);
+        else cv_lo = fk_from_u64f(h, l);
+    } else if (f == TY_F64) {
+        cv_hi = 0;
+        if (t == TY_I32) cv_lo = (unsigned)fk_to_i32(h, l);
+        else if (t == TY_U32) cv_lo = fk_to_u32(h, l);
+        else if (t == TY_I64) fk_to_i64(h, l, &cv_hi, &cv_lo);
+        else fk_to_u64(h, l, &cv_hi, &cv_lo);
+    } else if (f == TY_F32) {
+        cv_hi = 0;
+        if (t == TY_I32) cv_lo = (unsigned)fk_to_i32f(l);
+        else if (t == TY_U32) cv_lo = fk_to_u32f(l);
+        else if (t == TY_I64) fk_to_i64f(l, &cv_hi, &cv_lo);
+        else fk_to_u64f(l, &cv_hi, &cv_lo);
+    } else if (t == TY_I64 || t == TY_U64) {
+        if (f == TY_I32 && (l & 0x80000000) != 0) cv_hi = 0xFFFFFFFF;
+        else if (f == TY_I32 || f == TY_U32) cv_hi = 0;
+    } else cv_hi = 0;
+    cv_type = t;
+}
+
+void cv_sum();
+
+// a number, a floating number, a cast, ( ), - or + in front, else an int constant (sizeof, a named constant, ~)
+void cv_primary() {
+    if (toks[token].kind == TK_FLOAT) {
+        cv_lo = (unsigned)toks[token].value;
+        cv_hi = (unsigned)toks[token].high;
+        cv_type = TY_F64;
+        if (toks[token].wide) cv_type = TY_F32;
+        token++;
+        return;
+    }
+    if (toks[token].kind == TK_NUMBER) {
+        cv_lo = (unsigned)toks[token].value;
+        cv_hi = 0;
+        cv_type = TY_I32;
+        if (toks[token].wide) {
+            cv_hi = (unsigned)toks[token].high;
+            cv_type = TY_I64;
+            if (toks[token].wide == 2) cv_type = TY_U64;
+        } else if (toks[token].value < 0 || toks[token].start) cv_type = TY_U32;
+        token++;
+        return;
+    }
+    if (is_op("(") && type_start(token + 1)) {
+        token++;
+        int t = parse_type(0);
+        expect(")");
+        cv_primary();
+        int small = small_size(t);
+        t = value_type(t);
+        if (!float_type(t) && !narrow_int(t) && !wide_int(t))
+            err_here("a constant of floating point goes into a number");
+        cv_convert(t);
+        if (small == 1) cv_lo = cv_lo & 255;
+        else if (small == 2) cv_lo = cv_lo & 0xFFFF;
+        else if (small == 5) cv_lo = (unsigned)(((int)cv_lo << 24) >> 24);
+        else if (small == 3) cv_lo = (unsigned)(((int)cv_lo << 16) >> 16);
+        return;
+    }
+    if (is_op("(")) {
+        token++;
+        cv_sum();
+        expect(")");
+        return;
+    }
+    if (is_op("+")) {
+        token++;
+        cv_primary();
+        return;
+    }
+    if (is_op("-")) {
+        token++;
+        cv_primary();
+        if (cv_type == TY_F64) cv_hi = cv_hi ^ 0x80000000;         // the sign bit
+        else if (cv_type == TY_F32) cv_lo = cv_lo ^ 0x80000000;
+        else if (wide_int(cv_type)) {
+            cv_hi = ~cv_hi;
+            if (cv_lo == 0) cv_hi++;
+            cv_lo = ~cv_lo + 1;
+        } else cv_lo = ~cv_lo + 1;
+        return;
+    }
+    cv_lo = (unsigned)const_primary();
+    cv_hi = 0;
+    cv_type = TY_I32;
+}
+
+// the left constant (type lt, bits lh:ll) <operator op> the constant computed last: two integers as integers (of 32
+// bits), else both in the common type of floating point
+void cv_apply(int op, int lt, unsigned lh, unsigned ll) {
+    int c = pool[toks[op].start], rt = cv_type;
+    unsigned rh = cv_hi, rl = cv_lo;
+    if (!float_type(lt) && !float_type(rt)) {
+        if (wide_int(lt) || wide_int(rt)) err_name(op, ": a long long in a constant of floating point (a cast first)");
+        int t = TY_I32;
+        if (lt == TY_U32 || rt == TY_U32) t = TY_U32;
+        if (c == '/' && rl == 0) err_here("division by 0");
+        if (c == '+') cv_lo = ll + rl;
+        else if (c == '-') cv_lo = ll - rl;
+        else if (c == '*') cv_lo = ll * rl;
+        else if (t == TY_U32) cv_lo = ll / rl;
+        else cv_lo = (unsigned)((int)ll / (int)rl);
+        cv_hi = 0;
+        cv_type = t;
+        return;
+    }
+    int t = fp_common(lt, rt);
+    cv_convert(t);
+    rh = cv_hi;
+    rl = cv_lo;
+    cv_type = lt;
+    cv_hi = lh;
+    cv_lo = ll;
+    cv_convert(t);
+    lh = cv_hi;
+    ll = cv_lo;
+    if (t == TY_F64) {
+        if (c == '+') fk_add(lh, ll, rh, rl, &cv_hi, &cv_lo);
+        else if (c == '-') fk_sub(lh, ll, rh, rl, &cv_hi, &cv_lo);
+        else if (c == '*') fk_mul(lh, ll, rh, rl, &cv_hi, &cv_lo);
+        else fk_div(lh, ll, rh, rl, &cv_hi, &cv_lo);
+    } else {
+        cv_hi = 0;
+        if (c == '+') cv_lo = fk_addf(ll, rl);
+        else if (c == '-') cv_lo = fk_subf(ll, rl);
+        else if (c == '*') cv_lo = fk_mulf(ll, rl);
+        else cv_lo = fk_divf(ll, rl);
+    }
+    cv_type = t;
+}
+
+// operands with * and / between them
+void cv_product() {
+    cv_primary();
+    while (is_op("*") || is_op("/")) {
+        int op = token, lt = cv_type;
+        unsigned lh = cv_hi, ll = cv_lo;
+        token++;
+        cv_primary();
+        cv_apply(op, lt, lh, ll);
+    }
+}
+
+// a constant of floating point: products with + and - between them
+void cv_sum() {
+    cv_product();
+    while (is_op("+") || is_op("-")) {
+        int op = token, lt = cv_type;
+        unsigned lh = cv_hi, ll = cv_lo;
+        token++;
+        cv_product();
+        cv_apply(op, lt, lh, ll);
+    }
+}
+
+// the constant for a value of number type want (a global, an element, a field) named at token k, where want is
+// float or double or floating point stands in the constant: computed and converted to want (cv_hi:cv_lo); floating
+// point into an integer with a warning, as at an assignment
+void typed_const(int want, int k) {
+    cv_sum();
+    if (float_type(cv_type) && !float_type(want)) {
+        msg_token_start(k);
+        msg_str(": ");
+        msg_type(cv_type);
+        msg_str(" into ");
+        msg_type(want);
+        msg_str(": the fraction is lost (a cast says it is meant)");
+        warn(toks[token - 1].line, message);
+    }
+    cv_convert(value_type(want));
+}
+
+// a constant of 32 bits for a value of type want named at token k: with floating point (typed_const) its bits, else
+// const_expr
+unsigned word_const(int want, int k) {
+    if (is_pointer(want) || (!float_type(want) && !float_ahead())) return (unsigned)const_expr();
+    typed_const(want, k);
+    return cv_lo;
+}
+
+// the element type of an array of type t that is a number type (else int)
+int number_element(int t) {
+    if (t == TY_PF64) return TY_F64;
+    if (t == TY_PF32) return TY_F32;
+    if (t == TY_PI64) return TY_I64;
+    if (t == TY_PU64) return TY_U64;
+    if (t == TY_PU32) return TY_U32;
+    return TY_I32;
+}
+
+// a new symbol behind the others; static_hides: a static variable of a function, which may have the name of a global
+// variable or a function (it hides it in its block)
+int static_hides = 0;
+
 int new_sym(int k, int kind, int line) {
-    if (find_sym(k) >= 0) fail_name(line, k, " is there twice");
+    if (find_sym(k) >= 0 && !static_hides) fail_name(line, k, " is there twice");
     if (find_typedef(k) >= 0) fail_name(line, k, " is the name of a typedef above");
     int s = sym_total;
     syms = (struct sym *)ensure_room((char *)syms, s, sizeof(struct sym));
@@ -3082,6 +5467,7 @@ int new_sym(int k, int kind, int line) {
     syms[s].dims = 0;
     syms[s].ndims = 0;
     syms[s].exported = 0;
+    syms[s].builtin = 0;
     sym_total++;
     return s;
 }
@@ -3140,6 +5526,157 @@ void skip_braced_block() {
         token++;
         if (d == 0) break;
     }
+}
+
+// on behind the ";" of the declaration at token (its ( ) and { } skipped)
+void skip_declaration() {
+    int depth = 0;
+    while (!(depth == 0 && is_op(";"))) {
+        if (toks[token].kind == TK_EOF) err_here("\";\" expected");
+        if (is_op("(") || is_op("{") || is_op("[")) depth++;
+        else if (is_op(")") || is_op("}") || is_op("]")) depth--;
+        token++;
+    }
+    token++;
+}
+
+// The variables declared with extern (G5): extern_name[i] the token of the name, extern_type[i] its type; the
+// definition is in the program (one file), below or above, with the same type (extern_check)
+int *extern_name = 0, *extern_type = 0;
+int extern_count = 0;
+
+// the names of the functions declared in a body (double atof(char s[]);, extern int f(int);): each is declared from
+// there on (local_function)
+int *body_function = 0;
+int body_function_count = 0;
+
+// an extern of the name of token k stands above k, or a declaration of the function in a body
+int extern_above(int k) {
+    for (int i = 0; i < extern_count; i++) {
+        if (extern_name[i] < k && toks_same(extern_name[i], k)) return 1;
+    }
+    for (int i = 0; i < body_function_count; i++) {
+        if (body_function[i] < k && toks_same(body_function[i], k)) return 1;
+    }
+    return 0;
+}
+
+int closing_end(int i);
+
+// "extern int x, *p; extern char text[]; extern struct p g;" at token (its extern): each name with its type, as the
+// definition has it (an array: its pointer type)
+void parse_extern() {
+    token++;
+    int base = parse_base(0);
+    while (1) {
+        int t = 0, k = 0;
+        if (is_struct_val(base) && !is_op("*")) {
+            k = expect_name();
+            t = base;
+            if (array_next()) t = struct_ptr(struct_of(base));
+        } else if (base == TY_PCHAR && !is_op("*") && (tok_is(token + 1, "[") || tdim > 0)) {
+            k = expect_name();
+            t = TY_PCHAR;
+        } else {
+            t = declarator_type(base);
+            k = expect_name();
+            if (array_next()) t = array_type(t);
+            if (t == 0) err_here("an array holds int, unsigned or char");
+        }
+        while (is_op("[")) token = closing_end(token);
+        extern_name = ensure_room_int(extern_name, extern_count);
+        extern_type = ensure_room_int(extern_type, extern_count);
+        extern_name[extern_count] = k;
+        extern_type[extern_count] = t;
+        extern_count++;
+        if (!is_op(",")) break;
+        token++;
+    }
+    expect(";");
+}
+
+// after the first pass: each extern has its definition, of its type
+void extern_check() {
+    for (int i = 0; i < extern_count; i++) {
+        int k = extern_name[i], s = find_sym(k);
+        if (s < 0 || is_function(s) || syms[s].kind == SK_CONST)
+            fail_name(toks[k].line, k, ": extern declares a variable of the program, defined there (one file)");
+        if (syms[s].type != extern_type[i]) fail_name(toks[k].line, k, ": the definition has another type than extern");
+    }
+}
+
+// "extern ..." at token (behind extern) declares a function: the first "(" of the declaration stands behind its name
+int extern_function() {
+    for (int k = token; toks[k].kind != TK_EOF && !tok_is(k, ";"); k++) {
+        if (tok_is(k, "(")) return toks[k - 1].kind == TK_NAME && !is_keyword(k - 1) && !type_start(k - 1);
+    }
+    return 0;
+}
+
+// A function declared in a body (double atof(char s[]); void swap(int v[], int i, int j);, as K&R 4.2 and 4.10 write
+// it) at token k, the start of a statement: the token of its ";", else -1. It declares the function of the program or
+// of the library, as a declaration at the top level; no code, no local.
+int local_function_name = 0;      // the token of its name
+int local_function(int k) {
+    if (!type_start(k) && !tok_is(k, "void")) return -1;
+    int i = k;
+    while (tok_is(i, "*") || (toks[i].kind == TK_NAME && !tok_is(i + 1, "("))) i++;
+    if (toks[i].kind != TK_NAME || is_keyword(i) || type_start(i) || !tok_is(i + 1, "(") || tok_is(i + 2, "*"))
+        return -1;
+    int j = closing_end(i + 1);
+    if (!tok_is(j, ";")) return -1;
+    local_function_name = i;
+    return j;
+}
+
+void body_declares(int k) {
+    body_function = ensure_room_int(body_function, body_function_count);
+    body_function[body_function_count] = k;
+    body_function_count++;
+}
+
+void parse_struct();
+
+// The first pass over the body of a function (its "{" at token), on behind its "}" as skip_braced_block: the structs
+// it declares at the start of a statement (G5: struct name { ... };, also with variables behind it, struct name; ahead)
+// it takes as ones of the top level, known from there on; the second pass leaves them out (statement) or takes them
+// again (struct_type). Its extern declarations too (parse_extern).
+void skip_body() {
+    if (!is_op("{")) err_here("\"{\" or \";\" expected");
+    int depth = 0;
+    while (1) {
+        int kind = toks[token].kind;
+        if (kind == TK_EOF) err_here("the block has no end");
+        if (kind == TK_OP) {
+            if (is_op("{")) depth++;
+            else if (is_op("}")) {
+                depth--;
+                if (depth == 0) break;
+            }
+        } else if (kind != TK_NAME) {
+        } else if (struct_word(token) && token_in(token - 1, "{ ; } ") && struct_ahead()) {
+            continue;
+        } else if (struct_in_place(token) && token_in(token - 1, "{ ; } ")) {
+            // struct p { ... }; or struct p { ... } v; at the start of a statement: the struct (the second pass
+            // declares v and takes the struct its fields gave)
+            struct_type();
+            continue;
+        } else if (is_word("extern") && token_in(token - 1, "{ ; } ")) {
+            // extern int x; in the function: as at the top level
+            if (extern_function()) {
+                if (local_function(token + 1) >= 0) body_declares(local_function_name);
+                skip_declaration();
+            } else parse_extern();
+            continue;
+        } else if (token_in(token - 1, "{ ; } ") && local_function(token) >= 0) {
+            // double atof(char s[]); in the function: atof is declared from here on
+            token = local_function(token) + 1;
+            body_declares(local_function_name);
+            continue;
+        }
+        token++;
+    }
+    token++;
 }
 
 // the library of the functions without a body when no #pragma import names one: kernel32.dll, on Linux libc.so.6
@@ -3220,13 +5757,55 @@ void declare_function(int start, int t, int k, int line) {
     }
     if (syms[s].body >= 0) fail_name(line, k, " has two bodies");
     syms[s].body = start;
-    skip_braced_block();
+    skip_body();
 }
 
-// enum { A = 1, B, C = A + 5 }; the constants; one without a value is the one before it + 1
-void parse_enum() {
+// The enums: enum_tag[i] the token of its name (enum color { ... }; -1 without one), enum_open[i] its "{". After the
+// first pass (enum_closed) there is no new one: an enum stands at the top level (also in a struct or a typedef).
+int *enum_tag = 0, *enum_open = 0;
+int enum_count = 0, enum_closed = 0;
+
+// the enum named by token k (declared above k), or -1
+int find_enum(int k) {
+    for (int i = 0; i < enum_count; i++) {
+        if (enum_tag[i] >= 0 && enum_tag[i] < k && toks_same(enum_tag[i], k)) return i;
+    }
+    return -1;
+}
+
+// "enum color", "enum color { RED, GREEN }" or "enum { A = 1, B, C = A + 5 }" at token: the constants of a new one (one
+// without a value is the one before it + 1); its type, as in C an int (G3): enum color c; a parameter, a value, a field
+int parse_enum_type() {
     token++;
-    expect("{");
+    int tag = -1;
+    if (toks[token].kind == TK_NAME) tag = expect_name();
+    if (!is_op("{")) {
+        if (tag < 0) err_here("enum takes a name or its constants: enum color c; enum { A, B };");
+        if (find_enum(tag) < 0) {
+            msg_start();
+            msg_str("enum ");
+            msg_token(tag);
+            msg_str(" is not known (an enum is declared above its use)");
+            err_msg();
+        }
+        return TY_I32;
+    }
+    for (int i = 0; i < enum_count; i++) {
+        if (enum_open[i] == token) {
+            // read before (a declaration read twice): on behind its "}"
+            while (!is_op("}")) token++;
+            token++;
+            return TY_I32;
+        }
+    }
+    if (enum_closed) err_here("an enum is declared at the top level");
+    if (tag >= 0 && find_enum(tag) >= 0) fail_name(toks[tag].line, tag, ": the enum is there twice");
+    enum_tag = ensure_room_int(enum_tag, enum_count);
+    enum_open = ensure_room_int(enum_open, enum_count);
+    enum_tag[enum_count] = tag;
+    enum_open[enum_count] = token;
+    enum_count++;
+    token++;
     int v = 0;
     while (!is_op("}")) {
         int line = toks[token].line, k = expect_name();
@@ -3241,11 +5820,13 @@ void parse_enum() {
         if (!is_op("}")) expect(",");
     }
     token++;
-    expect(";");
+    return TY_I32;
 }
 
 // "[n]" behind the name of an array (of the top level, or a field): n, at least 1
 int array_size() {
+    if (tdim > 0 && !is_op("[")) return tdim;
+    if (tdim > 0) err_here("an array of the typedef of an array is not there (one size, that of the typedef)");
     expect("[");
     int n = const_expr();
     if (n <= 0) err_here("an array has at least one element");
@@ -3299,10 +5880,20 @@ void no_field_dims() {
     if (is_op("[")) err_here("an array of more dimensions is not a field yet: int m[12], m[i * 4 + j]");
 }
 
-// field f has 8 bytes (a long long, unsigned long long) or is an array of them: on a multiple of 8 in its struct
+// field f has 8 bytes (a long long, unsigned long long) or is an array of them, or a struct with such a field: on a
+// multiple of 8 in its struct
+int eight_byte_struct(int n);
+
+// the alignment of a long long field in a struct: 8, on linux-x86 4 (as gcc lays it out there, the ABI of i386)
+int wide_field_align() {
+    if (target == TARGET_LINUX_X86) return 4;
+    return 8;
+}
+
 int eight_byte_field(int f) {
     int t = fdefs[f].type;
-    return wide_type(t) || (fdefs[f].count > 0 && (t == TY_PI64 || t == TY_PU64));
+    if (is_struct_val(t) || (fdefs[f].count > 0 && is_struct_ptr(t))) return eight_byte_struct(struct_of(t));
+    return wide_type(t) || fdefs[f].ptr64 || (fdefs[f].count > 0 && wide_ptr(t));
 }
 
 // struct n has a field of 8 bytes: its size and its place in the data are multiples of 8 (as Windows and Linux lay
@@ -3324,11 +5915,13 @@ int eight_byte_base(int base) {
 int block_slots(int base, int count) {
     if (is_struct_val(base) && count == 0) return sdefs[struct_of(base)].words;
     if (is_struct_val(base)) return (count * sdefs[struct_of(base)].size + 3) / 4;
-    if (base == TY_PCHAR) return (count + 3) / 4;
+    if (byte_base(base)) return (count + 3) / 4;
     if (short_base(base)) return (2 * count + 3) / 4;
     if (wide_type(base)) return 2 * count;
     return count;
 }
+
+int open_count(int k, int base, int inner);
 
 // The slots the arrays and structs of the declaration from token k on have beyond the one type_words_in_body counts
 // for each declarator (and one to align one of 8 bytes); 0 for a declaration without them, so the frame of such a
@@ -3336,7 +5929,7 @@ int block_slots(int base, int count) {
 int block_slots_beyond(int k) {
     int keep = token, n = 0;
     token = k;
-    if (struct_word(token) && find_struct(token + 1) < 0) {
+    if (struct_word(token) && !struct_in_place(token) && find_struct(token + 1) < 0) {
         token = keep;
         return 0;
     }
@@ -3349,9 +5942,10 @@ int block_slots_beyond(int k) {
         }
         if (toks[token].kind != TK_NAME) break;
         token++;
-        if (is_op("[") || (stars == 0 && is_struct_val(base))) {
+        if (array_next() || (stars == 0 && is_struct_val(base))) {
             int count = 0;
-            if (is_op("[")) {
+            if (tdim > 0) count = tdim;
+            else if (is_op("[")) {
                 token++;
                 int open_first = is_op("]") && (is_op_at(token + 1, "=") || is_op_at(token + 1, "["));
                 if (!open_first) count = const_expr();
@@ -3361,9 +5955,10 @@ int block_slots_beyond(int k) {
                     token += 2;
                     inner = inner * const_expr();
                 }
-                if (open_first) count = values_count_rows(token + 1, inner);
+                if (open_first) count = open_count(token + 1, base, inner);
                 else count = count * inner;
                 if (count < 1) count = 1;
+                token++;    // past the "]": else the search below stops at it (int a[3], b[3]; counted a only)
             }
             // an array of pointers: a word each
             if (stars > 0) n += count - 1;
@@ -3386,8 +5981,39 @@ int block_slots_beyond(int k) {
     return n;
 }
 
+// the next field is one of __ptr64 (struct_body)
+int field_ptr64 = 0;
+
+// the fields from a to b - 1 in the other order
+void reverse_fields(int a, int b) {
+    b--;
+    while (a < b) {
+        struct fdef keep = fdefs[a];
+        fdefs[a] = fdefs[b];
+        fdefs[b] = keep;
+        a++;
+        b--;
+    }
+}
+
+// The fields of struct n behind all the others: a struct defined in it (struct a { int x; struct b { int y; } b; })
+// put its fields behind those n had, those n gets next follow its own. The structs whose fields moved forward get
+// their first field again (a struct does not hold a field of its own of another one: each one's fields in a row).
+void fields_last(int n) {
+    int s = sdefs[n].first, a = sdefs[n].fields, end = field_total;
+    if (s + a == end) return;
+    reverse_fields(s, s + a);
+    reverse_fields(s + a, end);
+    reverse_fields(s, end);
+    for (int m = 0; m < struct_total; m++) {
+        if (m != n && sdefs[m].fields > 0 && sdefs[m].first >= s) sdefs[m].first -= a;
+    }
+    sdefs[n].first = end - a;
+}
+
 // field f of type t (its count elements, bytes bytes; access as in fdef) into struct n, on the next multiple of step
 void add_field(int n, int f, int t, int count, int bytes, int step, int access) {
+    fields_last(n);
     for (int i = sdefs[n].first; i < field_total; i++) {
         if (toks_same(fdefs[i].name, f)) fail_name(toks[f].line, f, " is a field of the struct already");
     }
@@ -3396,6 +6022,10 @@ void add_field(int n, int f, int t, int count, int bytes, int step, int access) 
     fdefs[field_total].type = t;
     fdefs[field_total].count = count;
     fdefs[field_total].access = access;
+    fdefs[field_total].ptr64 = field_ptr64;
+    fdefs[field_total].width = 0;
+    fdefs[field_total].bit = 0;
+    field_ptr64 = 0;
     int at = (sdefs[n].size + step - 1) / step * step;
     if (sdefs[n].is_union) at = 0;
     fdefs[field_total].bytes = at;
@@ -3406,80 +6036,182 @@ void add_field(int n, int f, int t, int count, int bytes, int step, int access) 
     if (step > sdefs[n].align) sdefs[n].align = step;
 }
 
-int struct_body(int k);
+// The int of 4 bytes the bit fields of the struct being read fill (its place in bytes, -1: none) and the bits they
+// took of it. A field that is no bit field ends it; one that does not fit any more, or :0, too.
+int bit_unit = -1, bit_used = 0;
 
-// struct name { fields }; each field "type name;" or "type name[n];" (int, unsigned, char, short, long long, a
-// pointer), several behind one type (int x, y;). A field may point to its own struct (struct node *next;): the struct
-// is known from its name on.
-void parse_struct() {
+// Bit field f (-1: one without a name, unsigned : 3;) of type t into struct n, at the ":" behind its name: in the int
+// of 4 bytes the ones before it fill (each one behind the one before, from bit 0 on), else in a new one behind the
+// fields; as gcc and Microsoft C lay them out where they agree: each int of the bit fields on a multiple of 4 (a char
+// or a short beside them lies otherwise on Linux than on Windows: an error).
+void bit_field(int n, int f, int t) {
     token++;
-    int k = expect_name();
-    if (find_struct(k) >= 0) fail_name(toks[k].line, k, ": the struct is there twice");
-    struct_body(k);
-    expect(";");
+    if (t != TY_I32 && t != TY_U32) err_here("a bit field is an int or an unsigned: unsigned flags : 3;");
+    int w = const_expr();
+    if (w < 0 || w > 32) err_here("a bit field has 0 to 32 bits");
+    if (w == 0) {
+        if (f >= 0) fail_name(toks[f].line, f, ": a bit field with a name has 1 to 32 bits (: 0 is one without)");
+        bit_unit = -1;
+        return;
+    }
+    if (sdefs[n].is_union) {
+        bit_unit = 0;
+        bit_used = 0;
+    } else if (bit_unit < 0 || bit_used + w > 32) {
+        if (sdefs[n].size % 4 != 0)
+            err_here("bit fields behind a char or a short: gcc lays them out otherwise on Linux than on Windows (an int "
+                     "field between, or the field an int)");
+        bit_unit = sdefs[n].size;
+        bit_used = 0;
+    }
+    int size = sdefs[n].size;
+    if (f >= 0) {
+        add_field(n, f, t, 0, 4, 4, 0);
+        fdefs[field_total - 1].bytes = bit_unit;
+        fdefs[field_total - 1].offset = bit_unit / 4;
+        fdefs[field_total - 1].width = w;
+        fdefs[field_total - 1].bit = bit_used;
+    }
+    sdefs[n].size = size;
+    if (bit_unit + 4 > size) sdefs[n].size = bit_unit + 4;
+    if (sdefs[n].align < 4) sdefs[n].align = 4;
+    bit_used += w;
 }
 
-// The fields of a new struct, from its "{" to behind its "}"; its number. k: the token of its name; -1 for a struct
-// without a name (typedef struct { ... } NAME;), whose name is its "{" until the typedef gives it NAME (a "{" is no
-// name: find_struct does not find it before).
-int struct_body(int k) {
-    int line = toks[token].line;
+// A new struct without its fields (struct name; ahead, or before struct_body reads them): its number. k: the token of
+// its name; kw: that of the word struct or union in front of it.
+int new_struct(int k, int kw) {
     int n = struct_total;
     if (n >= TY_SVAL - TY_SPTR) err_here("too many structs");
     sdefs = (struct sdef *)ensure_room((char *)sdefs, n, sizeof(struct sdef));
     sdefs[n].name = k;
-    if (k < 0) sdefs[n].name = token;
     sdefs[n].words = 0;
     sdefs[n].size = 0;
     sdefs[n].align = 1;
     sdefs[n].first = field_total;
     sdefs[n].fields = 0;
+    sdefs[n].is_union = tok_is(kw, "union");
+    sdefs[n].body = 0;
+    struct_total++;
+    return n;
+}
+
+// The fields of a struct, from its "{" to behind its "}"; its number. k: the token of its name (a struct declared
+// ahead with it gets its fields now); -1 for a struct without a name (typedef struct { ... } NAME;, a field union {
+// ... } u;), whose name is its "{" until a typedef gives it NAME (a "{" is no name: find_struct does not find it).
+// Each field "type name;" or "type name[n];" (int, unsigned, char, short, long long, a pointer, a struct), several
+// behind one type (int x, y;). A field may point to its own struct (struct node *next;): it is known from its name on.
+int struct_body(int k) {
+    int line = toks[token].line, brace = token;
     // union u { ... }: the word in front of the name (or of the "{")
     int kw = token - 1;
     if (k >= 0) kw = k - 1;
-    sdefs[n].is_union = tok_is(kw, "union");
-    struct_total++;
+    int n = -1;
+    if (k >= 0) n = find_struct(k);
+    if (n >= 0 && sdefs[n].body != 0) fail_name(toks[k].line, k, ": the struct is there twice");
+    if (n >= 0 && sdefs[n].is_union != tok_is(kw, "union"))
+        fail_name(toks[k].line, k, ": struct and union for one name");
+    if (n < 0) n = new_struct(k, kw);
+    if (k < 0) sdefs[n].name = token;
+    sdefs[n].first = field_total;
+    sdefs[n].body = -1;
+    // (the bit fields of a struct around this one go on behind it)
+    int outer_unit = bit_unit, outer_used = bit_used;
+    bit_unit = -1;
     expect("{");
     while (!is_op("}")) {
         if (toks[token].kind == TK_EOF) err_here("\"}\" expected");
         int base = parse_base(0);
         while (1) {
             int t = 0, f = 0, count = 0, bytes = 4, step = 4, access = 0;
-            if ((base == TY_PCHAR || short_base(base)) && !is_op("*") && !is_op("(")) {
-                // char c, short s alone (read as an int); char name[n], short a[n]: n elements of 1 or 2 bytes
+            if (is_op(":")) {
+                // a bit field without a name (unsigned : 3;): bits left free; : 0 ends the int of the bit fields
+                bit_field(n, -1, value_type(base));
+                if (!is_op(",")) break;
+                token++;
+                continue;
+            }
+            if (is_struct_val(base) && !is_op("*") && !is_op("(")) {
+                // a struct as a field (struct rect { struct point a, b; }), also an array of them: in place, on a
+                // multiple of its alignment (G2)
+                int m = struct_of(base);
+                if (is_op(";"))
+                    err_here("a struct in a struct takes a name for its field: union { int i; char c[4]; } u; (one "
+                             "without a name, as C11 has it, is not there)");
                 f = expect_name();
+                if (sdefs[m].body == -1)
+                    fail_name(toks[f].line, f, ": a struct does not hold itself (a pointer to it: struct node *next)");
+                t = base;
+                bytes = sdefs[m].size;
+                step = sdefs[m].align;
+                if (array_next()) {
+                    count = array_size();
+                    no_field_dims();
+                    t = struct_ptr(m);
+                    bytes = count * sdefs[m].size;
+                }
+            } else if ((byte_base(base) || short_base(base)) && !is_op("*") && !is_op("(")) {
+                // char c, short s alone (read as an int); char name[n], short a[n]: n elements of 1 or 2 bytes
+                if (is_word("__ptr64"))
+                    err_here("__ptr64 is for a pointer, an int or an unsigned alone: HWND __ptr64 hwnd;");
+                f = expect_name();
+                if (is_op(":")) err_here("a bit field is an int or an unsigned: unsigned flags : 3;");
                 step = 1;
                 if (short_base(base)) step = 2;
-                if (is_op("[")) {
+                if (array_next()) {
                     t = TY_PCHAR;
-                    if (short_base(base)) t = array_type(base);
+                    if (base != TY_PCHAR) t = array_type(base);
                     count = array_size();
                     no_field_dims();
                     bytes = count * step;
                 } else {
-                    // (as access_size: 1 a char, 2 an unsigned short, 3 a short)
+                    // (as access_size: 1 a char, 2 an unsigned short, 3 a short, 5 a signed char)
                     t = TY_I32;
                     bytes = step;
                     access = 1;
                     if (base == TY_U16) access = 2;
                     if (base == TY_I16) access = 3;
+                    if (base == TY_I8) access = 5;
                 }
             } else {
                 t = declarator_type(base);
+                if (is_word("__ptr64")) {
+                    // HWND __ptr64 hwnd; (windows.h): 8 bytes on windows-x64 and windows-arm64, as Windows lays out
+                    // its handles and pointers there; written with its high half 0 (the program lies below 2 GB)
+                    if (!(is_pointer(t) || t == TY_I32 || t == TY_U32) || tok_is(token + 2, "["))
+                        err_here("__ptr64 is for a pointer, an int or an unsigned alone: HWND __ptr64 hwnd;");
+                    token++;
+                    if (windows() && (x64() || arm64())) {
+                        field_ptr64 = 1;
+                        bytes = 8;
+                        step = 8;
+                    }
+                }
                 f = expect_name();
+                if (is_op(":")) {
+                    bit_field(n, f, t);
+                    if (!is_op(",")) break;
+                    token++;
+                    continue;
+                }
                 if (wide_type(t)) {
                     bytes = 8;
-                    step = 8;
+                    step = wide_field_align();
                 }
-                if (is_op("[")) {
+                if (array_next()) {
                     if (array_type(t) == 0) err_here("an array holds int, unsigned or char");
                     t = array_type(t);
                     count = array_size();
                     no_field_dims();
                     bytes = count * bytes;
-                    if (t == TY_PI64 || t == TY_PU64) step = 8;
+                    if (wide_ptr(t)) step = wide_field_align();
                 }
             }
+            // (a char or a short right behind bit fields: gcc on Linux puts it into their int, Microsoft C behind it)
+            if (bit_unit >= 0 && bit_used < 32 && step < 4 && !sdefs[n].is_union)
+                fail_name(toks[f].line, f, ": a char or a short right behind bit fields: gcc lays it out otherwise on "
+                                           "Linux than on Windows (an int field between, or the field an int)");
+            bit_unit = -1;
             add_field(n, f, t, count, bytes, step, access);
             if (!is_op(",")) break;
             token++;
@@ -3491,46 +6223,71 @@ int struct_body(int k) {
     if (sdefs[n].fields == 0) fail_name(toks[k].line, k, ": a struct has at least one field");
     sdefs[n].size = (sdefs[n].size + sdefs[n].align - 1) / sdefs[n].align * sdefs[n].align;
     sdefs[n].words = (sdefs[n].size + 3) / 4;
+    sdefs[n].body = brace;
+    bit_unit = outer_unit;
+    bit_used = outer_used;
     return n;
+}
+
+// struct name { fields }; alone (at the top level, in a function)
+void parse_struct() {
+    struct_type();
+    expect(";");
 }
 
 // "typedef <type> NAME;" at the top level (also several: typedef unsigned DWORD, *LPDWORD;): from here on NAME stands
 // for the type, a word of a type with or without * (int, unsigned, unsigned char, char *, long long, struct name, the
 // name of another typedef). "typedef struct [name] { fields } NAME;" declares the struct too; without a name the
-// struct is called NAME (also behind struct). Not there: a typedef of an array or a function.
+// struct is called NAME (also behind struct). "typedef int jmp_buf[6];": NAME is an array of that size wherever it
+// declares something (typedef_dim). Not there: a typedef of a function.
 void parse_typedef() {
     token++;
     int base = 0, anonymous = -1;
     if (struct_word(token) && tok_is(token + 1, "{")) {
-        token++;
-        anonymous = struct_body(-1);
+        anonymous = struct_type();
         base = struct_val(anonymous);
-    } else if (struct_word(token) && tok_is(token + 2, "{")) {
-        token++;
-        int k = expect_name();
-        if (find_struct(k) >= 0) fail_name(toks[k].line, k, ": the struct is there twice");
-        base = struct_val(struct_body(k));
-    } else base = parse_base(0);
+    } else {
+        // (typedef struct node NODE; of one declared ahead: NODE *p until its fields come)
+        struct_ahead_ok = 1;
+        base = parse_base(0);
+        struct_ahead_ok = 0;
+    }
+    int base_dim = tdim;
     while (1) {
-        int t = base;
+        int t = base, dim = base_dim;
         if (is_op("*") || is_op("(") || base == TY_TCHARP || (base != TY_PCHAR && is_pointer(base))) {
             t = declarator_type(base);
             if (t == TY_PCHAR) t = TY_TCHARP;
         }
         int k = expect_name();
-        if (is_op("[") || is_op("(")) err_here("a typedef of an array or a function is not there");
+        if (is_op("("))
+            err_here("a typedef of a function is not there (one of a pointer to it: typedef int (*f)(int);)");
+        if (is_op("[")) {
+            // typedef int jmp_buf[6]: an array of int, char, short, long long or structs, one size
+            int element = t == TY_PCHAR || array_type(t) != 0 || is_struct_val(t);
+            if (t != base || (is_pointer(t) && t != TY_PCHAR) || !element)
+                err_here("a typedef of an array holds int, unsigned, char, short, long long or structs");
+            if (is_struct_val(t)) struct_known(struct_of(t));
+            tdim = 0;
+            dim = array_size();
+            if (is_op("[")) err_here("a typedef of an array has one size");
+        }
         if (anonymous >= 0) {
             sdefs[anonymous].name = k;
             anonymous = -1;
         }
         int d = find_typedef(k);
-        if (d >= 0 && typedef_type[d] != t) fail_name(toks[k].line, k, ": a second typedef with another type");
+        if (d >= 0 && d < typedef_scope) d = -1;     // one outside the block: this one hides it
+        if (d >= 0 && (typedef_type[d] != t || typedef_dim[d] != dim))
+            fail_name(toks[k].line, k, ": a second typedef with another type");
         if (find_sym(k) >= 0) fail_name(toks[k].line, k, " is declared above as something else");
         if (d < 0) {
             typedef_name = ensure_room_int(typedef_name, typedef_count);
             typedef_type = ensure_room_int(typedef_type, typedef_count);
+            typedef_dim = ensure_room_int(typedef_dim, typedef_count);
             typedef_name[typedef_count] = k;
             typedef_type[typedef_count] = t;
+            typedef_dim[typedef_count] = dim;
             typedef_count++;
         }
         if (!is_op(",")) break;
@@ -3543,7 +6300,13 @@ void parse_typedef() {
 // else a constant (an int) widened with its sign; its low word into wide_low, its high word into wide_high
 unsigned wide_low = 0, wide_high = 0;
 
-void wide_value() {
+void wide_value(int want, int k) {
+    if (float_type(want) || float_ahead()) {
+        typed_const(want, k);
+        wide_low = cv_lo;
+        wide_high = cv_hi;
+        return;
+    }
     int neg = is_op("-") && toks[token + 1].kind == TK_NUMBER && toks[token + 1].wide;
     if (neg) token++;
     if (toks[token].kind == TK_NUMBER && toks[token].wide) {
@@ -3567,7 +6330,7 @@ void wide_value() {
 
 // the first value of the global long long s (behind its "="): its low word into value, its high word into high
 void wide_global_value(int s) {
-    wide_value();
+    wide_value(syms[s].type, syms[s].name);
     syms[s].value = (int)wide_low;
     syms[s].high = (int)wide_high;
 }
@@ -3643,14 +6406,17 @@ int values_count_rows(int k, int row) {
 // A string as the value of a pointer of the top level (char *msg = "hi"; char *names[] = {"a", "b"}): its word in the
 // data is 0, and main stores the address of the string there at its start, with the code of names[1] = "b"
 // (emit_pointer_values); so each back end puts the address in as it does in code. values_sym: the symbol whose values
-// are read; static_now: a static of a function is read (there it is not there yet).
+// are read; static_now: a static of a function is read (its values go in where the function first reaches it:
+// static_values). target: the symbol a name or &name stands for (a static of the function has no other way to it),
+// else -1.
 struct pointer_value {
-    int sym, index, string;
+    int sym, index, string, target;
 };
 struct pointer_value *pointer_values = 0;
 int pointer_value_count = 0;
 int values_sym = -1;
 int static_now = 0;
+int value_target = -1;
 // the sizes of the array whose values are read (dims, ndims as in struct sym; values_nd 0: one dimension)
 int values_dims = 0, values_nd = 0;
 
@@ -3673,16 +6439,15 @@ void func_value_check(int want) {
     }
 }
 
-// the string (or the name of a function) at token as the value of element index of the global values_sym (k: its
-// name, for a message)
-void add_pointer_value(int k, int index) {
-    if (static_now)
-        err_name(k, ": a string as the value of a static pointer is not there yet (at the top level it is)");
+// the string (or the name of a function) at token as the value of element index of the global values_sym
+void add_pointer_value(int index) {
     pointer_values = (struct pointer_value *)ensure_room((char *)pointer_values, pointer_value_count,
                                                          sizeof(struct pointer_value));
     pointer_values[pointer_value_count].sym = values_sym;
     pointer_values[pointer_value_count].index = index;
     pointer_values[pointer_value_count].string = token;
+    pointer_values[pointer_value_count].target = value_target;
+    value_target = -1;
     pointer_value_count++;
     token++;
 }
@@ -3741,18 +6506,18 @@ int values_in_braces(int k, int t, int size, int level, int limit, int at) {
         } else {
             if (t == TY_PCHAR + TY_DEEP && toks[token].kind == TK_STRING) {
                 // a string in an array of char *: main puts its address in
-                add_pointer_value(k, at + n);
+                add_pointer_value(at + n);
                 array_value(0, 4);
             } else if (t >= TY_DEEP && is_func_ptr(t - TY_DEEP) && toks[token].kind == TK_NAME) {
                 // a function in an array of pointers to functions: main puts its address in
                 func_value_check(t - TY_DEEP);
-                add_pointer_value(k, at + n);
+                add_pointer_value(at + n);
                 array_value(0, 4);
             } else if (size == 8) {
-                wide_value();
+                wide_value(number_element(t), k);
                 array_value(wide_low, 4);
                 array_value(wide_high, 4);
-            } else array_value((unsigned)const_expr(), size);
+            } else array_value(word_const(number_element(t), k), size);
             n++;
         }
         if (!is_op(",")) break;
@@ -3762,15 +6527,30 @@ int values_in_braces(int k, int t, int size, int level, int limit, int at) {
     return n;
 }
 
+int struct_mode = 0, struct_start = 0, struct_local = -1;
+int struct_array_values(int k, int n, int count, int pos);
+void struct_values(int k, int n, int pos, int braced);
+void struct_pad(int pos);
+
 int array_values(int k, int t, int count) {
     expect("=");
-    if (has_struct(t)) err_name(k, ": a struct gets its values one by one (there is no = { ... } for it yet)");
+    if (has_struct(t)) {
+        // an array of structs (G4): their bytes, the pointers in them as add_pointer_value
+        int n = struct_of(t);
+        struct_mode = 0;
+        struct_start = array_bytes_length;
+        int got = struct_array_values(k, n, count, 0);
+        if (count == 0) count = got;
+        if (count == 0) err_name(k, ": an array has at least one element");
+        struct_pad((count * sdefs[n].size + 3) / 4 * 4);
+        return count;
+    }
     int size = 4, n = 0, start = array_bytes_length;
-    if (t == TY_PCHAR) size = 1;
+    if (byte_pointer(t)) size = 1;
     if (short_pointer(t)) size = 2;
-    if (t == TY_PI64 || t == TY_PU64) size = 8;
+    if (wide_ptr(t)) size = 8;
     if (toks[token].kind == TK_STRING) {
-        if (t != TY_PCHAR) err_name(k, ": a string is the value of a char array only: char s[] = \"abc\"");
+        if (!byte_pointer(t)) err_name(k, ": a string is the value of a char array only: char s[] = \"abc\"");
         int s = token, length = toks[s].length;
         token++;
         if (count > 0 && length > count) err_name(k, ": the string is longer than the array");
@@ -3779,7 +6559,7 @@ int array_values(int k, int t, int count) {
     } else n = values_in_braces(k, t, size, 0, count, 0);
     // an open first size of an array of more dimensions: whole rows
     if (count == 0 && values_nd > 1) n = values_pad(n, dims_below(values_dims, values_nd, 0), size);
-    if (count == 0) count = n + (t == TY_PCHAR && toks[token - 1].kind == TK_STRING);
+    if (count == 0) count = n + (byte_pointer(t) && toks[token - 1].kind == TK_STRING);
     if (count == 0) err_name(k, ": an array has at least one element");
     while (array_bytes_length < start + count * size) array_byte(0);
     return count;
@@ -3789,7 +6569,7 @@ int array_values(int k, int t, int count) {
 // (value) and the number of their bytes (high; 0: an array without values, all 0 at the start)
 void parse_array_size(int s) {
     syms[s].kind = SK_ARRAY;
-    int open_first = is_op_at(token + 1, "]") &&
+    int open_first = is_op("[") && is_op_at(token + 1, "]") &&
                      (is_op_at(token + 2, "=") || is_op_at(token + 2, "[") || token + 2 == fp_close);
     if (open_first) {
         token += 2;
@@ -3827,19 +6607,36 @@ int struct_value_of(int s) {
     return 0;
 }
 
+int address_type(int t);
+void check_assign(int want, int got);
+
+int static_named(int k);
+
 void global_declarator(int base, int line) {
     if (is_struct_val(base) && !is_op("*")) {
         // struct name g; or struct name a[n];: in the data like an array (count the structs); g alone is the struct
         // (TY_SVAL), a the address of the first one
         int n = struct_of(base), s = new_sym(expect_name(), SK_ARRAY, line);
         syms[s].type = base;
-        if (is_op("[")) {
+        if (array_next()) {
             parse_array_size(s);
             syms[s].type = struct_ptr(n);
         } else syms[s].count = 1;
+        if (syms[s].count == 1 && is_op("=") && !is_struct_ptr(syms[s].type)) {
+            // struct p g = {1, 2}; (G4): its bytes in the data, as an array's
+            token++;
+            if (!is_op("{")) err_here("the values of a struct stand in { }: struct p g = {1, 2};");
+            syms[s].value = array_bytes_length;
+            values_sym = s;
+            struct_mode = 0;
+            struct_start = array_bytes_length;
+            struct_values(syms[s].name, n, 0, 1);
+            struct_pad((sdefs[n].size + 3) / 4 * 4);
+            syms[s].high = array_bytes_length - syms[s].value;
+        }
         return;
     }
-    if (base == TY_PCHAR && !is_op("*") && tok_is(token + 1, "[")) {
+    if (base == TY_PCHAR && !is_op("*") && (tok_is(token + 1, "[") || tdim > 0)) {
         // char name[n]: n bytes; the name alone is a char * to the first one
         int s = new_sym(expect_name(), SK_ARRAY, line);
         syms[s].type = TY_PCHAR;
@@ -3850,7 +6647,7 @@ void global_declarator(int base, int line) {
     if (is_op("(")) err_here("a function is declared alone: int f(int a);");
     int s = new_sym(k, SK_GLOBAL, line);
     syms[s].type = t;
-    if (is_op("[")) {
+    if (array_next()) {
         if (array_type(t) == 0) err_here("an array holds int, unsigned or char");
         syms[s].type = array_type(t);
         parse_array_size(s);
@@ -3865,14 +6662,39 @@ void global_declarator(int base, int line) {
         if (t == TY_PCHAR && toks[token].kind == TK_STRING) {
             // char *msg = "hi": main puts the address of the string in
             values_sym = s;
-            add_pointer_value(k, 0);
+            add_pointer_value(0);
             return;
         }
         if (is_func_ptr(t) && toks[token].kind == TK_NAME) {
             // op f = add: main puts the address of the function in
             func_value_check(t);
             values_sym = s;
-            add_pointer_value(k, 0);
+            add_pointer_value(0);
+            return;
+        }
+        int named = token;
+        if (is_op("&")) named++;
+        int g = -1;
+        if (is_pointer(t) && toks[named].kind == TK_NAME) g = find_sym(named);
+        if (is_pointer(t) && toks[named].kind == TK_NAME && static_now) {
+            // static char *bufp = buf; of a static of the function (K&R 8.2)
+            int v = static_named(named);
+            if (v >= 0) g = v;
+        }
+        if (g >= 0 && !is_function(g) && syms[g].kind != SK_CONST) {
+            // int *gp = &g; char *p = text; (an array): main puts the address in, as a string's (G5)
+            int got = 0, kind = syms[g].kind;
+            if (named > token && (kind == SK_GLOBAL || (kind == SK_ARRAY && is_struct_val(syms[g].type))))
+                got = address_type(syms[g].type);
+            else if (named == token && syms[g].kind == SK_ARRAY && !is_struct_val(syms[g].type)) got = syms[g].type;
+            if (got == 0 || !token_in(named + 1, "; , "))
+                fail_name(line, k, ": a pointer of the top level takes &g of a global or the name of an array (alone)");
+            msg_token_start(k);
+            check_assign(t, got);
+            values_sym = s;
+            value_target = g;
+            add_pointer_value(0);
+            token = named + 1;
             return;
         }
         if (is_pointer(t) && is_op("(") && type_start(token + 1)) {
@@ -3881,9 +6703,9 @@ void global_declarator(int base, int line) {
             expect(")");
             cast = 1;
         }
-        syms[s].value = const_expr();
+        syms[s].value = (int)word_const(t, k);
         // a char, a short: its 8 or 16 bits (with zeros above them, as a store keeps them)
-        if (small_size(t) == 1) syms[s].value = syms[s].value & 255;
+        if (small_size(t) == 1 || small_size(t) == 5) syms[s].value = syms[s].value & 255;
         else if (small_size(t)) syms[s].value = syms[s].value & 0xFFFF;
         const char *form = ": a pointer of the top level starts with 0, an address cast to its type or no value";
         if (is_pointer(t) && !cast && syms[s].value != 0) fail_name(line, k, form);
@@ -3893,6 +6715,22 @@ void global_declarator(int base, int line) {
 // a #pragma export (its token at) above something that is not a function
 void export_misplaced(int at) {
     if (at >= 0) fail(toks[at].line, "#pragma export stands above a function of the DLL: int __stdcall add(int a, int b)");
+}
+
+// a function without a body named setjmp or longjmp: those of <setjmp.h>, whose code cbelle makes (emit_builtin), as
+// <setjmp.h> declares them: int setjmp(jmp_buf env); void longjmp(jmp_buf env, int value); (jmp_buf an int array)
+void builtin_check(int s) {
+    int k = syms[s].name, want = 0;
+    if (tok_is(k, "setjmp")) want = 1;
+    else if (tok_is(k, "longjmp")) want = 2;
+    if (want == 0) return;
+    int ok = syms[s].param_count == want && !syms[s].varargs && !syms[s].callback &&
+             param_types[syms[s].first_param] == TY_PINT;
+    if (want == 1 && syms[s].type != TY_I32) ok = 0;
+    if (want == 2 && (syms[s].type != TY_NONE || param_types[syms[s].first_param + 1] != TY_I32)) ok = 0;
+    if (!ok) fail_name(syms[s].line, k, " is that of <setjmp.h>: int setjmp(jmp_buf env); void longjmp(jmp_buf env, "
+                                        "int value);");
+    syms[s].builtin = want;
 }
 
 void first_pass() {
@@ -3942,13 +6780,23 @@ void first_pass() {
                 fail_name(toks[k].line, k, " is at an address: 4 parameters at most (6 on the ESP32, 8 on RISC-V)");
             syms[s].kind = SK_AT;
             syms[s].value = toks[at].value;
-        } else if (is_word("enum") || is_word("typedef") || (struct_word(token) && tok_is(token + 2, "{"))) {
+        } else if (is_word("extern") && !extern_function()) {
+            // extern int x;: declared, its definition is in the program (G5); no data here
             export_misplaced(export_at);
-            if (is_word("enum")) parse_enum();
-            else if (is_word("typedef")) parse_typedef();
-            else parse_struct();
+            parse_extern();
+        } else if (is_word("typedef") || struct_alone(token)) {
+            export_misplaced(export_at);
+            if (is_word("typedef")) parse_typedef();
+            else if (!struct_ahead()) parse_struct();
         } else {
+            if (is_word("extern")) token++;     // extern int f(int);: a declaration as without it
             int start = token, base = parse_base(1);
+            if (tok_is(start, "enum") && is_op(";")) {
+                // enum color { RED, GREEN }; alone: its constants
+                export_misplaced(export_at);
+                token++;
+                continue;
+            }
             // a function: the type, its name, "(" (__stdcall between them: Windows calls it)
             int k = token;
             while (is_op_at(k, "*")) k++;
@@ -3960,10 +6808,13 @@ void first_pass() {
                 struct_value_ok = 0;
                 if (is_struct_val(t)) struct_returns = 1;
                 k = expect_name();
+                if (tok_is(k, "WinMain")) cb = 0;   // int WINAPI WinMain(...): main calls it (lex_win_main)
                 int before = find_sym(k);
                 declare_function(start, t, k, line);
                 int f = find_sym(k);
-                if (before >= 0 && syms[f].callback != cb) fail_name(line, k, " is declared in another way above");
+                // with and without __stdcall: callback 2, an error for a function with a body (below; one of a DLL is
+                // stdcall either way: console.c and windows.h both declare GetTickCount)
+                if (before >= 0 && syms[f].callback != cb) cb = 2;
                 syms[f].callback = cb;
                 if (export_at >= 0) syms[f].exported = 1;
                 export_at = -1;
@@ -3971,7 +6822,7 @@ void first_pass() {
                 export_misplaced(export_at);
                 if (base == TY_NONE && !is_op("(")) {
                     token = k + 1;
-                    err_here("void is the type of a function without a value");
+                    err_here("void is the type of a function without a value; a variable is void *");
                 }
                 while (1) {
                     global_declarator(base, line);
@@ -3986,7 +6837,9 @@ void first_pass() {
     // a function without a body is one of a DLL; ... there only with cdecl (C passes the arguments of ... so), in the
     // program with any function but one Windows calls
     for (int i = 0; i < sym_total; i++) {
-        if (syms[i].kind == SK_FUNC && syms[i].body < 0) syms[i].kind = SK_EXTERN;
+        // setjmp and longjmp of <setjmp.h> have no body: cbelle makes their code (emit_builtin)
+        if (syms[i].kind == SK_FUNC && syms[i].body < 0) builtin_check(i);
+        if (syms[i].kind == SK_FUNC && syms[i].body < 0 && !syms[i].builtin) syms[i].kind = SK_EXTERN;
         if (syms[i].exported && !make_dll)
             fail_name(syms[i].line, syms[i].name, ": #pragma export is for a DLL (#pragma dll above, or --dll)");
         if (syms[i].exported && syms[i].kind != SK_FUNC)
@@ -3997,9 +6850,14 @@ void first_pass() {
         if ((syms[i].kind != SK_FUNC || syms[i].callback || syms[i].varargs) && struct_value_of(i))
             fail_name(syms[i].line, syms[i].name, ": a struct as a parameter or value only of a function of the program "
                                                   "(with a body, without ...)");
-        if (syms[i].callback && syms[i].kind == SK_EXTERN)
-            fail_name(syms[i].line, syms[i].name, ": __stdcall is for a function with a body that Windows calls "
-                                                  "(a function of a DLL is stdcall anyway)");
+        if (syms[i].callback == 2 && syms[i].kind != SK_EXTERN)
+            fail_name(syms[i].line, syms[i].name, " is declared in another way above (with and without __stdcall)");
+        if (syms[i].callback && syms[i].kind == SK_EXTERN) {
+            // int __stdcall f(int); (WINAPI of windows.h): a function of a DLL, stdcall as each one, unless cdecl
+            if (syms[i].is_cdecl)
+                fail_name(syms[i].line, syms[i].name, ": __stdcall, but its DLL is cdecl (#pragma import x.dll cdecl)");
+            syms[i].callback = 0;
+        }
         if (syms[i].kind == SK_FUNC && syms[i].varargs && syms[i].callback)
             fail_name(syms[i].line, syms[i].name, ": __stdcall has no ... (Windows passes a fixed number)");
         if (syms[i].kind == SK_EXTERN && syms[i].varargs && wasm())
@@ -4181,11 +7039,43 @@ unsigned number_value = 0;
 // the value is a long long: the operations of x64 get the prefix REX.W (48), those of A64 the bit sf; the parser sets
 // it around the operations on such a value, else it is 0
 int wide = 0;
+
+// a long long on x86: its value in the pair edx:eax (the low half in eax), a pair on the stack with its low half at
+// the lower address (push edx; push eax), as in memory
+int pair() {
+    return wide && ((intel() && !x64()) || wasm());
+}
+
+// a long long has 8 bytes on a stack of 4-byte slots: x86 and wasm (x64 and ARM64 have room for it in each slot)
+int pair_stack() {
+    return (intel() && !x64()) || wasm();
+}
+
+// the bytes the arguments of the call emit_call makes have on the stack beyond 4 each (x86: 4 more for each long
+// long; call_func, call_varargs and call_pointer set them right before, emit_call clears them)
+int call_wide_bytes = 0;
+
+// the routine of / and % of a long long on x86 (pair_operator), its label when the program needs it (behind the
+// functions, second_pass)
+int ll_div_label = -1;
 // the arguments of the calls being read: 1 for one of 64 bits (call_func; from call_base on those of the call
 // emit_call makes): x64_call, sysv_call and a64_call load it whole instead of widening an int with its sign
 int *arg_wide = 0, call_base = 0;
 // the same for a pointer (ARM64 with based(): a pointer to a function of the libc becomes an address)
 int *arg_pointer = 0;
+// the same for a float or a double (its type, else 0): x64 and ARM64 pass it to the libc in an FP register
+int *arg_fp = 0;
+
+// argument at (from call_base on) is of type t: arg_wide, arg_pointer, arg_fp
+void note_arg(int at, int t) {
+    arg_wide = ensure_room_int(arg_wide, at);
+    arg_wide[at] = wide_type(t);
+    arg_pointer = ensure_room_int(arg_pointer, at);
+    arg_pointer[at] = is_pointer(t);
+    arg_fp = ensure_room_int(arg_fp, at);
+    arg_fp[at] = 0;
+    if (float_type(t)) arg_fp[at] = t;
+}
 
 // the end of the comparison written last and its condition: a condition right behind it jumps by its flags. Thumb:
 // where the comparison starts and its cmp too.
@@ -5277,6 +8167,40 @@ void wasm_move_sp(int n) {
     emit_hex_bytes("6A 24 00");                     // i32.add; global.set $sp
 }
 
+// A long long, as the pair edx:eax of x86: its low half in $a, its high half in the global $hi (1), 8 bytes on the
+// stack and in memory (the low half at the lower address); an operation on it takes both as an i64, the global $t (2,
+// an i64) for a moment. The module has the two globals when the program has a long long (wasm_wide).
+int wasm_wide = 0;
+
+// the long long ($a, $hi) as an i64 onto the stack of wasm
+void wasm_ll_get() {
+    wasm_wide = 1;
+    // local.get $a; i64.extend_i32_u; global.get $hi; i64.extend_i32_u; i64.const 32; i64.shl; i64.or
+    emit_hex_bytes("20 01 AD 23 01 AD 42 20 86 84");
+}
+
+// the i64 on the stack of wasm into $a and $hi
+void wasm_ll_set() {
+    wasm_wide = 1;
+    // global.set $t; global.get $t; i32.wrap_i64; local.set $a; global.get $t; i64.const 32; i64.shr_u; i32.wrap_i64;
+    // global.set $hi
+    emit_hex_bytes("24 02 23 02 A7 21 01 23 02 42 20 88 A7 24 01");
+}
+
+// i64.load (the address on the stack of wasm, offset o) into $a and $hi
+void wasm_ll_load(int o) {
+    emit_hex_bytes("29 03");
+    wasm_uleb((unsigned)o);
+    wasm_ll_set();
+}
+
+// i64.store of $a and $hi (the address on the stack of wasm, offset o)
+void wasm_ll_store(int o) {
+    wasm_ll_get();
+    emit_hex_bytes("37 03");
+    wasm_uleb((unsigned)o);
+}
+
 // the jump to label lab: $pc = its number, br to the loop (inner: the ifs around it)
 void wasm_br(int lab, int inner) {
     emit_byte(0x41);                                // i32.const the number of the label
@@ -5366,11 +8290,17 @@ void wasm_element_address(int size, int at, int index_sp) {
     else emit_hex_bytes("20 01");                   // local.get $a
     if (size == 4) emit_hex_bytes("41 02 74");      // i32.const 2; i32.shl
     if (size == 2 || size == 3) emit_hex_bytes("41 01 74");        // i32.const 1; i32.shl
+    if (size == 8) emit_hex_bytes("41 03 74");      // i32.const 3; i32.shl (a long long)
     emit_byte(0x6A);                                // i32.add
 }
 
 void wasm_element_load(int size) {
     wasm_element_address(size, 0, 0);
+    if (size == 8) {
+        wasm_ll_load(0);
+        wasm_move_sp(4);
+        return;
+    }
     if (size == 1) emit_hex_bytes("2D 00 00");      // i32.load8_u
     else if (size == 2) emit_hex_bytes("2F 01 00"); // i32.load16_u
     else if (size == 3) emit_hex_bytes("2E 01 00"); // i32.load16_s
@@ -5382,6 +8312,10 @@ void wasm_element_load(int size) {
 // p[i] += e: [sp] = the index, [sp + 4] = the pointer (they stay); the element into $a
 void wasm_element_peek(int size) {
     wasm_element_address(size, 4, 1);
+    if (size == 8) {
+        wasm_ll_load(0);
+        return;
+    }
     if (size == 1) emit_hex_bytes("2D 00 00");
     else if (size == 2) emit_hex_bytes("2F 01 00");
     else if (size == 3) emit_hex_bytes("2E 01 00");
@@ -5392,6 +8326,11 @@ void wasm_element_peek(int size) {
 // p[i] = e: $a into the element; the index and the pointer from the stack
 void wasm_element_store(int size) {
     wasm_element_address(size, 4, 1);
+    if (size == 8) {
+        wasm_ll_store(0);
+        wasm_move_sp(8);
+        return;
+    }
     emit_hex_bytes("20 01");
     if (size == 1) emit_hex_bytes("3A 00 00");      // i32.store8
     else if (size == 2 || size == 3) emit_hex_bytes("3B 01 00");   // i32.store16
@@ -5402,10 +8341,29 @@ void wasm_element_store(int size) {
 // The parameters of 64 bits of a function of WASI (bit i: parameter i is an i64): a position in a file, the rights
 // of path_open, the precision of the clock. The program passes an int, widened with its sign (-1: all bits).
 int wasm_i64_params(int s) {
-    int k = syms[s].name;
+    int k = syms[s].name, bits = 0;
     if (tok_is(k, "path_open")) return 0x60;                // rights_base, rights_inheriting
     if (tok_is(k, "fd_seek") || tok_is(k, "clock_time_get") || tok_is(k, "fd_filestat_set_size")) return 2;
     if (tok_is(k, "fd_pread") || tok_is(k, "fd_pwrite")) return 8;
+    // a parameter declared long long: an i64 itself
+    for (int i = 0; i < syms[s].param_count; i++) {
+        if (wide_type(param_types[syms[s].first_param + i])) bits = bits | (1 << i);
+    }
+    return bits;
+}
+
+int arg_size(int i);
+int arg_from(int i, int n);
+
+// a function without a body that is an instruction of wasm on a double (math.c of <math.h> takes them): its opcode, 0
+// for any other name
+int wasm_f64_op(int k) {
+    if (tok_is(k, "wasm_f64_sqrt")) return 0x9F;
+    if (tok_is(k, "wasm_f64_floor")) return 0x9C;
+    if (tok_is(k, "wasm_f64_ceil")) return 0x9B;
+    if (tok_is(k, "wasm_f64_trunc")) return 0x9D;
+    if (tok_is(k, "wasm_f64_nearest")) return 0x9E;
+    if (tok_is(k, "wasm_f64_abs")) return 0x99;
     return 0;
 }
 
@@ -5416,8 +8374,18 @@ int wasm_import_key(int s) {
 
 // a call of function s, its n arguments on the stack (the first one deepest); its value into $a. An import of WASI
 // takes them on the stack of wasm, the first one first. Two functions without a body are instructions, no imports:
-// wasm_memory_size() (the pages of 64 KB of the memory) and wasm_memory_grow(pages) (the number before, -1: none).
+// wasm_memory_size() (the pages of 64 KB of the memory) and wasm_memory_grow(pages) (the number before, -1: none);
+// so are wasm_f64_sqrt(x), wasm_f64_floor, _ceil, _trunc, _nearest and _abs (wasm_f64_op).
 void wasm_call(int s, int n) {
+    if (syms[s].kind == SK_EXTERN && n == 1 && wasm_f64_op(syms[s].name)) {
+        emit_hex_bytes("23 00 29 03 00 BF");        // global.get $sp; i64.load; f64.reinterpret_i64 (the double)
+        emit_byte(wasm_f64_op(syms[s].name));
+        emit_byte(0xBD);                            // i64.reinterpret_f64
+        wasm_ll_set();
+        wasm_move_sp(4 * n + call_wide_bytes);
+        call_wide_bytes = 0;
+        return;
+    }
     if (syms[s].kind == SK_EXTERN && tok_is(syms[s].name, "wasm_memory_size")) {
         emit_hex_bytes("3F 00 21 01");              // memory.size; local.set $a
         if (n > 0) wasm_move_sp(4 * n);
@@ -5430,9 +8398,20 @@ void wasm_call(int s, int n) {
     }
     if (syms[s].kind == SK_EXTERN) {
         int wide_params = wasm_i64_params(s);
+        for (int i = 0; i < syms[s].param_count; i++) {
+            if (float_type(param_types[syms[s].first_param + i]))
+                err_here("float, double: not for an import of WebAssembly");
+        }
+        if (float_type(syms[s].type)) err_here("float, double: not for an import of WebAssembly");
         for (int i = 0; i < n; i++) {
-            emit_hex_bytes("23 00 28 02");          // global.get $sp; i32.load (argument i)
-            wasm_uleb((unsigned)(4 * (n - 1 - i)));
+            emit_hex_bytes("23 00");                // global.get $sp
+            if (arg_size(i) == 8) {
+                emit_hex_bytes("29 03");            // i64.load (a long long)
+                wasm_uleb((unsigned)arg_from(i, n));
+                continue;
+            }
+            emit_hex_bytes("28 02");                // i32.load (argument i)
+            wasm_uleb((unsigned)arg_from(i, n));
             if ((wide_params >> i) & 1) emit_byte(0xAC);    // i64.extend_i32_s
         }
         emit_byte(0x10);                            // call
@@ -5443,7 +8422,8 @@ void wasm_call(int s, int n) {
         wasm_fixup(FX_FUNC, s);
         emit_hex_bytes("21 01");
     }
-    if (n > 0) wasm_move_sp(4 * n);
+    if (n > 0) wasm_move_sp(4 * n + call_wide_bytes);
+    call_wide_bytes = 0;
 }
 
 // the frame: $sp below 8 bytes and the most locals of the function, $fp = $sp
@@ -5831,21 +8811,41 @@ void a64_call(int s, int n) {
         a64_move_sp(0, 16 * n);
         return;
     }
-    // in registers: the first 8; macOS: only the named ones of a function with ..., the others on the stack
+    // in registers: the first 8 (the floats and doubles apart in d0 .. d7, on Windows not for a function with ...:
+    // there they go as integers); macOS: only the named ones of a function with ..., the others on the stack
     int regs = 8;
     if (macos() && syms[s].varargs && syms[s].param_count < 8) regs = syms[s].param_count;
-    int room = 0;
-    if (n > regs) room = (8 * (n - regs) + 15) / 16 * 16;
+    int fp_apart = !(windows() && syms[s].varargs), ints = 0, fps = 0, stack = 0;
+    for (int i = 0; i < n; i++) {
+        if (i >= syms[s].param_count && macos() && syms[s].varargs) stack++;
+        else if (fp_apart && arg_fp[call_base + i] && fps < 8) fps++;
+        else if (!(fp_apart && arg_fp[call_base + i]) && ints < regs) ints++;
+        else stack++;
+    }
+    int room = (8 * stack + 15) / 16 * 16;
     a64_move_sp(1, room);
+    ints = 0;
+    fps = 0;
+    stack = 0;
     for (int i = 0; i < n; i++) {
         unsigned from = (unsigned)((room + 16 * (n - 1 - i)) / 4);
+        int fp = fp_apart && arg_fp[call_base + i] && !(i >= syms[s].param_count && macos() && syms[s].varargs);
+        if (fp && fps < 8) {
+            // ldr d<fps> (s<fps>), [sp, #from]
+            if (arg_fp[call_base + i] == TY_F64) a64(0xFD4003E0 | ((from / 2) << 10) | (unsigned)fps);
+            else a64(0xBD4003E0 | (from << 10) | (unsigned)fps);
+            fps++;
+            continue;
+        }
         // ldrsw x<i>, [sp, #from] (a long long: ldr x<i>, the place in 8s); from 8 on through x9 into its place
         unsigned load = 0xB98003E0 | (from << 10);
         if (arg_wide[call_base + i]) load = 0xF94003E0 | ((from / 2) << 10);
         // based(): a pointer becomes its address, x28 + the offset; 0 (NULL) stays 0
         int pointer = based() && arg_pointer[call_base + i];
-        if (i < regs) {
-            unsigned r = (unsigned)i;
+        int in_reg = !fp && ints < regs && !(i >= syms[s].param_count && macos() && syms[s].varargs);
+        if (in_reg) {
+            unsigned r = (unsigned)ints;
+            ints++;
             a64(load | r);
             if (pointer) {
                 a64(0x8B204389 | (r << 16));                            // add x9, x28, w<i>, uxtw
@@ -5859,7 +8859,8 @@ void a64_call(int s, int n) {
                 a64(0x7100013F);                                        // cmp w9, #0
                 a64(0x9A9F1149);                                        // csel x9, x10, xzr, ne
             }
-            a64(0xF90003E9 | ((unsigned)(i - regs) << 10));             // str x9, [sp, #8 (i - regs)]
+            a64(0xF90003E9 | ((unsigned)stack << 10));                  // str x9, [sp, #8 (its place)]
+            stack++;
         }
     }
     a64_import_to_x16(FX_EXT, s);
@@ -5910,7 +8911,7 @@ void a64_program_start(int m, int no_value) {
 
 // the prefix REX.W (48) in front of an operation on a long long
 void rex_w() {
-    if (wide) emit_byte(0x48);
+    if (wide && x64()) emit_byte(0x48);
 }
 
 // the place from rbp of a local (off -4, -8 ... of x86: the same) or a parameter (off 8, 12 ...: 16, 24 ...)
@@ -5990,6 +8991,9 @@ void x64_call(int s, int n) {
             op = "48 8B";                         // mov
             op_r8 = "4C 8B";
         }
+        // a float or a double in xmm<i> as well (for a ... Windows wants it in both)
+        if (i < 4 && arg_fp[call_base + i] == TY_F64) x64_mem("F2 0F 10", i, 3, from);     // movsd xmm<i>, [rbx + from]
+        if (i < 4 && arg_fp[call_base + i] == TY_F32) x64_mem("F3 0F 10", i, 3, from);     // movss
         if (i == 0) x64_mem(op, 1, 3, from);              // movsxd rcx, [rbx + from]
         else if (i == 1) x64_mem(op, 2, 3, from);         // movsxd rdx, [rbx + from]
         else if (i == 2) x64_mem(op_r8, 0, 3, from);      // movsxd r8, [rbx + from]
@@ -6005,31 +9009,53 @@ void x64_call(int s, int n) {
 }
 
 // A call of function s of the libc on Linux on x64, as the System V ABI wants it: the first six arguments in rdi, rsi,
-// rdx, rcx, r8, r9, the others from rsp up, no room for the registers, rsp a multiple of 16 at the call, al the number
-// of vector registers of a ... (0). As x64_call otherwise (rbx keeps rsp, each argument widened with its sign).
+// rdx, rcx, r8, r9, the first eight floats and doubles in xmm0 .. xmm7 (counted apart), the others from rsp up, no
+// room for the registers, rsp a multiple of 16 at the call, al the number of vector registers (for a ...). As x64_call
+// otherwise (rbx keeps rsp, each argument widened with its sign).
 void sysv_call(int s, int n) {
-    emit_hex_bytes("48 8B DC");                   // mov rbx, rsp
-    if (n > 6) x64_move_rsp(1, 8 * (n - 6));
-    emit_hex_bytes("48 83 E4 F0");                // and rsp, -16
+    int ints = 0, fps = 0, stack = 0;
     for (int i = 0; i < n; i++) {
-        int from = 8 * (n - 1 - i);
+        if (arg_fp[call_base + i] && fps < 8) fps++;
+        else if (!arg_fp[call_base + i] && ints < 6) ints++;
+        else stack++;
+    }
+    emit_hex_bytes("48 8B DC");                   // mov rbx, rsp
+    if (stack > 0) x64_move_rsp(1, 8 * stack);
+    emit_hex_bytes("48 83 E4 F0");                // and rsp, -16
+    ints = 0;
+    fps = 0;
+    stack = 0;
+    for (int i = 0; i < n; i++) {
+        int from = 8 * (n - 1 - i), k = ints;
         const char *op = "48 63", *op_r8 = "4C 63";     // movsxd (a long long: mov)
         if (arg_wide[call_base + i]) {
             op = "48 8B";
             op_r8 = "4C 8B";
         }
-        if (i == 0) x64_mem(op, 7, 3, from);              // movsxd rdi, [rbx + from]
-        else if (i == 1) x64_mem(op, 6, 3, from);         // movsxd rsi, [rbx + from]
-        else if (i == 2) x64_mem(op, 2, 3, from);         // movsxd rdx, [rbx + from]
-        else if (i == 3) x64_mem(op, 1, 3, from);         // movsxd rcx, [rbx + from]
-        else if (i == 4) x64_mem(op_r8, 0, 3, from);      // movsxd r8, [rbx + from]
-        else if (i == 5) x64_mem(op_r8, 1, 3, from);      // movsxd r9, [rbx + from]
+        if (arg_fp[call_base + i] && fps < 8) {
+            if (arg_fp[call_base + i] == TY_F64) x64_mem("F2 0F 10", fps, 3, from);   // movsd xmm<fps>, [rbx + from]
+            else x64_mem("F3 0F 10", fps, 3, from);                                 // movss
+            fps++;
+            continue;
+        }
+        if (arg_fp[call_base + i] || ints >= 6) k = 6;
+        else ints++;
+        if (k == 0) x64_mem(op, 7, 3, from);              // movsxd rdi, [rbx + from]
+        else if (k == 1) x64_mem(op, 6, 3, from);         // movsxd rsi, [rbx + from]
+        else if (k == 2) x64_mem(op, 2, 3, from);         // movsxd rdx, [rbx + from]
+        else if (k == 3) x64_mem(op, 1, 3, from);         // movsxd rcx, [rbx + from]
+        else if (k == 4) x64_mem(op_r8, 0, 3, from);      // movsxd r8, [rbx + from]
+        else if (k == 5) x64_mem(op_r8, 1, 3, from);      // movsxd r9, [rbx + from]
         else {
             x64_mem(op, 0, 3, from);                      // movsxd rax, [rbx + from]
-            x64_mem("48 89", 0, 4, 8 * (i - 6));          // mov [rsp + 8 (i - 6)], rax
+            x64_mem("48 89", 0, 4, 8 * stack);            // mov [rsp + 8 (its place)], rax
+            stack++;
         }
     }
-    emit_hex_bytes("33 C0");                      // xor eax, eax (al: no vector registers)
+    if (fps > 0) {
+        emit_byte(0xB0);                          // mov al, the vector registers
+        emit_byte(fps);
+    } else emit_hex_bytes("33 C0");               // xor eax, eax (al: no vector registers)
     x64_rip("FF 15", FX_EXT, s);                  // call [rip + s]
     emit_hex_bytes("48 8B E3");                   // mov rsp, rbx
     if (n > 0) x64_move_rsp(0, 8 * n);
@@ -6142,7 +9168,11 @@ int var_start = -1, var_end = -1, var_fixups = 0, var_local = -1, var_sym = -1;
 // the value of 32 bits widened to 64 with its sign (a number beside a long long, (long long)i): movsxd rax, eax;
 // sxtw x0, w0
 void widen_value() {
-    if (arm64()) a64(0x93407C00);
+    if (wasm()) {
+        wasm_wide = 1;
+        emit_hex_bytes("20 01 41 1F 75 24 01");     // $hi = $a >> 31 (its sign)
+    } else if (arm64()) a64(0x93407C00);
+    else if (!x64()) emit_hex_bytes("99");          // cdq (x86: edx = the sign of eax)
     else emit_hex_bytes("48 63 C0");
 }
 
@@ -6154,19 +9184,57 @@ void widen_second() {
 
 // the high half of the value cleared (a long long to 32 bits, (unsigned long long)u): mov eax, eax; mov w0, w0
 void clear_high() {
-    if (arm64()) a64(0x2A0003E0);
+    if (wasm()) {
+        wasm_wide = 1;
+        emit_hex_bytes("41 00 24 01");              // $hi = 0
+    } else if (arm64()) a64(0x2A0003E0);
+    else if (!x64()) emit_hex_bytes("33 D2");       // xor edx, edx (x86: the high half in edx)
     else emit_hex_bytes("8B C0");
+}
+
+// the same for the second register of an operation: mov ecx, ecx; mov w1, w1
+void clear_second() {
+    if (arm64()) a64(0x2A0103E1);
+    else emit_hex_bytes("8B C9");
+}
+
+// an int (t TY_I32) or an unsigned (TY_U32) in the value register becomes a long long, as C converts it: widened with
+// its sign, an unsigned with zeros
+void widen_int(int t) {
+    if (t == TY_U32) clear_high();
+    else widen_value();
+}
+
+// the same for the second register (x64, ARM64)
+void widen_int_second(int t) {
+    if (t == TY_U32) clear_second();
+    else widen_second();
 }
 
 // a number of 64 bits (v its low word): mov rax, imm64; A64 movz and a movk for each other half that is not 0 (no
 // short form takes it: number_start -1)
 void emit_wide_number(unsigned v, unsigned high) {
     number_start = -1;
+    if (wasm()) {
+        wasm_wide = 1;
+        wasm_const((int)v);
+        emit_hex_bytes("21 01");                    // local.set $a
+        wasm_const((int)high);
+        emit_hex_bytes("24 01");                    // global.set $hi
+        return;
+    }
     if (arm64()) {
         a64(0xD2800000 | ((v & 0xFFFF) << 5));                         // movz x0, #h0
         if ((v >> 16) != 0) a64(0xF2A00000 | ((v >> 16) << 5));         // movk x0, #h1, lsl 16
         if ((high & 0xFFFF) != 0) a64(0xF2C00000 | ((high & 0xFFFF) << 5));     // movk x0, #h2, lsl 32
         if ((high >> 16) != 0) a64(0xF2E00000 | ((high >> 16) << 5));   // movk x0, #h3, lsl 48
+        return;
+    }
+    if (!x64()) {
+        emit_byte(0xB8);                    // mov eax, the low half; mov edx, the high one
+        emit_u32(v);
+        emit_byte(0xBA);
+        emit_u32(high);
         return;
     }
     emit_hex_bytes("48 B8");
@@ -6195,6 +9263,12 @@ void emit_number(unsigned v) {
 
 // the value (eax) onto the stack
 void emit_push() {
+    if (wasm() && wide) {
+        wasm_move_sp(-8);
+        emit_hex_bytes("23 00");
+        wasm_ll_store(0);                           // i64.store [$sp], the long long
+        return;
+    }
     if (wasm()) {
         wasm_move_sp(-4);
         emit_hex_bytes("23 00 20 01 36 02 00");     // i32.store [$sp], $a
@@ -6217,6 +9291,7 @@ void emit_push() {
         thumb(0xB401);              // push {r0}
         return;
     }
+    if (pair()) emit_hex_bytes("52");     // push edx (a long long on x86: its high half first)
     emit_hex_bytes("50");                 // push eax
 }
 
@@ -6259,7 +9334,9 @@ void emit_global(int s, int store) {
     if (wasm()) {
         emit_byte(0x41);
         wasm_fixup(FX_SYM, s);
-        if (store) emit_hex_bytes("20 01 36 02 00");     // i32.store
+        if (wide && store) wasm_ll_store(0);
+        else if (wide) wasm_ll_load(0);
+        else if (store) emit_hex_bytes("20 01 36 02 00");     // i32.store
         else emit_hex_bytes("28 02 00 21 01");      // i32.load
         return;
     }
@@ -6291,6 +9368,12 @@ void emit_global(int s, int store) {
         else x64_rip("8B 05", FX_SYM, s);        // mov eax, [rip + g]
         return;
     }
+    if (pair()) {
+        emit_mem_global("B9", s);            // mov ecx, the address of g
+        if (store) emit_hex_bytes("89 01 89 51 04");     // mov [ecx], eax; mov [ecx+4], edx
+        else emit_hex_bytes("8B 01 8B 51 04");           // mov eax, [ecx]; mov edx, [ecx+4]
+        return;
+    }
     if (store) emit_mem_global("A3", s);     // mov [g], eax
     else emit_mem_global("A1", s);           // mov eax, [g]
 }
@@ -6298,6 +9381,13 @@ void emit_global(int s, int store) {
 // the local or parameter at off in the frame (a parameter above the saved frame pointer and the return address, a
 // local below it) into eax, or eax into it
 void emit_load_local(int off) {
+    if (wasm() && wide) {
+        // a long long: a local has its two slots from 4 below the place of off (as on ARM64)
+        emit_hex_bytes("20 04");
+        if (off < 0) wasm_ll_load(thumb_place(off) - 4);
+        else wasm_ll_load(thumb_place(off));
+        return;
+    }
     if (wasm()) {
         emit_hex_bytes("20 04 28 02");             // local.get $fp; i32.load offset
         wasm_uleb((unsigned)thumb_place(off));
@@ -6320,11 +9410,18 @@ void emit_load_local(int off) {
         thumb_frame_access(0, off);
         return;
     }
+    if (pair()) emit_mem_ebp_reg("8B", 2, off + 4);     // mov edx, [ebp+off+4] (x86: the high half)
     rex_w();
     emit_mem_ebp("8B", off);                // mov eax, [ebp+off]
 }
 
 void emit_store_local(int off) {
+    if (wasm() && wide) {
+        emit_hex_bytes("20 04");
+        if (off < 0) wasm_ll_store(thumb_place(off) - 4);
+        else wasm_ll_store(thumb_place(off));
+        return;
+    }
     if (wasm()) {
         emit_hex_bytes("20 04 20 01 36 02");       // local.get $fp; local.get $a; i32.store offset
         wasm_uleb((unsigned)thumb_place(off));
@@ -6346,6 +9443,7 @@ void emit_store_local(int off) {
         thumb_frame_access(1, off);
         return;
     }
+    if (pair()) emit_mem_ebp_reg("89", 2, off + 4);     // mov [ebp+off+4], edx (x86: the high half)
     rex_w();
     emit_mem_ebp("89", off);                // mov [ebp+off], eax
 }
@@ -6384,6 +9482,13 @@ void emit_string_address(int n) {
 
 // -x, ~x, !x (1 or 0), x + 1, x - 1 of the value
 void emit_negate() {
+    if (wasm() && wide) {
+        emit_hex_bytes("42 00");                    // 0 - the long long
+        wasm_ll_get();
+        emit_byte(0x7D);
+        wasm_ll_set();
+        return;
+    }
     if (wasm()) {
         emit_hex_bytes("41 00 20 01 6B 21 01");     // $a = 0 - $a
         return;
@@ -6404,11 +9509,21 @@ void emit_negate() {
         thumb(0x4240);              // rsbs r0, r0, #0
         return;
     }
+    if (pair()) {
+        emit_hex_bytes("F7 D8 83 D2 00 F7 DA");     // neg eax; adc edx, 0; neg edx
+        return;
+    }
     rex_w();
     emit_hex_bytes("F7 D8");                // neg eax
 }
 
 void emit_invert() {
+    if (wasm() && wide) {
+        wasm_ll_get();
+        emit_hex_bytes("42 7F 85");                 // i64.xor -1
+        wasm_ll_set();
+        return;
+    }
     if (wasm()) {
         emit_hex_bytes("20 01 41 7F 73 21 01");     // $a = $a ^ -1
         return;
@@ -6429,11 +9544,16 @@ void emit_invert() {
         thumb(0x43C0);              // mvns r0, r0
         return;
     }
+    if (pair()) emit_hex_bytes("F7 D2");    // not edx
     rex_w();
     emit_hex_bytes("F7 D0");                // not eax
 }
 
 void emit_logical_not() {
+    if (wasm() && wide) {
+        emit_hex_bytes("20 01 23 01 72 45 21 01");  // $a = ($a | $hi) == 0
+        return;
+    }
     if (wasm()) {
         emit_hex_bytes("20 01 45 21 01");           // $a = $a == 0
         return;
@@ -6460,11 +9580,18 @@ void emit_logical_not() {
         thumb(0x0008);              // movs r0, r1
         return;
     }
-    emit_test();
+    if (pair()) emit_hex_bytes("0B C2");    // or eax, edx (a long long on x86)
+    else emit_test();
     emit_hex_bytes("0F 94 C0 0F B6 C0");    // sete al; movzx eax, al
 }
 
 void emit_increment() {
+    if (wasm() && wide) {
+        wasm_ll_get();
+        emit_hex_bytes("42 01 7C");                 // i64.add 1
+        wasm_ll_set();
+        return;
+    }
     if (wasm()) {
         emit_hex_bytes("20 01 41 01 6A 21 01");
         return;
@@ -6485,11 +9612,21 @@ void emit_increment() {
         thumb(0x3001);              // adds r0, #1
         return;
     }
+    if (pair()) {
+        emit_hex_bytes("83 C0 01 83 D2 00");        // add eax, 1; adc edx, 0
+        return;
+    }
     rex_w();
     emit_hex_bytes("83 C0 01");             // add eax, 1
 }
 
 void emit_decrement() {
+    if (wasm() && wide) {
+        wasm_ll_get();
+        emit_hex_bytes("42 01 7D");                 // i64.sub 1
+        wasm_ll_set();
+        return;
+    }
     if (wasm()) {
         emit_hex_bytes("20 01 41 01 6B 21 01");
         return;
@@ -6508,6 +9645,10 @@ void emit_decrement() {
     }
     if (thumb_code()) {
         thumb(0x3801);              // subs r0, #1
+        return;
+    }
+    if (pair()) {
+        emit_hex_bytes("83 E8 01 83 DA 00");        // sub eax, 1; sbb edx, 0
         return;
     }
     rex_w();
@@ -6820,9 +9961,44 @@ void emit_add_esp(int n) {
     }
 }
 
+void emit_narrow(int small, int load);
+
+// the code is that of x86 or x64 (not wasm, ARM, RISC-V, Xtensa)
+int x86_code() {
+    return !wasm() && !arm64() && !riscv() && !xtensa() && !thumb_code();
+}
+
+// a bit field waits (chain_size 6: its int of 4 bytes as the element, in words): its lowest bit, its bits, int (1) or
+// unsigned (0)
+int chain_bit = 0, chain_width = 0, chain_signed = 0;
+
+// the bit field of chain_bit, chain_width, chain_signed out of the int in eax: an int with its sign (as C gives it),
+// an unsigned without
+void bits_of_int() {
+    if (chain_signed) {
+        if (32 - chain_bit - chain_width > 0) emit_operator_number('<', 0, (unsigned)(32 - chain_bit - chain_width));
+        if (chain_width < 32) emit_operator_number('>', 1, (unsigned)(32 - chain_width));
+        return;
+    }
+    if (chain_bit > 0) emit_operator_number('>', 0, (unsigned)chain_bit);
+    if (chain_width < 32) emit_operator_number('&', 0, (1u << chain_width) - 1);
+}
+
 // An element behind a pointer: the pointer is on the stack, the index in eax; size an access_size (1 a char, 2 and 3
-// an unsigned short and a short, 4 an int, 8 a long long).
+// an unsigned short and a short, 4 an int, 8 a long long, 5 a signed char; 6 a bit field, in its int of 4 bytes).
 void emit_element_load(int size) {
+    if (size == 6) {
+        // a bit field (chain_bit, chain_width, chain_signed): its int, then its bits
+        emit_element_load(4);
+        bits_of_int();
+        return;
+    }
+    if (size == 5 && !x86_code()) {
+        // a signed char: the byte, then its sign
+        emit_element_load(1);
+        emit_narrow(5, 1);
+        return;
+    }
     if (wasm()) {
         wasm_element_load(size);
         return;
@@ -6846,14 +10022,21 @@ void emit_element_load(int size) {
     emit_right_operand();
     if (x64()) emit_hex_bytes("48 63 C9");                // movsxd rcx, ecx (an index below 0 stays below 0)
     if (size == 1) emit_hex_bytes("0F B6 04 08");         // movzx eax, byte [eax+ecx]
+    else if (size == 5) emit_hex_bytes("0F BE 04 08");    // movsx eax, byte [eax+ecx]
     else if (size == 2) emit_hex_bytes("0F B7 04 48");    // movzx eax, word [eax+ecx*2]
     else if (size == 3) emit_hex_bytes("0F BF 04 48");    // movsx eax, word [eax+ecx*2]
+    else if (size == 8 && !x64()) emit_hex_bytes("8D 0C C8 8B 01 8B 51 04");     // lea ecx, [eax+ecx*8]; the pair
     else if (size == 8) emit_hex_bytes("48 8B 04 C8");    // mov rax, [rax+rcx*8] (a long long)
     else emit_hex_bytes("8B 04 88");                      // mov eax, [eax+ecx*4]
 }
 
 // p[i] += e: [esp] = index, [esp+4] = pointer (they stay); the element into eax
 void emit_element_peek(int size) {
+    if (size == 5 && !x86_code()) {
+        emit_element_peek(1);
+        emit_narrow(5, 1);
+        return;
+    }
     if (wasm()) {
         wasm_element_peek(size);
         return;
@@ -6877,14 +10060,17 @@ void emit_element_peek(int size) {
     if (x64()) emit_hex_bytes("48 63 0C 24 8B 54 24 08"); // movsxd rcx, [rsp]; mov edx, [rsp+8]
     else emit_hex_bytes("8B 0C 24 8B 54 24 04");          // mov ecx, [esp]; mov edx, [esp+4]
     if (size == 1) emit_hex_bytes("0F B6 04 0A");         // movzx eax, byte [edx+ecx]
+    else if (size == 5) emit_hex_bytes("0F BE 04 0A");    // movsx eax, byte [edx+ecx]
     else if (size == 2) emit_hex_bytes("0F B7 04 4A");    // movzx eax, word [edx+ecx*2]
     else if (size == 3) emit_hex_bytes("0F BF 04 4A");    // movsx eax, word [edx+ecx*2]
+    else if (size == 8 && !x64()) emit_hex_bytes("8B 04 CA 8B 54 CA 04");        // the pair from [edx+ecx*8]
     else if (size == 8) emit_hex_bytes("48 8B 04 CA");    // mov rax, [rdx+rcx*8]
     else emit_hex_bytes("8B 04 8A");                      // mov eax, [edx+ecx*4]
 }
 
 // p[i] = e: the value in eax into the element; the index and the pointer from the stack
 void emit_element_store(int size) {
+    if (size == 5) size = 1;
     if (wasm()) {
         wasm_element_store(size);
         return;
@@ -6905,6 +10091,12 @@ void emit_element_store(int size) {
         thumb_element_store(size);
         return;
     }
+    if (size == 8 && !x64()) {
+        // x86, a long long in edx:eax: pop ecx; xchg edx, [esp] (the pointer, the high half onto the stack); mov
+        // [edx+ecx*8], eax; lea edx, [edx+ecx*8]; pop ecx; mov [edx+4], ecx; mov edx, ecx
+        emit_hex_bytes("59 87 14 24 89 04 CA 8D 14 CA 59 89 4A 04 8B D1");
+        return;
+    }
     emit_hex_bytes("59 5A");                              // pop ecx (index); pop edx (pointer)
     if (x64()) emit_hex_bytes("48 63 C9");                // movsxd rcx, ecx
     if (size == 1) emit_hex_bytes("88 04 0A");            // mov byte [edx+ecx], al
@@ -6918,31 +10110,54 @@ void emit_element_store(int size) {
 // may keep SSE values on the stack). ebx keeps esp (the libc gives it back unchanged; the code of cBelle uses it
 // nowhere else); the arguments are copied in their order below an aligned esp, call [the slot of s], then esp back
 // and the arguments off; the value in eax.
+// argument i of the n of the call being made (arg_wide from call_base on): its bytes (4, a long long 8), where it lies
+// above esp after the pushes (arg_from) and where the libc wants it (arg_to: the first one lowest)
+int arg_size(int i) {
+    if (call_wide_bytes > 0 && arg_wide[call_base + i]) return 8;
+    return 4;
+}
+
+int arg_from(int i, int n) {
+    int b = 0;
+    for (int k = i + 1; k < n; k++) b += arg_size(k);
+    return b;
+}
+
+int arg_to(int i) {
+    int b = 0;
+    for (int k = 0; k < i; k++) b += arg_size(k);
+    return b;
+}
+
 void elf_call(int s, int n) {
+    int total = 4 * n + call_wide_bytes;
     emit_hex_bytes("8B DC");                      // mov ebx, esp
-    if (n > 0 && 4 * n <= 127) {
+    if (n > 0 && total <= 127) {
         emit_hex_bytes("83 EC");                  // sub esp, 4n (8 bits)
-        emit_byte(4 * n);
+        emit_byte(total);
     } else if (n > 0) {
         emit_hex_bytes("81 EC");                  // sub esp, 4n (32 bits)
-        emit_u32((unsigned)(4 * n));
+        emit_u32((unsigned)total);
     }
     emit_hex_bytes("83 E4 F0");                   // and esp, -16
     for (int i = 0; i < n; i++) {
-        int from = 4 * (n - 1 - i);
-        if (from <= 127) {
-            emit_hex_bytes("8B 43");              // mov eax, [ebx + from]
-            emit_byte(from);
-        } else {
-            emit_hex_bytes("8B 83");
-            emit_u32((unsigned)from);
+        for (int w = 0; w < arg_size(i); w += 4) {
+            int from = arg_from(i, n) + w;
+            if (from <= 127) {
+                emit_hex_bytes("8B 43");          // mov eax, [ebx + from]
+                emit_byte(from);
+            } else {
+                emit_hex_bytes("8B 83");
+                emit_u32((unsigned)from);
+            }
+            emit_mem_esp("89", 0, arg_to(i) + w);     // mov [esp + 4i], eax
         }
-        emit_mem_esp("89", 0, 4 * i);             // mov [esp + 4i], eax
     }
     emit_hex_bytes("FF 15");                      // call [the slot of s]
     emit_fixup(FX_EXT, s);
     emit_hex_bytes("8B E3");                      // mov esp, ebx
-    if (n > 0) emit_add_esp(4 * n);
+    if (n > 0) emit_add_esp(total);
+    call_wide_bytes = 0;
 }
 
 // a call of function s, its n arguments on the stack (the first one deepest); its value in eax.
@@ -6982,6 +10197,26 @@ void emit_call(int s, int n) {
         elf_call(s, n);
         return;
     }
+    if (syms[s].kind == SK_EXTERN && call_wide_bytes > 0) {
+        // a long long among the arguments: they are copied below in the order of the DLL (the first one lowest, each
+        // long long with its low half first), then call [f]; the copy goes off (stdcall: by the function), then the
+        // arguments
+        int total = 4 * n + call_wide_bytes;
+        emit_hex_bytes("81 EC");                  // sub esp, total
+        emit_u32((unsigned)total);
+        for (int i = 0; i < n; i++) {
+            for (int w = 0; w < arg_size(i); w += 4) {
+                emit_mem_esp("8B", 0, total + arg_from(i, n) + w);   // mov eax, [esp + total + from]
+                emit_mem_esp("89", 0, arg_to(i) + w);                // mov [esp + to], eax
+            }
+        }
+        emit_hex_bytes("FF 15");                  // call [function]
+        emit_fixup(FX_EXT, s);
+        if (syms[s].is_cdecl) emit_add_esp(2 * total);
+        else emit_add_esp(total);
+        call_wide_bytes = 0;
+        return;
+    }
     if (syms[s].kind == SK_EXTERN) {
         for (int i = 0; i < n / 2; i++) {
             // swap [esp+a] and [esp+b], from the outside in
@@ -6998,8 +10233,9 @@ void emit_call(int s, int n) {
         emit_hex_bytes("E8");                 // call function
         emit_fixup(FX_FUNC, s);
         if (n > 0 && x64()) emit_add_esp(8 * n);
-        else if (n > 0) emit_add_esp(4 * n);
+        else if (n > 0) emit_add_esp(4 * n + call_wide_bytes);
     }
+    call_wide_bytes = 0;
 }
 
 // a function of the program uses the table of WebAssembly (call_indirect): the module gets it
@@ -7032,10 +10268,11 @@ void emit_func_address(int s) {
 // off the stack
 void emit_call_pointer(int n) {
     if (wasm()) {
+        wasm_table = 1;                             // (also when no function of it gives its address: NULL then)
         emit_hex_bytes("23 00 28 02");              // global.get $sp; i32.load (the pointer, its place in the table)
-        wasm_uleb((unsigned)(4 * n));
+        wasm_uleb((unsigned)(4 * n + call_wide_bytes));
         emit_hex_bytes("11 00 00 21 01");           // call_indirect (type 0: () -> i32, table 0); local.set $a
-        wasm_move_sp(4 * n + 4);
+        wasm_move_sp(4 * n + 4 + call_wide_bytes);
     } else if (arm64()) {
         a64(0xB94003F0 | ((unsigned)(4 * n) << 10));                    // ldr w16, [sp, #16 n]
         if (based()) a64(0x8B304390);                                   // add x16, x28, w16, uxtw
@@ -7058,10 +10295,11 @@ void emit_call_pointer(int n) {
     } else {
         int step = 4;
         if (x64()) step = 8;
-        emit_mem_esp("8B", 0, step * n);            // mov eax, [esp + the arguments] (x64: the low half of rax)
+        emit_mem_esp("8B", 0, step * n + call_wide_bytes);     // mov eax, [esp + the arguments] (x64: the low half)
         emit_hex_bytes("FF D0");                    // call eax (x64: rax)
-        emit_add_esp(step * n + step);
+        emit_add_esp(step * n + step + call_wide_bytes);
     }
+    call_wide_bytes = 0;
 }
 
 // struct_copy: the source (eax) and the target (the second register) on by inc bytes
@@ -7307,6 +10545,53 @@ void patch_frame(int slots) {
     else if (frame_short == 0) patch_word(frame_at, (unsigned)frame_bytes(slots));
 }
 
+// the program has floating point (mark_reached): a floating number or the word float or double in a file that is not
+// of the library (lib, its headers), or in a function of the library that main reaches (strtod). Without it the
+// statement or block behind if (__cbelle_float) is left out (statement), and what only it calls (printf's %f:
+// pf_double).
+int program_float = 1;
+
+// the program has long long (mark_reached; on the targets with it): in a file that is not of the library the words
+// long long, a number of 64 bits (LL, or one that does not fit in 32 bits), the name of a typedef of long long or of a
+// pointer to it (int64_t) or of a function that gives one back (atoll). Without it the statement or block behind
+// if (__cbelle_wide) is left out (statement), and what only it calls (printf's %lld: pf_digits64 on x86 and wasm).
+int program_wide = 1;
+
+// token k is __cbelle_float in a program without floating point or __cbelle_wide in one without long long: the
+// statement behind its if has no code
+int gate_off(int k) {
+    return (!program_float && tok_is(k, "__cbelle_float")) || (!program_wide && tok_is(k, "__cbelle_wide"));
+}
+
+// token k is a floating number or the word float or double
+int float_word(int k) {
+    return toks[k].kind == TK_FLOAT || (toks[k].kind == TK_NAME && (tok_is(k, "float") || tok_is(k, "double")));
+}
+
+// the token behind the statement from token k on (if (__cbelle_float) f(x);): one without braces up to its ";", or
+// a block { ... } up to its "}"
+int behind_simple_statement(int k) {
+    if (tok_is(k, "{")) {
+        int depth = 0;
+        while (toks[k].kind != TK_EOF) {
+            if (tok_is(k, "{")) depth++;
+            else if (tok_is(k, "}")) {
+                depth--;
+                if (depth == 0) return k + 1;
+            }
+            k++;
+        }
+        return k;
+    }
+    int parens = 0;
+    while (!(parens == 0 && tok_is(k, ";")) && toks[k].kind != TK_EOF) {
+        if (tok_is(k, "(")) parens++;
+        else if (tok_is(k, ")")) parens--;
+        k++;
+    }
+    return k + 1;
+}
+
 // The number of locals a body can have at most: the words int, unsigned, char, struct and the names of typedef in it
 // (each declaration has one; not those of a cast or of sizeof(type)), the commas of its declarations between
 // declarators (int a, b;), the slots of its arrays and structs (block_slots_beyond)
@@ -7314,7 +10599,7 @@ void patch_frame(int slots) {
 // braces.
 int type_words_in_body(int k) {
     while (!(toks[k].kind == TK_OP && tok_is(k, "{"))) k++;
-    int depth = 0, n = 0;
+    int depth = 0, n = 0, typedefs = typedef_count;
     int declaring = 0;      // in a declaration (a type word at the start of a statement or of the init of a for)
     int parens = 0;         // its ( ) around a comma that is not one between declarators: f(a, b)
     int two = 0;            // the declaration is of long long: 2 slots each (the word long counts 2: one to align)
@@ -7322,15 +10607,45 @@ int type_words_in_body(int k) {
         if (toks[k].kind == TK_OP && tok_is(k, "{")) depth++;
         else if (toks[k].kind == TK_OP && tok_is(k, "}")) {
             depth--;
-            if (depth == 0) return n;
+            if (depth == 0) {
+                typedef_count = typedefs;
+                return n;
+            }
+        } else if (gate_off(k) && tok_is(k + 1, ")")) {
+            // the statement behind if (__cbelle_float) has no code in a program without floating point, the one
+            // behind if (__cbelle_wide) none in a program without long long (statement)
+            k = behind_simple_statement(k + 2) - 1;
+        } else if (tok_is(k, "typedef") && token_in(k - 1, "{ ; } ") && !tok_is(k + 2, "{")) {
+            // typedef in the body: its name a type from here on for the count (block declares it again), no local
+            int keep = token, scope = typedef_scope;
+            token = k;
+            typedef_scope = typedef_count;      // (the blocks are not followed here: each may hide the one before)
+            parse_typedef();
+            typedef_scope = scope;
+            k = token - 1;
+            token = keep;
+        } else if (toks[k].kind == TK_NAME && token_in(k - 1, "{ ; } ") && local_function(k) >= 0) {
+            // double atof(char s[]); in the body: no local
+            k = local_function(k);
         } else if (type_start(k) && toks[k - 1].kind == TK_OP && tok_is(k - 1, "(") && !tok_is(k - 2, "for")) {
             // a cast or sizeof(type): no local (on Thumb, Xtensa, RISC-V and ARM64 a slot more would stay in the
             // frame); on to its ")"
             while (!(toks[k].kind == TK_OP && tok_is(k, ")"))) k++;
             if (declaring) parens--;
-        } else if (type_start(k) && tok_is(k - 1, "static")) {
-            // a static variable is in the data, not in the frame: on to its ";"
+        } else if (type_start(k) && (tok_is(k - 1, "static") || tok_is(k - 1, "extern"))) {
+            // a static variable is in the data, not in the frame (an extern one is of the top level): on to its ";"
             while (!(toks[k].kind == TK_OP && tok_is(k, ";"))) k++;
+        } else if (toks[k].kind == TK_NAME && token_in(k - 1, "{ ; } ") && struct_alone(k)) {
+            // struct name { ... }; or struct name; in the function (skip_body): no local, on to its ";"
+            k = behind_struct_alone(k) - 1;
+        } else if (toks[k].kind == TK_NAME && token_in(k - 1, "{ ; } ") && struct_in_place(k)) {
+            // struct name { ... } v; in the function: a declaration (its fields are no locals), on to its "}"
+            n++;
+            declaring = 1;
+            parens = 0;
+            two = 0;
+            n += block_slots_beyond(k);
+            k = behind_struct(k) - 1;
         } else if (type_start(k)) {
             n++;
             int after_op = toks[k - 1].kind == TK_OP;
@@ -7340,12 +10655,14 @@ int type_words_in_body(int k) {
                 two = 0;
                 n += block_slots_beyond(k);
             }
-            // (a typedef of long long counts as the word long)
+            // (a typedef of long long and the word double count as both words long: the second slot and one to align)
             int d = find_typedef(k);
-            if (tok_is(k, "long") || (d >= 0 && wide_type(typedef_type[d]))) {
+            int as_long = tok_is(k, "double") || (d >= 0 && wide_type(typedef_type[d]));
+            if (tok_is(k, "long") || as_long) {
                 n++;
                 two = 1;
             }
+            if (as_long) n += 2;
         } else if (toks[k].kind == TK_NAME && tok_is(k, "switch")) n++;      // its hidden local
         else if (struct_returns && toks[k].kind == TK_NAME && tok_is(k + 1, "(")) {
             // a call of a function with a struct as its value: the block for it (and a slot to align)
@@ -7472,6 +10789,19 @@ void map_token(int k) {
     for (int i = 0; i < toks[k].length; i++) map_char(pool[toks[k].start + i]);
 }
 
+void map_int(int v);
+
+// the name of struct n in the map: one without a name (a field union { ... } u;) is {} and its number
+void map_struct(int n) {
+    int k = sdefs[n].name;
+    if (toks[k].kind != TK_OP) {
+        map_token(k);
+        return;
+    }
+    map_str("{}");
+    map_int(n);
+}
+
 void map_newline() {
     map_char(13);
     map_char(10);
@@ -7511,14 +10841,17 @@ void map_code(int pos) {
 void map_type(int t) {
     if (has_struct(t)) {
         map_str("s:");
-        map_token(sdefs[struct_of(t)].name);
+        map_struct(struct_of(t));
         if (is_struct_ptr(t)) map_str("*");
     } else if (t == TY_PCHAR) map_str("pchar");
     else if (t == TY_U8) map_str("u8");
+    else if (t == TY_I8) map_str("i8");
     else if (t == TY_I16) map_str("i16");
     else if (t == TY_U16) map_str("u16");
     else if (t == TY_I64) map_str("i64");
     else if (t == TY_U64) map_str("u64");
+    else if (t == TY_F32) map_str("f32");
+    else if (t == TY_F64) map_str("f64");
     else if (t == TY_U32 || is_pointer(t)) map_str("u32");
     else map_str("i32");
 }
@@ -7527,13 +10860,16 @@ void map_type(int t) {
 void map_array(int t) {
     if (has_struct(t)) {
         map_str("s:");
-        map_token(sdefs[struct_of(t)].name);
+        map_struct(struct_of(t));
     } else if (t == TY_PCHAR) map_str("char");
+    else if (t == TY_PI8) map_str("i8");
     else if (t == TY_PI16) map_str("i16");
     else if (t == TY_PU16) map_str("u16");
     else if (t == TY_PU32 || t >= TY_DEEP) map_str("u32");
     else if (t == TY_PI64) map_str("i64");
     else if (t == TY_PU64) map_str("u64");
+    else if (t == TY_PF32) map_str("f32");
+    else if (t == TY_PF64) map_str("f64");
     else map_str("i32");
 }
 
@@ -7573,21 +10909,29 @@ int data_rva = 0;
 void map_globals() {
     for (int n = 0; n < struct_total; n++) {
         map_str("struct ");
-        map_token(sdefs[n].name);
+        map_struct(n);
         map_str(" ");
         map_int(sdefs[n].size);
         map_newline();
         for (int f = sdefs[n].first; f < sdefs[n].first + sdefs[n].fields; f++) {
             map_str("field ");
-            map_token(sdefs[n].name);
+            map_struct(n);
             map_str(" ");
             map_token(fdefs[f].name);
             map_str(" ");
             map_int(fdefs[f].bytes);
             map_str(" ");
-            if (fdefs[f].access == 1) map_str("u8");
+            if (fdefs[f].width > 0) {
+                // a bit field: its type, its lowest bit, its bits (i32:3:5)
+                map_type(fdefs[f].type);
+                map_str(":");
+                map_int(fdefs[f].bit);
+                map_str(":");
+                map_int(fdefs[f].width);
+            } else if (fdefs[f].access == 1) map_str("u8");
             else if (fdefs[f].access == 2) map_str("u16");
             else if (fdefs[f].access == 3) map_str("i16");
+            else if (fdefs[f].access == 5) map_str("i8");
             else if (fdefs[f].count > 0) {
                 map_array(fdefs[f].type);
                 map_sizes(fdefs[f].count, 0, 0);
@@ -7604,7 +10948,7 @@ void map_globals() {
             map_int(syms[i].value);
             map_str(" i32");
             map_newline();
-        } else if (k == SK_GLOBAL || k == SK_ARRAY) {
+        } else if ((k == SK_GLOBAL || k == SK_ARRAY) && syms[i].in_function != 2) {
             map_str("global ");
             map_token(syms[i].name);
             map_str(" ");
@@ -7646,6 +10990,8 @@ struct local {
     int count;          // an array: its elements (its type is that of a pointer to them: char buf[80] TY_PCHAR)
     int global;         // a static variable (offset 0): its symbol, a global with the name of a local; else -1
     int dims, ndims;    // an array of more dimensions, also a parameter int m[][4]: as in struct sym
+    int first_line;     // a local of an inner block: the line of its declaration (else 0: the whole function)
+    int last_line;      // and the line its block ends in (for the map: a debugger shows it there only)
 };
 struct local *locals = 0;
 int local_count = 0, local_slots = 0;
@@ -7713,8 +11059,9 @@ void emit_var_second(int l, int s) {
     }
 }
 
+// the live local named by token k, the one of the innermost block (it hides those of the blocks around it), or -1
 int find_local(int k) {
-    for (int i = 0; i < local_count; i++) {
+    for (int i = local_count - 1; i >= 0; i--) {
         if (locals[i].live && toks_same(locals[i].name, k)) return i;
     }
     return -1;
@@ -7734,6 +11081,13 @@ int find_variable(int k) {
     return l;
 }
 
+// the static of the function named by token k (its symbol), else -1
+int static_named(int k) {
+    int l = find_local(k);
+    if (l >= 0 && locals[l].global >= 0) return locals[l].global;
+    return -1;
+}
+
 // the place of the first byte of local l from the frame register (as the map gives it): an array or a struct on
 // Thumb, Xtensa, RISC-V, ARM64 and WebAssembly from its slot with the lowest number (their slots go up from the
 // register), a long long on ARM64 4 below the place of its slot
@@ -7741,7 +11095,7 @@ int local_place(int l) {
     int off = locals[l].offset;
     if (locals[l].slots > 1 && !intel()) off += 4 * (locals[l].slots - 1);
     int p = frame_place(off);
-    if (arm64() && wide_type(locals[l].type) && off < 0 && locals[l].slots == 0) p -= 4;
+    if ((arm64() || wasm()) && wide_type(locals[l].type) && off < 0 && locals[l].slots == 0) p -= 4;
     return p;
 }
 
@@ -7783,10 +11137,11 @@ void emit_frame_address(int l) {
     }
 }
 
-// the symbol named by token k for the code at k, or -1; it is declared above k (as C wants it)
+// the symbol named by token k for the code at k, or -1; it is declared above k (as C wants it), also by extern
 int lookup_declared(int k) {
     int s = find_sym(k);
-    if (s >= 0 && syms[s].name > k) fail_name(toks[k].line, k, " is declared below: its declaration comes first");
+    if (s >= 0 && syms[s].name > k && !extern_above(k))
+        fail_name(toks[k].line, k, " is declared below: its declaration comes first");
     return s;
 }
 
@@ -7810,7 +11165,6 @@ void err_types(int op, int a, int b) {
     msg_type(a);
     msg_str(" with ");
     msg_type(b);
-    if (wide_type(a) || wide_type(b)) msg_str(" (convert one side: (long long)x, (int)x)");
     err_msg();
 }
 
@@ -7822,6 +11176,415 @@ int int_type(int t) {
 // an int and an unsigned, in either order: C makes the int an unsigned (the same 32 bits)
 int mixed_sign(int a, int b) {
     return (a == TY_I32 && b == TY_U32) || (a == TY_U32 && b == TY_I32);
+}
+
+// an int or an unsigned that is not a number of the source: beside a long long it is widened, as in C
+int narrow_int(int t) {
+    return t == TY_I32 || t == TY_U32;
+}
+
+// float and double (FLT, plan_float.md): a value is its bits in the value register (a float in eax / w0, a double in
+// rax / x0, on x86 in edx:eax: stored and passed as a long long) and goes into the floating point registers only for
+// an operation: xmm0 / d0 the left side and the result, xmm1 / d1 the right one. x86 and x64 with SSE2 (x86: the x87
+// for long long and unsigned), ARM64 with its FP registers.
+
+// the prefix of a scalar SSE operation on t: F2 for double (addsd), F3 for float (addss)
+int sse_prefix(int t) {
+    if (t == TY_F64) return 0xF2;
+    return 0xF3;
+}
+
+// A64: the type bits of double (fadd d0) on those of float (fadd s0)
+unsigned a64_fp_type(int t) {
+    if (t == TY_F64) return 0x00400000;
+    return 0;
+}
+
+// x86: the 8 bytes on top of the stack (a double, or a float in its low 4) into xmm<n>, off the stack: movsd (movss)
+// xmm<n>, [esp]; add esp, 8
+void x86_stack_to_xmm(int n, int t) {
+    emit_byte(sse_prefix(t));
+    emit_hex_bytes("0F 10");
+    emit_byte(0x04 + 8 * n);
+    emit_hex_bytes("24 83 C4 08");
+}
+
+// wasm: the bits of a value of type from on the stack of wasm (an i32: int, unsigned, float; an i64: long long,
+// double) become its value as type to (an f32 for float, an f64 for double), as C converts it
+void wasm_fp_convert(int from, int to) {
+    int d = to == TY_F64;
+    if (from == TY_NUMBER) from = TY_I32;
+    if (from == TY_N64) from = TY_I64;
+    if (from == TY_F64) {
+        emit_byte(0xBF);                            // f64.reinterpret_i64
+        if (!d) emit_byte(0xB6);                    // f32.demote_f64
+    } else if (from == TY_F32) {
+        emit_byte(0xBE);                            // f32.reinterpret_i32
+        if (d) emit_byte(0xBB);                     // f64.promote_f32
+    } else if (from == TY_U32) {
+        if (d) emit_byte(0xB8);                     // f64.convert_i32_u
+        else emit_byte(0xB3);                       // f32.convert_i32_u
+    } else if (from == TY_I64) {
+        if (d) emit_byte(0xB9);                     // f64.convert_i64_s
+        else emit_byte(0xB4);
+    } else if (from == TY_U64) {
+        if (d) emit_byte(0xBA);                     // f64.convert_i64_u
+        else emit_byte(0xB5);
+    } else if (d) emit_byte(0xB7);                  // f64.convert_i32_s
+    else emit_byte(0xB2);                           // f32.convert_i32_s
+}
+
+// wasm: the value of type from in $a (and $hi) onto the stack of wasm as type to (float or double)
+void wasm_fp_push(int from, int to) {
+    if (wide_type(from)) wasm_ll_get();
+    else emit_hex_bytes("20 01");                   // local.get $a
+    wasm_fp_convert(from, to);
+}
+
+// wasm: the f32 or f64 (type t) on the stack of wasm into $a (and $hi) as its bits
+void wasm_fp_store(int t) {
+    if (t == TY_F64) {
+        emit_byte(0xBD);                            // i64.reinterpret_f64
+        wasm_ll_set();
+    } else emit_hex_bytes("BC 21 01");              // i32.reinterpret_f32; local.set $a
+}
+
+// the value of type from (an integer, a number, float or double) in the value register into FP register n (0 or 1)
+// as type to (float or double), as C converts it (an integer to its nearest value); wasm: onto its stack
+void fp_load(int n, int from, int to) {
+    unsigned u = (unsigned)n;
+    if (wasm()) {
+        wasm_fp_push(from, to);
+        return;
+    }
+    if (from == TY_NUMBER) from = TY_I32;
+    if (from == TY_N64) from = TY_I64;
+    if (arm64()) {
+        if (from == TY_F64) a64(0x9E670000 | u);                        // fmov d<n>, x0
+        else if (from == TY_F32) a64(0x1E270000 | u);                   // fmov s<n>, w0
+        else if (from == TY_U32) a64(0x1E230000 | a64_fp_type(to) | u);        // ucvtf
+        else if (from == TY_I64) a64(0x9E220000 | a64_fp_type(to) | u);        // scvtf from x0
+        else if (from == TY_U64) a64(0x9E230000 | a64_fp_type(to) | u);
+        else a64(0x1E220000 | a64_fp_type(to) | u);                     // scvtf s<n> (d<n>), w0
+        if (from == TY_F32 && to == TY_F64) a64(0x1E22C000 | (u << 5) | u);    // fcvt d<n>, s<n>
+        if (from == TY_F64 && to == TY_F32) a64(0x1E624000 | (u << 5) | u);    // fcvt s<n>, d<n>
+        return;
+    }
+    if (float_type(from)) {
+        if (from == TY_F64 && !x64()) {
+            emit_hex_bytes("52 50");                // push edx; push eax
+            x86_stack_to_xmm(n, TY_F64);
+        } else {
+            emit_byte(0x66);                        // movd xmm<n>, eax (movq xmm<n>, rax)
+            if (from == TY_F64) emit_byte(0x48);
+            emit_hex_bytes("0F 6E");
+            emit_byte(0xC0 + 8 * n);
+        }
+        if (from != to) {
+            emit_byte(sse_prefix(from));            // cvtss2sd (cvtsd2ss) xmm<n>, xmm<n>
+            emit_hex_bytes("0F 5A");
+            emit_byte(0xC0 + 9 * n);
+        }
+        return;
+    }
+    if (from == TY_I32 || (x64() && from != TY_U64)) {
+        // cvtsi2sd (cvtsi2ss) xmm<n>, eax; x64: an unsigned with its high half cleared from rax, a long long from rax
+        if (from == TY_U32) emit_hex_bytes("8B C0");
+        emit_byte(sse_prefix(to));
+        if (from != TY_I32) emit_byte(0x48);
+        emit_hex_bytes("0F 2A");
+        emit_byte(0xC0 + 8 * n);
+        return;
+    }
+    if (x64()) {
+        // an unsigned long long: below 2^63 as a long long, else half of it (its lowest bit kept) converted and doubled
+        emit_hex_bytes("48 85 C0 78 07");           // test rax, rax; js big
+        emit_byte(sse_prefix(to));
+        emit_hex_bytes("48 0F 2A");                 // cvtsi2sd xmm<n>, rax
+        emit_byte(0xC0 + 8 * n);
+        emit_hex_bytes("EB 15 48 8B D0 48 D1 EA 83 E0 01 48 0B D0");   // jmp end; big: rdx = rax / 2 | its bit 0
+        emit_byte(sse_prefix(to));
+        emit_hex_bytes("48 0F 2A");                 // cvtsi2sd xmm<n>, rdx
+        emit_byte(0xC2 + 8 * n);
+        emit_byte(sse_prefix(to));
+        emit_hex_bytes("0F 58");                    // addsd xmm<n>, xmm<n>
+        emit_byte(0xC0 + 9 * n);
+        return;
+    }
+    // x86: an unsigned (with a high half 0) or a long long through the x87: fild qword [esp]; fstp qword (dword)
+    // [esp] rounds it once; into xmm<n>. An unsigned long long with its top bit set: half of it (its lowest bit kept,
+    // ecx 1) converted and doubled behind (no 2^64 added in the x87: its 53 bits on Windows would round twice)
+    if (from == TY_U32) emit_hex_bytes("6A 00 50");
+    else emit_hex_bytes("52 50");
+    // xor ecx, ecx; test edx, edx; jns plain; inc ecx; shr edx, 1; rcr eax, 1; jnc +3; or eax, 1; mov [esp], eax;
+    // mov [esp + 4], edx; plain:
+    if (from == TY_U64) emit_hex_bytes("33 C9 85 D2 79 11 41 D1 EA D1 D8 73 03 83 C8 01 89 04 24 89 54 24 04");
+    emit_hex_bytes("DF 2C 24");
+    if (to == TY_F64) emit_hex_bytes("DD 1C 24");
+    else emit_hex_bytes("D9 1C 24");
+    x86_stack_to_xmm(n, to);
+    if (from == TY_U64) {
+        emit_hex_bytes("85 C9 74 04");          // test ecx, ecx; jz +4
+        emit_byte(sse_prefix(to));
+        emit_hex_bytes("0F 58");                // addsd xmm<n>, xmm<n>
+        emit_byte(0xC0 + 9 * n);
+    }
+}
+
+// FP register 0 of type t (float or double) into the value register
+void fp_store(int t) {
+    if (wasm()) wasm_fp_store(t);
+    else if (arm64()) {
+        if (t == TY_F64) a64(0x9E660000);           // fmov x0, d0
+        else a64(0x1E260000);                       // fmov w0, s0
+    } else if (t == TY_F64 && !x64()) {
+        emit_hex_bytes("83 EC 08 F2 0F 11 04 24 58 5A");    // sub esp, 8; movsd [esp], xmm0; pop eax; pop edx
+    } else if (t == TY_F64) {
+        emit_hex_bytes("66 48 0F 7E C0");           // movq rax, xmm0
+    } else {
+        emit_hex_bytes("66 0F 7E C0");              // movd eax, xmm0
+    }
+}
+
+// the integer type a float or a double becomes for type t: int, unsigned, long long or unsigned long long
+int fp_int_target(int t) {
+    if (t == TY_U64 || t == TY_U32 || t == TY_I64) return t;
+    if (t == TY_N64) return TY_I64;
+    return TY_I32;
+}
+
+// the value of type from (float or double) in the value register becomes an integer of type to (fp_int_target), its
+// fraction cut off as in C
+void fp_to_int(int from, int to) {
+    to = fp_int_target(to);
+    fp_load(0, from, from);
+    if (wasm()) {
+        // the fraction cut off as the code of gcc for x86 and x64 does it: an unsigned from a long long (its low half),
+        // an unsigned long long from 2^63 on with 2^63 taken off and put back into the top bit; the saturating
+        // instructions (a value out of range does not trap)
+        if (from == TY_F32) emit_byte(0xBB);        // f64.promote_f32 (exact)
+        if (to == TY_I32) {
+            emit_hex_bytes("FC 02 21 01");          // i32.trunc_sat_f64_s; local.set $a
+            return;
+        }
+        if (to == TY_U32) {
+            emit_hex_bytes("FC 06 A7 21 01");       // i64.trunc_sat_f64_s; i32.wrap_i64; local.set $a
+            return;
+        }
+        if (to == TY_U64) {
+            // i64.reinterpret_f64; global.set $t; the value >= 2^63: if (result i64)
+            emit_hex_bytes("BD 24 02 23 02 BF 44 00 00 00 00 00 00 E0 43 66 04 7E");
+            // the value - 2^63, i64.trunc_sat_f64_s, i64.xor 1 << 63
+            emit_hex_bytes("23 02 BF 44 00 00 00 00 00 00 E0 43 A1 FC 06 42 80 80 80 80 80 80 80 80 80 7F 85");
+            emit_hex_bytes("05 23 02 BF FC 06 0B");     // else the value, i64.trunc_sat_f64_s; end
+        } else emit_hex_bytes("FC 06");             // i64.trunc_sat_f64_s
+        wasm_ll_set();
+        return;
+    }
+    if (arm64()) {
+        unsigned w = 0x1E380000;                                        // fcvtzs w0, s0
+        if (to == TY_U32 || to == TY_U64) w = w | 0x00010000;          // fcvtzu
+        if (to == TY_I64 || to == TY_U64) w = w | 0x80000000;          // x0
+        a64(w | a64_fp_type(from));
+        return;
+    }
+    if (to == TY_I32 || (x64() && to != TY_U64)) {
+        emit_byte(sse_prefix(from));                // cvttsd2si eax (rax), xmm0
+        if (to != TY_I32) emit_byte(0x48);
+        emit_hex_bytes("0F 2C C0");
+        if (to == TY_U32) emit_hex_bytes("8B C0");  // mov eax, eax
+        return;
+    }
+    if (to == TY_U64) {
+        // 2^63 or more: 2^63 taken off first and put back into the top bit (ecx: 1 on x64, 80000000h on x86)
+        emit_hex_bytes("B8 00 00 00 5F 66 0F 6E C8");               // mov eax, 2^63 as a float; movd xmm1, eax
+        if (from == TY_F64) emit_hex_bytes("F3 0F 5A C9");          // cvtss2sd xmm1, xmm1
+        emit_hex_bytes("33 C9");                                    // xor ecx, ecx
+        if (from == TY_F64) emit_byte(0x66);
+        emit_hex_bytes("0F 2F C1 72 09");                           // comisd xmm0, xmm1; jb small
+        emit_byte(sse_prefix(from));
+        emit_hex_bytes("0F 5C C1");                                 // subsd xmm0, xmm1
+        if (x64()) emit_hex_bytes("B9 01 00 00 00");                // mov ecx, 1
+        else emit_hex_bytes("B9 00 00 00 80");                      // mov ecx, 80000000h
+        if (x64()) {
+            emit_byte(sse_prefix(from));
+            emit_hex_bytes("48 0F 2C C0 48 C1 E1 3F 48 33 C1");      // cvttsd2si rax, xmm0; shl rcx, 63; xor rax, rcx
+            return;
+        }
+    }
+    // x86: through the x87, fisttp (SSE3) cuts off the fraction: sub esp, 8; movsd [esp], xmm0; fld qword [esp];
+    // fisttp qword [esp]; pop eax; pop edx
+    emit_hex_bytes("83 EC 08");
+    emit_byte(sse_prefix(from));
+    emit_hex_bytes("0F 11 04 24");
+    if (from == TY_F64) emit_hex_bytes("DD 04 24");
+    else emit_hex_bytes("D9 04 24");
+    emit_hex_bytes("DD 0C 24 58 5A");
+    if (to == TY_U64) emit_hex_bytes("33 D1");      // xor edx, ecx
+}
+
+// -x of a float or a double: its sign bit turned over
+void fp_negate(int t) {
+    if (wasm() && t == TY_F32) emit_hex_bytes("20 01 41 80 80 80 80 78 73 21 01");     // $a ^= 80000000h
+    else if (wasm()) {
+        wasm_wide = 1;
+        emit_hex_bytes("23 01 41 80 80 80 80 78 73 24 01");                         // $hi ^= 80000000h
+    } else if (arm64()) {
+        fp_load(0, t, t);
+        a64(0x1E214000 | a64_fp_type(t));           // fneg d0, d0
+        fp_store(t);
+    } else if (t == TY_F32) {
+        emit_hex_bytes("35 00 00 00 80");           // xor eax, 80000000h
+    } else if (x64()) {
+        emit_hex_bytes("48 0F BA F8 3F");           // btc rax, 63
+    } else {
+        emit_hex_bytes("81 F2 00 00 00 80");        // xor edx, 80000000h
+    }
+}
+
+// a float or a double as a condition: 1 if it is not 0 (+0 and -0 are 0, NaN is not): the value without its sign
+// bit; A64 fcmp d0, #0.0; cset ne
+void fp_condition(int t) {
+    if (wasm()) {
+        compare_mark = code_length;
+        if (t == TY_F32) emit_hex_bytes("20 01 41 01 74");          // $a << 1
+        else {
+            wasm_wide = 1;
+            emit_hex_bytes("23 01 41 01 74 20 01 72");              // $hi << 1 | $a
+        }
+        emit_hex_bytes("41 00 47 21 01");                           // != 0 into $a
+        compare_end = code_length;
+        return;
+    }
+    if (arm64()) {
+        fp_load(0, t, t);
+        a64(0x1E202008 | a64_fp_type(t));
+        a64_cset(CC_NOT_EQUAL);
+        return;
+    }
+    if (t == TY_F32) emit_hex_bytes("D1 E0");       // shl eax, 1
+    else if (x64()) emit_hex_bytes("48 D1 E0");     // shl rax, 1
+    else emit_hex_bytes("D1 E2 0B C2");             // shl edx, 1; or eax, edx
+    emit_set_cc(CC_NOT_EQUAL);
+}
+
+// the type of a float or a double beside another number type, as C makes it: double if one side is one, else float
+int fp_common(int a, int b) {
+    if (a == TY_F64 || b == TY_F64) return TY_F64;
+    return TY_F32;
+}
+
+// wasm: left <c> right of fp_binary as type t: the left side (type l) off the stack, the right one (type r) from $a
+// and $hi, each as an f32 or an f64 onto the stack of wasm; their sum ... into $a (and $hi), a comparison 1 or 0 into
+// $a (the instructions of wasm are false for NaN, but != true, as C wants)
+int wasm_fp_binary(int op, int c, int l, int r, int t) {
+    compare_mark = code_length;
+    emit_hex_bytes("23 00");                        // global.get $sp
+    if (wide_type(l)) emit_hex_bytes("29 03 00");   // i64.load
+    else emit_hex_bytes("28 02 00");                // i32.load
+    if (wide_type(l)) wasm_move_sp(8);
+    else wasm_move_sp(4);
+    wasm_fp_convert(l, t);
+    wasm_fp_push(r, t);
+    int base = 0x92;                                // f32.add (f64.add: + 0x0E)
+    if (t == TY_F64) base = 0xA0;
+    if (c == '+') emit_byte(base);
+    else if (c == '-') emit_byte(base + 1);
+    else if (c == '*') emit_byte(base + 2);
+    else if (c == '/') emit_byte(base + 3);
+    if (c == '+' || c == '-' || c == '*' || c == '/') {
+        wasm_fp_store(t);
+        return t;
+    }
+    int cmp = 0x5B;                                 // f32.eq ne lt gt le ge (f64: + 6)
+    if (t == TY_F64) cmp = 0x61;
+    if (tok_is(op, "!=")) cmp++;
+    else if (tok_is(op, "<")) cmp += 2;
+    else if (tok_is(op, ">")) cmp += 3;
+    else if (tok_is(op, "<=")) cmp += 4;
+    else if (tok_is(op, ">=")) cmp += 5;
+    emit_byte(cmp);
+    emit_hex_bytes("21 01");
+    compare_end = code_length;
+    return TY_I32;
+}
+
+// left <c> right with a float or a double on one side (binary): the right side (type r) in the value register into
+// xmm1 / d1, the left one (type l) off the stack into xmm0 / d0, both as the common type; the result in the value
+// register, a comparison 1 or 0 (an int; with NaN only != is true)
+int fp_binary(int op, int c, int twin, int l, int r) {
+    int f = r;
+    if (float_type(l)) f = l;
+    if (is_pointer(l) || is_pointer(r)) err_optype(op, ": a pointer and a ", f, "");
+    if (l == TY_NONE || r == TY_NONE) err_types(op, l, r);
+    if (twin || !char_in(c, "+-*/=!<>")) err_optype(op, ": not for ", f, "");
+    int t = fp_common(l, r);
+    if (wasm()) return wasm_fp_binary(op, c, l, r, t);
+    fp_load(1, r, t);
+    wide = wide_type(l);                        // the left side off the stack (a double: 8 bytes)
+    if (arm64()) a64_pop(0);
+    else if (pair()) emit_hex_bytes("58 5A");   // pop eax; pop edx
+    else emit_hex_bytes("58");                  // pop eax (x64: rax)
+    wide = 0;
+    fp_load(0, l, t);
+    int compare = c == '=' || c == '!' || c == '<' || c == '>';
+    if (!compare) {
+        if (arm64()) {
+            unsigned w = 0x1E212800;                    // fadd s0, s0, s1
+            if (c == '-') w = 0x1E213800;
+            else if (c == '*') w = 0x1E210800;
+            else if (c == '/') w = 0x1E211800;
+            a64(w | a64_fp_type(t));
+        } else {
+            emit_byte(sse_prefix(t));
+            emit_byte(0x0F);
+            if (c == '+') emit_byte(0x58);
+            else if (c == '-') emit_byte(0x5C);
+            else if (c == '*') emit_byte(0x59);
+            else emit_byte(0x5E);
+            emit_byte(0xC1);                            // addsd xmm0, xmm1
+        }
+        fp_store(t);
+        return t;
+    }
+    // a < b as b > a: the flags of > and >= are false for NaN (x86 seta / setae, A64 gt / ge)
+    int swap = c == '<', cc = CC_GREATER;
+    if (tok_is(op, ">=") || tok_is(op, "<=")) cc = CC_GREATER_EQUAL;
+    if (c == '=') cc = CC_EQUAL;
+    if (c == '!') cc = CC_NOT_EQUAL;
+    if (arm64()) {
+        if (swap) a64(0x1E202020 | a64_fp_type(t));     // fcmp d1, d0
+        else a64(0x1E212000 | a64_fp_type(t));          // fcmp d0, d1
+        a64_cset(cc);
+        return TY_I32;
+    }
+    if (t == TY_F64) emit_byte(0x66);
+    emit_hex_bytes("0F 2E");                    // ucomisd xmm0, xmm1 (xmm1, xmm0)
+    if (swap) emit_byte(0xC8);
+    else emit_byte(0xC1);
+    if (cc == CC_EQUAL) emit_hex_bytes("0F 94 C0 0F 9B C1 20 C8 0F B6 C0");          // sete al; setnp cl; and al, cl
+    else if (cc == CC_NOT_EQUAL) emit_hex_bytes("0F 95 C0 0F 9A C1 08 C8 0F B6 C0");  // setne al; setp cl; or al, cl
+    else if (cc == CC_GREATER) emit_set_cc(CC_ABOVE);
+    else emit_set_cc(CC_ABOVE_EQUAL);
+    return TY_I32;
+}
+
+// x++, x-- of a float or a double (c '+' or '-', op the token): the value plus or minus 1.0
+void fp_step(int t, int c, int op) {
+    wide = wide_type(t);
+    emit_push();
+    wide = 0;
+    emit_number(1);
+    fp_binary(op, c, 0, t, TY_NUMBER);
+}
+
+// the type of a long long beside an int, an unsigned or another long long, as C makes it (the usual arithmetic
+// conversions): an unsigned long long if one side is one, else a long long (it holds every unsigned); 0 if a and b are
+// no such pair
+int wide_mix(int a, int b) {
+    if (!(wide_int(a) && (narrow_int(b) || wide_int(b))) && !(wide_int(b) && narrow_int(a))) return 0;
+    if (a == TY_U64 || b == TY_U64) return TY_U64;
+    return TY_I64;
 }
 
 // the warning "<operator op>: <type a> with <type b><what>", where the int becoming an unsigned changes the result
@@ -7837,12 +11600,33 @@ void warn_mixed(int op, int a, int b, const char *what) {
     warn(toks[op].line, message);
 }
 
+// a void * and a pointer to data (not to a function), in either order: they go together without a cast, as in C
+int void_pair(int a, int b) {
+    return (a == TY_PVOID && is_pointer(b) && !is_func_ptr(b)) || (b == TY_PVOID && is_pointer(a) && !is_func_ptr(a));
+}
+
+// a pointer to a __stdcall function and an unsigned (or an int), in either order: they go together without a cast, as
+// before W3 the name of such a function was an unsigned (unsigned proc = WndProc; CallWindowProcA(unsigned proc, ...))
+int stdcall_pair(int a, int b) {
+    if (is_func_ptr(b)) {
+        int t = a;
+        a = b;
+        b = t;
+    }
+    return is_func_ptr(a) && sig_stdcall[a - TY_FUNC] && (b == TY_U32 || b == TY_I32);
+}
+
 // the types of the two sides of operator token op: the same, or a number of the source with anything (one of 64 bits
-// with a long long, an unsigned long long and a number), or an int with an unsigned: an unsigned, as in C
+// with a long long, an unsigned long long and a number), or an int with an unsigned: an unsigned, as in C; a void *
+// with a pointer to data: a void * (p == q, c ? p : q)
 int common_type(int a, int b, int op) {
-    if (a == TY_NUMBER || (a == TY_N64 && wide_type(b))) return b;
-    if (b == TY_NUMBER || (b == TY_N64 && wide_type(a))) return a;
+    if (a == TY_NUMBER || (a == TY_N64 && wide_int(b))) return b;
+    if (b == TY_NUMBER || (b == TY_N64 && wide_int(a))) return a;
+    int m = wide_mix(a, b);
+    if (m) return m;
     if (mixed_sign(a, b)) return TY_U32;
+    if (void_pair(a, b)) return TY_PVOID;
+    if (stdcall_pair(a, b)) return TY_U32;
     if (a != b) err_types(op, a, b);
     return a;
 }
@@ -7857,6 +11641,9 @@ int expr_is_zero = 0;
 
 // a value may go where a type is wanted; message (started by the caller) holds what it is. A number goes to an int or
 // an unsigned; to a pointer only 0 (expr_is_zero: the expression read last), as in C.
+// the type of a char or a short a value goes into, checked as an int (check_assign names it in a warning), else 0
+int assign_small = 0;
+
 void check_assign(int want, int got) {
     if (got == TY_NONE) {
         msg_str(": the function has no value");
@@ -7868,8 +11655,49 @@ void check_assign(int want, int got) {
         msg_str(" wanted, a number given (a pointer takes 0 or a cast: (char *)n)");
         err_msg();
     }
-    // (an int for an unsigned and back: the same 32 bits, as in C)
-    if (got != TY_NUMBER && got != want && !(got == TY_N64 && wide_type(want)) && !mixed_sign(want, got)) {
+    // (an int for an unsigned and back: the same 32 bits, as in C; a void * for a pointer to data and back, and for a
+    // pointer to a function and back, as gcc takes it (fp = dlsym(h, "f"), p = GetProcAddress(m, "f")))
+    int void_func = (want == TY_PVOID && is_func_ptr(got)) || (got == TY_PVOID && is_func_ptr(want));
+    // a long long and an int, an unsigned or the other long long go together as in C: into a long long the value is
+    // widened (an int with its sign, an unsigned with zeros), into 32 bits it keeps its low half, as C does, with a
+    // warning (a cast says the cut is meant)
+    if (wide_int(want) && narrow_int(got)) {
+        widen_int(got);
+        return;
+    }
+    // float and double: an integer becomes its nearest value, double and float go into each other (the nearest
+    // float), as in C; into an integer the fraction is cut off, with a warning (a cast says it is meant)
+    int number_got = got == TY_NUMBER || got == TY_N64 || narrow_int(got) || wide_int(got);
+    if (float_type(want) && (float_type(got) || number_got)) {
+        if (got != want) {
+            fp_load(0, got, want);
+            fp_store(want);
+        }
+        return;
+    }
+    if (float_type(got) && (int_type(want) || wide_int(want) || small_size(want))) {
+        msg_str(": ");
+        msg_type(got);
+        msg_str(" into ");
+        if (assign_small) msg_type(assign_small);
+        else msg_type(want);
+        msg_str(": the fraction is lost (a cast says it is meant)");
+        warn(toks[token - 1].line, message);
+        fp_to_int(got, want);
+        return;
+    }
+    if (wide_int(want) && wide_int(got)) return;
+    if (narrow_int(want) && wide_int(got)) {
+        msg_str(": ");
+        msg_type(got);
+        msg_str(" into ");
+        msg_type(want);
+        msg_str(": the high 32 bits are lost (a cast says it is meant)");
+        warn(toks[token - 1].line, message);
+        return;
+    }
+    if (got != TY_NUMBER && got != want && !(got == TY_N64 && wide_int(want)) && !mixed_sign(want, got) &&
+        !void_pair(want, got) && !stdcall_pair(want, got) && !void_func) {
         msg_str(": ");
         msg_type(want);
         msg_str(" wanted, ");
@@ -7878,16 +11706,31 @@ void check_assign(int want, int got) {
         err_msg();
     }
     // a number (32 bits in eax) for a long long: widened with its sign
-    if (got == TY_NUMBER && wide_type(want)) widen_value();
+    if (got == TY_NUMBER && wide_int(want)) widen_value();
 }
 
 // a value of type t as a condition: a long long becomes 1 or 0 (an int; test rax, rax; setne; A64 cmp x0, #0; cset),
 // so the code of a condition stays that of 32 bits; its type
 int to_condition(int t) {
-    if (!wide_type(t)) return t;
+    if (float_type(t)) {
+        fp_condition(t);
+        return TY_I32;
+    }
+    if (!wide_int(t)) return t;
+    if (wasm()) {
+        compare_mark = code_length;
+        emit_hex_bytes("20 01 23 01 72 41 00 47 21 01");    // $a = ($a | $hi) != 0
+        compare_end = code_length;
+        return TY_I32;
+    }
     if (arm64()) {
         a64(0xF100001F);                          // cmp x0, #0
         a64_cset(CC_NOT_EQUAL);
+        return TY_I32;
+    }
+    if (!x64()) {
+        emit_hex_bytes("0B C2");                  // or eax, edx (x86: the pair)
+        emit_set_cc(CC_NOT_EQUAL);
         return TY_I32;
     }
     emit_hex_bytes("48 85 C0");                   // test rax, rax
@@ -7898,18 +11741,29 @@ int to_condition(int t) {
 // the code of a cast from type from to type to: (long long) of an int widens with the sign (movsxd), of an unsigned
 // or a pointer with zeros; a long long to a type of 32 bits keeps the low half and clears the high one (a value of 32
 // bits has it 0 on x64: an address computed from it stays right). Any other cast is the same 32 bits, without code.
+// To float or double an integer gets its nearest value, from them the fraction is cut off; not with a pointer.
 void emit_cast(int from, int to) {
-    if (wide_type(to) && !wide_type(from)) {
+    if ((float_type(from) || float_type(to)) && (is_pointer(from) || is_pointer(to) || is_struct_val(from)))
+        err_here("a pointer and a float or a double do not convert into each other");
+    if (float_type(to) && from != to) {
+        fp_load(0, from, to);
+        fp_store(to);
+    } else if (float_type(from) && !float_type(to)) {
+        fp_to_int(from, to);
+    } else if (wide_int(to) && !wide_int(from)) {
         if (is_signed(from)) widen_value();
         else clear_high();
-    } else if (wide_type(from) && !wide_type(to)) clear_high();
+    } else if (wide_int(from) && !wide_int(to)) clear_high();
 }
 
 // the value in eax for a variable of 1 or 2 bytes (small its small_size): as a store keeps it (load 0: its low 8 or 16
 // bits, of a short too), as a load gives it (load 1: a short with its sign)
 void emit_narrow(int small, int load) {
-    if (small == 1) emit_operator_number('&', 0, 255);
-    else if (small == 3 && load) {
+    if (small == 1 || (small == 5 && !load)) emit_operator_number('&', 0, 255);
+    else if (small == 5) {
+        emit_operator_number('<', 0, 24);
+        emit_operator_number('>', 1, 24);
+    } else if (small == 3 && load) {
         emit_operator_number('<', 0, 16);
         emit_operator_number('>', 1, 16);
     } else if (small) emit_operator_number('&', 0, 0xFFFF);
@@ -7938,6 +11792,25 @@ int argument_end(int k) {
 // the symbol of the function the second pass translates
 int current_function = 0;
 
+// an argument of type t for a ... (no parameter): a float goes as a double, as C passes it (the default argument
+// promotions); its type
+int promote_vararg(int t) {
+    if (t == TY_NONE) err_here("a function without a value as an argument");
+    if (t != TY_F32) return t;
+    fp_load(0, TY_F32, TY_F64);
+    fp_store(TY_F64);
+    return TY_F64;
+}
+
+// the value of a function of a DLL or the libc of type t that is a float or a double into the value register: x86
+// from st0 (fstp), x64 from xmm0, ARM64 from d0
+void fp_result(int t) {
+    if (!float_type(t) || wasm()) return;
+    if (x64() || arm64()) fp_store(t);
+    else if (t == TY_F64) emit_hex_bytes("83 EC 08 DD 1C 24 58 5A");     // sub esp, 8; fstp qword [esp]; pop eax, edx
+    else emit_hex_bytes("51 D9 1C 24 58");                              // push ecx; fstp dword [esp]; pop eax
+}
+
 // the tokens where the arguments of a call of call_varargs start, from arg_token_top on (a call in an argument puts
 // its own behind them)
 int *arg_token = 0;
@@ -7956,15 +11829,14 @@ void push_argument(int s, int i, int at) {
         int want = value_type(param_types[syms[s].first_param + i]);
         check_assign(want, t);
         t = want;
-    } else if (t == TY_NONE) err_here("a function without a value as an argument");
+    } else t = promote_vararg(t);
     wide = wide_type(t);
     emit_push();
     wide = 0;
-    arg_wide = ensure_room_int(arg_wide, at);
-    arg_wide[at] = wide_type(t);
-    arg_pointer = ensure_room_int(arg_pointer, at);
-    arg_pointer[at] = is_pointer(t);
+    note_arg(at, t);
 }
+
+int wide_arg_bytes(int base, int n);
 
 // A call of function s of the program that has ... (token at the "("). The arguments behind the ... go onto the
 // stack first, from the last one to the first, then the others as for any call: so its parameters lie where they lie
@@ -7999,6 +11871,7 @@ int call_varargs(int s) {
     token = paren + 1;
     arg_token_top = base;
     call_base = calls;
+    call_wide_bytes = wide_arg_bytes(calls, n);
     emit_call(s, n);
     return syms[s].type;
 }
@@ -8008,6 +11881,22 @@ int arg_bytes() {
     if (arm64()) return 16;
     if (x64()) return 8;
     return 4;
+}
+
+// x86: the bytes the n arguments of a call (arg_wide from base on) have beyond 4 each, 4 for each long long
+int wide_arg_bytes(int base, int n) {
+    int b = 0;
+    if (!pair_stack()) return 0;
+    for (int i = 0; i < n; i++) {
+        if (arg_wide[base + i]) b += 4;
+    }
+    return b;
+}
+
+// the bytes of an argument or a parameter of type t: arg_bytes, on x86 8 for a long long
+int value_arg_bytes(int t) {
+    if (pair_stack() && wide_type(t)) return 8;
+    return arg_bytes();
 }
 
 // va_start, va_arg, va_end or va_copy at token k (after #include <stdarg.h>)
@@ -8037,18 +11926,18 @@ int va_builtin() {
         if (!syms[s].varargs) err_name(k, ": va_start only in a function with ...");
         if (q != syms[s].param_count - 1) err_name(p, " is not the last parameter, the one in front of the ...");
         emit_frame_address(0);                          // the first parameter is local 0
-        emit_operator_number('+', 0, (unsigned)arg_bytes());
+        emit_operator_number('+', 0, (unsigned)value_arg_bytes(locals[0].type));
         emit_store_local(locals[l].offset);
     } else if (tok_is(k, "va_arg")) {
         expect(",");
         int at = token;
         t = parse_type(0);
         if (t != TY_I32 && t != TY_U32 && !is_pointer(t) && !wide_type(t))
-            err_name(at, ": va_arg takes int, unsigned, a pointer or long long (C passes the others so)");
+            err_name(at, ": va_arg takes int, unsigned, a pointer, long long or double (C passes the others so)");
         emit_load_local(locals[l].offset);
-        emit_operator_number('+', 0, (unsigned)arg_bytes());
+        emit_operator_number('+', 0, (unsigned)value_arg_bytes(t));
         emit_store_local(locals[l].offset);
-        emit_operator_number('-', 0, (unsigned)arg_bytes());
+        emit_operator_number('-', 0, (unsigned)value_arg_bytes(t));
         emit_push();
         emit_number(0);
         if (wide_type(t)) emit_element_load(8);
@@ -8078,11 +11967,40 @@ int hidden_block(int k, int t) {
     locals[local_count].global = -1;
     locals[local_count].dims = 0;
     locals[local_count].ndims = 0;
+    locals[local_count].first_line = 0;
+    locals[local_count].last_line = 0;
     local_count++;
     return local_count - 1;
 }
 
+// the "(" of an if, a while or a switch at i
+int control_paren(int i) {
+    return tok_is(i, "(") && (tok_is(i - 1, "if") || tok_is(i - 1, "while") || tok_is(i - 1, "switch"));
+}
+
+// a call of setjmp or longjmp (s) at token (its "("): not on WebAssembly; setjmp where nothing of the expression around
+// it waits on the stack (longjmp comes back to the return of setjmp, the stack as it was then): alone as a statement,
+// as the value of a variable (r = setjmp(env);, int r = setjmp(env);), as the condition of an if, a while or a switch,
+// also with ! in front or == or != and a number behind it, as C allows it
+void builtin_call_check(int s) {
+    int k = token - 1, after = closing_end(token), before = k - 1;
+    if (wasm()) err_name(k, ": not on wasm32-wasi (WebAssembly lets no program back into the frame of a call)");
+    if (syms[s].builtin != 1) return;
+    int ok = 0;
+    int ends = tok_is(after, ")") ||
+               ((tok_is(after, "==") || tok_is(after, "!=")) && toks[after + 1].kind == TK_NUMBER && tok_is(after + 2, ")"));
+    if (token_in(before, "{ ; } ") && tok_is(after, ";")) ok = 1;
+    if (tok_is(before, "=") && toks[before - 1].kind == TK_NAME && tok_is(after, ";") &&
+        (token_in(before - 2, "{ ; } ") || toks[before - 2].kind == TK_NAME)) ok = 1;
+    if (control_paren(before) && ends) ok = 1;
+    if (tok_is(before, "!") && control_paren(before - 1) && tok_is(after, ")")) ok = 1;
+    if (!ok)
+        err_name(k, " stands alone, as a value of a variable or as a condition (if (setjmp(env) == 0), switch "
+                    "(setjmp(env)), r = setjmp(env);): longjmp comes back to it without what waits around it");
+}
+
 int call_func(int s) {
+    if (syms[s].builtin) builtin_call_check(s);
     if (syms[s].exported)
         err_name(syms[s].name, " is exported (__stdcall): other programs call it; the DLL calls a function of its own "
                                "without __stdcall (one that both call)");
@@ -8102,10 +12020,7 @@ int call_func(int s) {
             // a struct: its address (the function copies it)
             struct_operand(pt, syms[s].name);
             emit_push();
-            arg_wide = ensure_room_int(arg_wide, base + n);
-            arg_wide[base + n] = 0;
-            arg_pointer = ensure_room_int(arg_pointer, base + n);
-            arg_pointer[base + n] = 0;
+            note_arg(base + n, TY_NONE);
             n++;
             call_base = base + n;
             continue;
@@ -8120,21 +12035,19 @@ int call_func(int s) {
             int want = value_type(param_types[syms[s].first_param + n]);
             check_assign(want, t);
             t = want;
-        } else if (t == TY_NONE) err_here("a function without a value as an argument");
+        } else t = promote_vararg(t);
         // (an argument for ... is 4 bytes of any type, as C passes an int, an unsigned or a pointer; a long long 8)
         wide = wide_type(t);
         emit_push();
         wide = 0;
-        arg_wide = ensure_room_int(arg_wide, base + n);
-        arg_wide[base + n] = wide_type(t);
-        arg_pointer = ensure_room_int(arg_pointer, base + n);
-        arg_pointer[base + n] = is_pointer(t);
+        note_arg(base + n, t);
         n++;
         call_base = base + n;
     }
     token++;
     if (n < syms[s].param_count) err_args(s);
     call_base = base;
+    int extra = wide_arg_bytes(base, n);
     if (is_struct_val(syms[s].type)) {
         // a struct as the value: a block of the caller for it (counted by type_words_in_body), its address the last
         // argument
@@ -8142,14 +12055,20 @@ int call_func(int s) {
         emit_frame_address(l);
         emit_push();
         n++;
+        // (its arg_wide 0: the address, 4 bytes)
+        note_arg(base + n - 1, TY_NONE);
     }
+    call_wide_bytes = extra;
     emit_call(s, n);
+    if (syms[s].kind == SK_EXTERN) fp_result(syms[s].type);
     return value_type(syms[s].type);
 }
 
 // "(a, b)" behind a pointer to a function of type t (in eax): the call through it; the type of its value
 int call_pointer(int t) {
-    int n = t - TY_FUNC, got = 0;
+    int n = t - TY_FUNC, got = 0, extra = 0;
+    if (sig_stdcall[n])
+        err_here("a pointer to a __stdcall function: Windows calls it (the program can with CallWindowProcA)");
     emit_push();
     expect("(");
     while (!is_op(")")) {
@@ -8165,10 +12084,12 @@ int call_pointer(int t) {
         wide = wide_type(want);
         emit_push();
         wide = 0;
+        if (value_arg_bytes(want) == 8 && !x64()) extra += 4;
         got++;
     }
     token++;
     if (got < sig_count[n]) err_here("too few arguments for the pointer to a function");
+    call_wide_bytes = extra;
     emit_call_pointer(got);
     return sig_ret[n];
 }
@@ -8180,14 +12101,17 @@ int dims_token = -1, dims_at = 0, dims_count = 0;
 // a short variable of type t just loaded: its sign (its word holds it with zeros above); not a variable alone for an
 // operation with it in memory then (right_operand_alone)
 void small_load(int t) {
-    if (t != TY_I16) return;
-    emit_narrow(3, 1);
+    if (t != TY_I16 && t != TY_I8) return;
+    emit_narrow(small_size(t), 1);
     var_end = -1;
 }
 
-// the type of a pointer to function s of the program
+// the type of a pointer to function s of the program (one Windows calls: of a __stdcall signature)
 int func_type_of(int s) {
-    return func_type(value_type(syms[s].type), syms[s].param_count, param_types + syms[s].first_param);
+    func_stdcall = syms[s].callback != 0;
+    int t = func_type(value_type(syms[s].type), syms[s].param_count, param_types + syms[s].first_param);
+    func_stdcall = 0;
+    return t;
 }
 
 // the name of function s (token k) as a value: its address, a pointer to it (not one of a DLL, of the libc, of the
@@ -8254,18 +12178,21 @@ int emit_name(int k, int l, int s) {
             emit_byte(0xB8);                // mov eax, the address of the function
             emit_fixup(FX_FADDR, s);
         }
-        return TY_U32;
+        // a pointer to a function that Windows calls (wc.lpfnWndProc = WndProc); into an unsigned too (check_assign)
+        return func_type_of(s);
     } else return function_value(k, s);
     return syms[s].type;
 }
 
 // how an element behind pointer t is read and written (element_load, _peek, _store): 1 a char, 2 an unsigned short,
-// 3 a short (2 bytes, read with its sign), 4 an int, an unsigned, a pointer, 8 a long long
+// 3 a short (2 bytes, read with its sign), 4 an int, an unsigned, a pointer, 8 a long long, 5 a signed char (1 byte,
+// read with its sign)
 int access_size(int t) {
     if (t == TY_PCHAR) return 1;
+    if (t == TY_PI8) return 5;
     if (t == TY_PU16) return 2;
     if (t == TY_PI16) return 3;
-    if (t == TY_PI64 || t == TY_PU64) return 8;
+    if (wide_ptr(t)) return 8;
     return 4;
 }
 
@@ -8277,7 +12204,8 @@ int index_of(int k, int t) {
     emit_push();
     int i = expr();
     if (i == TY_NONE || is_pointer(i)) err_here("the index is a number");
-    if (wide_type(i)) err_here("the index is an int: a long long takes a cast, p[(int)i]");
+    if (float_type(i)) err_index_float(i);
+    if (wide_int(i)) clear_high();       // a long long index: its low half, as C on 32-bit pointers
     expect("]");
     return access_size(t);
 }
@@ -8305,6 +12233,7 @@ void chain_address() {
 
 // field name (token at token) of struct n: its number
 int field_of(int n) {
+    struct_known(n);
     int k = expect_name();
     for (int i = sdefs[n].first; i < sdefs[n].first + sdefs[n].fields; i++) {
         if (toks_same(fdefs[i].name, k)) return i;
@@ -8365,7 +12294,8 @@ int postfix(int k, int t, int keep) {
                     token++;
                     int i = expr();
                     if (i == TY_NONE || is_pointer(i)) err_here("the index is a number");
-                    if (wide_type(i)) err_here("the index is an int: a long long takes a cast, p[(int)i]");
+                    if (float_type(i)) err_index_float(i);
+                    if (wide_int(i)) clear_high();       // a long long index: its low half, as C on 32-bit pointers
                     expect("]");
                     emit_right_operand();
                     emit_operator('+', 0);
@@ -8381,6 +12311,7 @@ int postfix(int k, int t, int keep) {
                 // a struct of an array: the index in words; in bytes when its size is no multiple of 4 (only chars
                 // and shorts in it)
                 int n = struct_of(t);
+                struct_known(n);
                 if (sdefs[n].size % 4 != 0) {
                     if (sdefs[n].size > 1) emit_operator_number('*', 1, (unsigned)sdefs[n].size);
                     chain_size = 1;
@@ -8419,22 +12350,50 @@ int postfix(int k, int t, int keep) {
                     if (at > 0) emit_operator_number('+', 1, (unsigned)at);
                 }
                 chain_size = 0;
+            } else if (is_struct_val(t)) {
+                // a struct in the struct (G2): it waits as a struct of an array does, its index in words (in bytes
+                // when it or its place is no multiple of 4)
+                int words = sdefs[struct_of(t)].size % 4 == 0 && at % 4 == 0;
+                if (!arrow && chain_size == 4 && words) {
+                    if (off > 0) emit_operator_number('+', 1, (unsigned)off);
+                } else {
+                    if (!arrow) chain_address();
+                    emit_push();
+                    if (words) emit_number((unsigned)off);
+                    else emit_number((unsigned)at);
+                    chain_size = 1;
+                    if (words) chain_size = 4;
+                }
+            } else if (fdefs[f].width > 0) {
+                // a bit field: its int of 4 bytes as an int field (in words), chain_size 6 (emit_element_load)
+                if (arrow) {
+                    emit_push();
+                    emit_number((unsigned)off);
+                } else if (off > 0) emit_operator_number('+', 1, (unsigned)off);
+                chain_size = 6;
+                chain_bit = fdefs[f].bit;
+                chain_width = fdefs[f].width;
+                chain_signed = t == TY_I32;
             } else if (small > 0) {
                 // a char or a short alone: an element behind the address of the struct, its index the place in
                 // bytes (a short: in units of 2)
                 if (!arrow) chain_address();
                 emit_push();
-                if (small == 1) emit_number((unsigned)at);
+                if (small == 1 || small == 5) emit_number((unsigned)at);
                 else emit_number((unsigned)(at / 2));
                 chain_size = small;
-            } else if (wide_type(t)) {
-                // a long long (on a multiple of 8): the index in units of 8 bytes; behind . the address first
+            } else if (wide_type(t) || fdefs[f].ptr64) {
+                // a long long (on a multiple of 8): the index in units of 8 bytes; behind . the address first. A field
+                // of __ptr64 the same: written with rax / x0 (its high half 0, as each value of 32 bits has it)
                 if (!arrow) {
                     if (off > 0) emit_operator_number('+', 1, (unsigned)off);
                     chain_address();
                 }
+                // (linux-x86: a long long on a multiple of 4 only) behind -> the address of the field, index 0
+                int odd = arrow && off % 2 == 1;
+                if (odd) emit_operator_number('+', 1, (unsigned)(4 * off));
                 emit_push();
-                if (arrow) emit_number((unsigned)(off / 2));
+                if (arrow && !odd) emit_number((unsigned)(off / 2));
                 else emit_number(0);
                 chain_size = 8;
             } else {
@@ -8450,6 +12409,7 @@ int postfix(int k, int t, int keep) {
     if (!keep && chain_size > 0) {
         if (is_struct_val(t)) err_here("a struct gives a value by a field (g.field) or by & (&g)");
         emit_element_load(chain_size);
+        if (chain_size == 8 && !wide_type(t)) clear_high();     // a field of __ptr64: its low half
         chain_size = 0;
     }
     return t;
@@ -8458,7 +12418,16 @@ int postfix(int k, int t, int keep) {
 // "(e)" (the token at the "(") and the chain behind it: (p + 1)->field, (p + 1)[i], (q)->next; e is a value in eax,
 // the chain goes on from it as from the value of a call (keep as in postfix). The type.
 int paren_postfix(int keep) {
-    int k = token;
+    int k = token, shut = 0;
+    if (keep && is_op_at(token + 1, "(")) shut = closing_end(token) - 1;
+    if (shut > 0 && place_end(token + 1) == shut && closing_end(token + 1) < shut &&
+        !is_op_at(shut + 1, "[") && !is_op_at(shut + 1, ".") && !is_op_at(shut + 1, "->")) {
+        // (((attr *)&r)->call) = 3: the place in the parentheses waits (a macro of C puts them around it)
+        token++;
+        int t = paren_postfix(1);
+        expect(")");
+        return t;
+    }
     token++;
     int t = comma_expr();
     expect(")");
@@ -8466,8 +12435,25 @@ int paren_postfix(int keep) {
 }
 
 int primary() {
+    if (is_word("__cbelle_float")) {
+        // 1 when the program has floating point (program_float)
+        token++;
+        emit_number((unsigned)program_float);
+        return TY_NUMBER;
+    }
+    if (is_word("__cbelle_wide")) {
+        // 1 when the program has long long (program_wide)
+        token++;
+        emit_number((unsigned)program_wide);
+        return TY_NUMBER;
+    }
     if (is_word("sizeof")) {
         emit_number((unsigned)parse_sizeof());
+        return TY_NUMBER;
+    }
+    if (is_word("__builtin_offsetof")) {
+        // offsetof(T, f) of stddef.h: a number, as sizeof
+        emit_number((unsigned)builtin_offsetof());
         return TY_NUMBER;
     }
     if (toks[token].kind == TK_NUMBER && toks[token].wide) {
@@ -8475,6 +12461,16 @@ int primary() {
         token++;
         if (toks[token - 1].wide == 2) return TY_U64;
         return TY_N64;
+    }
+    if (toks[token].kind == TK_FLOAT) {
+        // 1.5 a double, 1.5f a float: its bits into the value register
+        token++;
+        if (toks[token - 1].wide) {
+            emit_number((unsigned)toks[token - 1].value);
+            return TY_F32;
+        }
+        emit_wide_number((unsigned)toks[token - 1].value, (unsigned)toks[token - 1].high);
+        return TY_F64;
     }
     if (toks[token].kind == TK_NUMBER) {
         emit_number((unsigned)toks[token].value);
@@ -8502,6 +12498,14 @@ int primary() {
     int k = expect_name(), l = find_variable(k), s = -1;
     if (l < 0) {
         s = variable_sym(k);
+        if (s < 0 && tok_is(k, "__func__")) {
+            // the name of the function as a string, as in C (G5): the text of its name token
+            strs = (struct str *)ensure_room((char *)strs, string_count, sizeof(struct str));
+            strs[string_count].token = syms[current_function].name;
+            string_count++;
+            emit_string_address(string_count - 1);
+            return postfix(k, TY_PCHAR, 0);
+        }
         if (s < 0) fail_name(toks[k].line, k, " is not known");
         if (is_function(s) && is_op("(")) return postfix(k, call_func(s), 0);
     }
@@ -8548,7 +12552,32 @@ void struct_operand(int want, int k) {
 
 // &place: the address of a local or parameter, an element, a field or a struct (&x, &buf[i], &p->n, &g, &a[i],
 // &(p + 1)->n); its pointer type
+// the type &x gives for a variable x of type t (char c: a char * to its byte, the lowest of its word); 0: none
+int address_type(int t) {
+    if (is_struct_val(t)) return struct_ptr(struct_of(t));
+    if (t == TY_U8) return TY_PCHAR;
+    if (t == TY_I8) return TY_PI8;
+    if (t == TY_I16) return TY_PI16;
+    if (t == TY_U16) return TY_PU16;
+    if (is_pointer(t)) return t + TY_DEEP;
+    if (t == TY_U32) return TY_PU32;
+    if (t == TY_I64) return TY_PI64;
+    if (t == TY_U64) return TY_PU64;
+    if (t == TY_F32) return TY_PF32;
+    if (t == TY_F64) return TY_PF64;
+    if (t == TY_I32) return TY_PINT;
+    return 0;
+}
+
 int address_of() {
+    if (is_op_at(token + 1, "(") && toks[token + 2].kind == TK_NAME &&
+        place_end(token + 2) == closing_end(token + 1) - 1) {
+        // &(x) as &x, &(p->f) as &p->f (a macro of C puts its arguments in parentheses: ((attr *)&(r))->call)
+        token++;
+        int p = address_of();
+        expect(")");
+        return p;
+    }
     int op = token;
     token++;
     int t = TY_NONE;
@@ -8573,15 +12602,8 @@ int address_of() {
             // &x of a local or parameter (its place in the frame), of a global variable (its address)
             if (l >= 0) t = locals[l].type;
             else t = syms[s].type;
-            int p = TY_PINT;
-            if (t == TY_U8) p = TY_PCHAR;           // char c: a char * to its byte (the lowest of its word)
-            else if (t == TY_I16) p = TY_PI16;
-            else if (t == TY_U16) p = TY_PU16;
-            else if (is_pointer(t)) p = t + TY_DEEP;
-            else if (t == TY_U32) p = TY_PU32;
-            else if (t == TY_I64) p = TY_PI64;
-            else if (t == TY_U64) p = TY_PU64;
-            else if (t != TY_I32) err_optype(op, ": not for ", t, "");
+            int p = address_type(t);
+            if (p == 0 || is_struct_val(t)) err_optype(op, ": not for ", t, "");
             if (l >= 0) emit_frame_address(l);
             else emit_address(s);
             return p;
@@ -8589,15 +12611,19 @@ int address_of() {
         t = postfix(k, emit_name(k, l, s), 1);
     }
     if (chain_size == 0) err_here("& takes a variable, an element, a field or a struct: &x, &p[i], &p->field, &g");
+    if (chain_size == 6) err_here("& is not for a bit field (as in C: its bits have no address of their own)");
     int p = TY_PINT;
     if (is_struct_val(t)) p = struct_ptr(struct_of(t));
     else if (is_pointer(t)) p = t + TY_DEEP;
     else if (chain_size == 1) p = TY_PCHAR;
     else if (chain_size == 2) p = TY_PU16;
     else if (chain_size == 3) p = TY_PI16;
+    else if (chain_size == 5) p = TY_PI8;
     else if (t == TY_U32) p = TY_PU32;
     else if (t == TY_I64) p = TY_PI64;
     else if (t == TY_U64) p = TY_PU64;
+    else if (t == TY_F32) p = TY_PF32;
+    else if (t == TY_F64) p = TY_PF64;
     else if (t != TY_I32) err_optype(op, ": not for ", t, "");
     chain_address();
     return p;
@@ -8645,12 +12671,30 @@ int unary() {
         int op = token;
         token++;
         int r = unary();
-        if (r == TY_NONE || is_pointer(r)) err_optype(op, ": not for ", r, "");
+        if (r == TY_NONE || is_pointer(r) || (float_type(r) && tok_is(op, "~"))) err_optype(op, ": not for ", r, "");
+        if (float_type(r)) {
+            fp_negate(r);
+            return r;
+        }
         wide = wide_type(r);
         if (tok_is(op, "-")) emit_negate();
         else emit_invert();
         wide = 0;
         return r;
+    }
+    if (is_op("+")) {
+        // +x: x itself (G5)
+        int op = token;
+        token++;
+        int r = unary();
+        if (r == TY_NONE || is_pointer(r)) err_optype(op, ": not for ", r, "");
+        return value_type(r);
+    }
+    if (is_op("(") && tok_is(token + 1, "void") && tok_is(token + 2, ")")) {
+        // (void)x: computed, its value left (as C does it for a value no one uses)
+        token += 3;
+        unary();
+        return TY_NONE;
     }
     if (is_op("!")) {
         token++;
@@ -8717,7 +12761,9 @@ void operate_with_var(int var_at, const char *op) {
 void widen_numbers(int l, int r) {
     if (!wide) return;
     if (l == TY_NUMBER) widen_value();
+    else if (narrow_int(l)) widen_int(l);
     if (r == TY_NUMBER) widen_second();
+    else if (narrow_int(r)) widen_int_second(r);
 }
 
 // Thumb, RISC-V, Xtensa: the push, the load of the variable x and the pop taken back, x into the second register; the
@@ -8730,10 +12776,14 @@ void var_to_second(int var_at) {
 
 // the bytes of what pointer type t points to (int *, unsigned *: 4; struct name *: the struct; char *: 1)
 int element_size(int t) {
-    if (is_struct_ptr(t)) return sdefs[struct_of(t)].size;
-    if (t == TY_PCHAR) return 1;
+    if (t == TY_PVOID) void_no_element();
+    if (is_struct_ptr(t)) {
+        struct_known(struct_of(t));
+        return sdefs[struct_of(t)].size;
+    }
+    if (byte_pointer(t)) return 1;
     if (short_pointer(t)) return 2;
-    if (t == TY_PI64 || t == TY_PU64) return 8;
+    if (wide_ptr(t)) return 8;
     return 4;
 }
 
@@ -8742,8 +12792,11 @@ int sizeof_type = 0;
 
 // the size of what a place of type t holds: a struct its bytes, anything else 4 (an int, an unsigned, a pointer)
 int value_size(int t) {
-    if (is_struct_val(t)) return sdefs[struct_of(t)].size;
-    if (t == TY_U8) return 1;
+    if (is_struct_val(t)) {
+        struct_known(struct_of(t));
+        return sdefs[struct_of(t)].size;
+    }
+    if (t == TY_U8 || t == TY_I8) return 1;
     if (short_base(t)) return 2;
     if (wide_type(t)) return 8;
     return 4;
@@ -8753,13 +12806,28 @@ int value_size(int t) {
 // not compute it either): a name and its chain of [i], .f and ->f, *x, (x). Its size: an array all its elements
 // (char text[80]: 80; a field that is an array too), an element of a char * 1, a struct its bytes. The index is
 // skipped (its tokens to the "]").
+int sizeof_md = 0, sizeof_nd = 0, sizeof_used = 0;   // the sizes of the array sizeof_operand reached, its [ ] so far
+
+int sizeof_chain(int k, int t, int n, int md, int nd, int used);
+
 int sizeof_operand() {
+    if (toks[token].kind == TK_STRING) {
+        // sizeof("text"): its bytes and the 0
+        sizeof_type = TY_PCHAR;
+        sizeof_md = 0;
+        sizeof_nd = 0;
+        sizeof_used = 0;
+        token++;
+        return toks[token - 1].length + 1;
+    }
     if (is_op("(")) {
+        int k = token;
         token++;
         int n = sizeof_operand();
         if (!is_op(")")) err_here("sizeof takes a variable and its chain, no computation: sizeof(x), sizeof(p[0])");
         token++;
-        return n;
+        // (tab)[0], (*p).f: the chain behind the parentheses (macros put their arguments in them)
+        return sizeof_chain(k, sizeof_type, n, sizeof_md, sizeof_nd, sizeof_used);
     }
     if (is_op("*")) {
         token++;
@@ -8767,7 +12835,7 @@ int sizeof_operand() {
         int t = sizeof_type;
         if (!is_pointer(t)) err_type(token - 1, ": * takes a pointer, not ", t, "");
         sizeof_type = pointed_to(t);
-        if (t == TY_PCHAR || short_pointer(t)) return element_size(t);
+        if (byte_pointer(t) || short_pointer(t)) return element_size(t);
         return value_size(sizeof_type);
     }
     if (toks[token].kind != TK_NAME || is_keyword(token))
@@ -8793,6 +12861,12 @@ int sizeof_operand() {
         else if (syms[s].kind == SK_GLOBAL) n = value_size(t);
         else err_name(k, " is a function: sizeof takes a variable");
     }
+    return sizeof_chain(k, t, n, md, nd, used);
+}
+
+// the chain of [i], .f and ->f behind the start of the operand of sizeof (token k: its name or "("), of type t and
+// size n so far (an array: md, nd its sizes, used its [ ] so far): the size of the place at its end
+int sizeof_chain(int k, int t, int n, int md, int nd, int used) {
     while (is_op("[") || is_op(".") || is_op("->")) {
         if (is_op("[")) {
             if (!is_pointer(t)) err_name(k, " is no pointer: only a pointer or an array takes an index");
@@ -8819,12 +12893,123 @@ int sizeof_operand() {
             t = fdefs[f].type;
             n = value_size(t);
             if (fdefs[f].count > 0) n = fdefs[f].count * element_size(t);
-            if (fdefs[f].access == 1) n = 1;
-            if (fdefs[f].access > 1) n = 2;
+            if (fdefs[f].access == 1 || fdefs[f].access == 5) n = 1;
+            else if (fdefs[f].access > 1) n = 2;
+            if (fdefs[f].width > 0) err_here("sizeof is not for a bit field (as in C)");
+            md = 0;
+            nd = 0;
+            used = 0;
         }
     }
     sizeof_type = t;
+    sizeof_md = md;
+    sizeof_nd = nd;
+    sizeof_used = used;
     return n;
+}
+
+// A long long on x86 (pair): the left value on the stack (8 bytes; a number on the left: its 4 bytes, widened here),
+// the right one in edx:eax (a number: in eax, widened here; the count of a shift: eax alone)
+void pair_operands(int l, int r, int shift) {
+    if (!shift && (r == TY_NUMBER || r == TY_I32)) emit_hex_bytes("99");          // cdq
+    if (!shift && r == TY_U32) emit_hex_bytes("33 D2");                             // xor edx, edx
+    if (l == TY_NUMBER || l == TY_I32) emit_hex_bytes("FF 34 24 C1 7C 24 04 1F");  // push dword [esp]; sar dword [esp+4], 31
+    if (l == TY_U32) emit_hex_bytes("FF 34 24 C7 44 24 04 00 00 00 00");           // push dword [esp]; mov dword [esp+4], 0
+}
+
+// the comparison of the left long long (on the stack, taken off) and the right one (edx:eax): 1 or 0 into eax by cc.
+// == and != by xor; < and >= by the flags of left - right (sub, sbb: CF and SF, OF of all 64 bits); > and <= the same
+// of right - left with the condition turned round. lea takes the left value off without changing the flags.
+void pair_compare(int cc) {
+    if (cc == CC_EQUAL || cc == CC_NOT_EQUAL)
+        emit_hex_bytes("33 04 24 33 54 24 04 0B C2");   // xor eax, [esp]; xor edx, [esp+4]; or eax, edx
+    else if (cc == CC_LESS || cc == CC_GREATER_EQUAL || cc == CC_BELOW || cc == CC_ABOVE_EQUAL)
+        emit_hex_bytes("8B 0C 24 2B C8 8B 4C 24 04 1B CA");     // mov ecx, [esp]; sub ecx, eax; mov ecx, [esp+4]; sbb
+    else {
+        emit_hex_bytes("2B 04 24 1B 54 24 04");         // sub eax, [esp]; sbb edx, [esp+4]
+        if (cc == CC_GREATER) cc = CC_LESS;
+        else if (cc == CC_LESS_EQUAL) cc = CC_GREATER_EQUAL;
+        else if (cc == CC_ABOVE) cc = CC_BELOW;
+        else cc = CC_ABOVE_EQUAL;
+    }
+    emit_hex_bytes("8D 64 24 08");                      // lea esp, [esp+8]
+    emit_set_cc(cc);
+}
+
+// left <c> right of a long long into edx:eax (the left one taken off the stack): + - & | ^ with the carry, * from
+// three multiplications of 32 bits, / and % by the routine ll_divmod (ecx its mode: 1 signed, 2 the rest), << and >>
+// by shld / shrd and a count of 32 or more
+void pair_operator(int c, int sign) {
+    switch (c) {
+    case '+': emit_hex_bytes("59 03 C1 59 13 D1"); break;     // pop ecx; add eax, ecx; pop ecx; adc edx, ecx
+    case '-': emit_hex_bytes("59 2B C8 8B C1 59 1B CA 8B D1"); break;   // ecx - eax, then the high halves, sbb
+    case '&': emit_hex_bytes("59 23 C1 59 23 D1"); break;
+    case '|': emit_hex_bytes("59 0B C1 59 0B D1"); break;
+    case '^': emit_hex_bytes("59 33 C1 59 33 D1"); break;
+    case '*':
+        // ecx = left high * right low + right high * left low; edx:eax = left low * right low; edx += ecx
+        emit_hex_bytes("8B 4C 24 04 0F AF C8 0F AF 14 24 03 CA F7 24 24 03 D1 83 C4 08");
+        break;
+    case '/':
+    case '%':
+        if (ll_div_label < 0) ll_div_label = new_label();
+        emit_byte(0xB9);                                    // mov ecx, the mode
+        emit_u32((unsigned)(sign + 2 * (c == '%')));
+        emit_byte(0xE8);                                    // call ll_divmod (it takes the left value off: ret 8)
+        emit_fixup(FX_LABEL, ll_div_label);
+        break;
+    case '<':
+        // mov ecx, eax; pop eax; pop edx; shld edx, eax, cl; shl eax, cl; a count of 32 or more: edx = eax, eax = 0
+        emit_hex_bytes("8B C8 58 5A 0F A5 C2 D3 E0 F6 C1 20 74 04 8B D0 33 C0");
+        break;
+    default:
+        // shrd eax, edx, cl; sar (shr) edx, cl; a count of 32 or more: eax = edx, edx its sign (0)
+        if (sign) emit_hex_bytes("8B C8 58 5A 0F AD D0 D3 FA F6 C1 20 74 05 8B C2 C1 FA 1F");
+        else emit_hex_bytes("8B C8 58 5A 0F AD D0 D3 EA F6 C1 20 74 04 8B C2 33 D2");
+    }
+}
+
+// A long long on wasm (pair): the left value off the stack (8 bytes; an int or an unsigned on the left: its 4 bytes,
+// widened) and the right one ($a, $hi; an int or an unsigned: $a widened; the count of a shift: $a) as two i64 onto
+// the stack of wasm
+void wasm_pair_operands(int l, int r, int shift) {
+    emit_hex_bytes("23 00");                        // global.get $sp
+    if (l == TY_NUMBER || l == TY_I32) emit_hex_bytes("28 02 00 AC");      // i32.load; i64.extend_i32_s
+    else if (l == TY_U32) emit_hex_bytes("28 02 00 AD");                    // i32.load; i64.extend_i32_u
+    else emit_hex_bytes("29 03 00");                // i64.load
+    if (l == TY_NUMBER || l == TY_I32 || l == TY_U32) wasm_move_sp(4);
+    else wasm_move_sp(8);
+    if (shift || r == TY_U32) emit_hex_bytes("20 01 AD");                  // local.get $a; i64.extend_i32_u
+    else if (r == TY_NUMBER || r == TY_I32) emit_hex_bytes("20 01 AC");    // local.get $a; i64.extend_i32_s
+    else wasm_ll_get();
+}
+
+// left <cc> right of a long long: 1 or 0 into $a (the i64 comparison; a condition right behind it takes it itself)
+void wasm_pair_compare(int l, int r, int cc) {
+    compare_mark = code_length;
+    wasm_pair_operands(l, r, 0);
+    emit_byte(wasm_compare_op(cc) + 0x0B);          // i64.eq ... (those of i32 + 0x0B)
+    emit_hex_bytes("21 01");
+    compare_end = code_length;
+}
+
+// left <c> right of a long long into $a and $hi: the instruction of i64 (that of i32 + 0x12)
+void wasm_pair_operator(int l, int r, int c, int sign) {
+    wasm_pair_operands(l, r, c == '<' || c == '>');
+    emit_byte(wasm_op(c, sign) + 0x12);
+    wasm_ll_set();
+}
+
+// the routine of / and % of a long long on x86 (behind the functions): the left value above the return address, the
+// right one in edx:eax, ecx the mode (bit 0 signed, bit 1 the rest); the sign taken off both first (bit 2 of the mode:
+// the rest is negative, bit 3: the quotient), then 64 steps of shift and subtract, the rest in ebp:ebx; ret 8
+void emit_ll_divmod() {
+    emit_label(ll_div_label);
+    emit_hex_bytes("55 56 57 53 89 C6 89 D7 8B 44 24 14 8B 54 24 18 51 F6 C1 01 74 1E 85 D2 79 0B F7 D8 83 D2 00 F7 DA");
+    emit_hex_bytes("83 34 24 0C 85 FF 79 0B F7 DE 83 D7 00 F7 DF 83 34 24 08 31 DB 31 ED B9 40 00 00 00 D1 E0 D1 D2");
+    emit_hex_bytes("D1 D3 D1 D5 72 0A 39 FD 72 0B 77 04 39 F3 72 05 29 F3 19 FD 40 49 75 E4 59 F6 C1 02 74 12 89 D8");
+    emit_hex_bytes("89 EA F6 C1 04 74 15 F7 D8 83 D2 00 F7 DA EB 0C F6 C1 08 74 07 F7 D8 83 D2 00 F7 DA 5B 5F 5E 5D");
+    emit_hex_bytes("C2 08 00");
 }
 
 // eax times n (the size of an element): a shift for a power of 2
@@ -8838,6 +13023,13 @@ void scale_eax(int n) {
 // operator token op between the left value (type l, on the stack) and the right one (type r, in eax): the types
 // checked, the code with the result in eax; the type of the result. The same for x + y and x += y. A comparison with
 // a number alone on the right (right_number_at) takes back the push and the mov and compares with the number.
+// x64, ARM64: an int or an unsigned beside a long long is widened behind emit_right_operand (widen_numbers); not a
+// variable on the right taken directly (it has 32 bits), nor a number when the left side has to be widened
+void mix_operands(int l, int *number_at, int *var_at) {
+    *var_at = -1;
+    if (narrow_int(l)) *number_at = -1;
+}
+
 int binary(int op, int l, int r) {
     int number_at = right_number_at, var_at = right_var_at;
     right_number_at = -1;
@@ -8845,12 +13037,14 @@ int binary(int op, int l, int r) {
     if (l == TY_NONE || r == TY_NONE) err_here("a function without a value in an expression");
     int c = pool[toks[op].start];
     int twin = toks[op].length >= 2 && pool[toks[op].start + 1] == c;     // << >> <<= >>= (and ==)
+    if (float_type(l) || float_type(r)) return fp_binary(op, c, twin && c != '=', l, r);
     if (c == '=' || c == '!' || ((c == '<' || c == '>') && !twin)) {
         // a comparison: its condition (CC_), signed or unsigned by the type of both sides
         int both = common_type(l, r, op), cc = CC_ABOVE_EQUAL;
         if (mixed_sign(l, r) && c != '=' && c != '!') warn_mixed(op, l, r, ": compared as unsigned");
         wide = wide_type(both);
         if (wide && l == TY_NUMBER) var_at = -1;
+        if (wide && (narrow_int(l) || narrow_int(r))) mix_operands(l, &number_at, &var_at);
         if (tok_is(op, "==")) cc = CC_EQUAL;
         else if (tok_is(op, "!=")) cc = CC_NOT_EQUAL;
         else if (signed_operation(both)) {
@@ -8862,6 +13056,17 @@ int binary(int op, int l, int r) {
             if (tok_is(op, "<")) cc = CC_BELOW;
             else if (tok_is(op, "<=")) cc = CC_BELOW_EQUAL;
             else if (tok_is(op, ">")) cc = CC_ABOVE;
+        }
+        if (pair() && wasm()) {
+            wasm_pair_compare(l, r, cc);
+            wide = 0;
+            return TY_I32;
+        }
+        if (pair()) {
+            pair_operands(l, r, 0);
+            pair_compare(cc);
+            wide = 0;
+            return TY_I32;
         }
         if (number_at >= 0) {
             take_back(number_at);               // the push and the number
@@ -8887,14 +13092,17 @@ int binary(int op, int l, int r) {
     } else if ((c == '+' || c == '-') && (l == TY_PCHAR || r == TY_PCHAR)) {
         // char * + n, n + char *, char * - n, char * - char * (an int)
         if (l == TY_PCHAR && r == TY_PCHAR && c == '-') t = TY_I32;
-        else if (l == TY_PCHAR && int_type(r)) t = TY_PCHAR;
+        else if (l == TY_PCHAR && (int_type(r) || wide_int(r))) t = TY_PCHAR;     // (a long long: its low half)
         else if (r == TY_PCHAR && int_type(l) && c == '+') t = TY_PCHAR;
         else err_types(op, l, r);
+    } else if ((c == '+' || c == '-') && (l == TY_PVOID || r == TY_PVOID)) {
+        void_no_element();
     } else if ((c == '+' || c == '-') && (is_pointer(l) || is_pointer(r))) {
         // int *, unsigned *, struct name *: p + n, p - n step by elements (n times their size); p - q of one type is
         // the number of elements between them. n + p would need the left value times the size while the right one
         // waits in the second register: not there (write p + n).
-        if (is_pointer(l) && int_type(r)) {
+        // (a long long n: its low half, the pointers have 32 bits)
+        if (is_pointer(l) && (int_type(r) || wide_int(r))) {
             if (number_at >= 0) {
                 take_back(number_at);           // the push and the number
                 emit_operator_number(c, 1, number_value * (unsigned)element_size(l));
@@ -8911,7 +13119,8 @@ int binary(int op, int l, int r) {
             emit_divide_number('/', 1, (unsigned)element_size(l));
             return TY_I32;
         }
-        if (c == '+' && is_pointer(r) && int_type(l)) err_optype(op, ": the pointer first: p + n (", r, ")");
+        if (c == '+' && is_pointer(r) && (int_type(l) || wide_int(l)))
+            err_optype(op, ": the pointer first: p + n (", r, ")");
         err_types(op, l, r);
     } else {
         t = common_type(l, r, op);
@@ -8920,8 +13129,20 @@ int binary(int op, int l, int r) {
     }
     // a long long: the operations with 64 bits; a number on the left is in eax with 32 (widened behind the pop)
     wide = wide_type(t);
-    if (wide && l == TY_NUMBER) var_at = -1;
     int sign = signed_operation(t);
+    if (pair() && wasm()) {
+        wasm_pair_operator(l, r, c, sign);
+        wide = 0;
+        return t;
+    }
+    if (pair()) {
+        pair_operands(l, r, c == '<' || c == '>');
+        pair_operator(c, sign);
+        wide = 0;
+        return t;
+    }
+    if (wide && l == TY_NUMBER) var_at = -1;
+    if (wide && (narrow_int(l) || narrow_int(r))) mix_operands(l, &number_at, &var_at);
     if (number_at >= 0) {
         take_back(number_at);                   // the push and the number
         if (c == '/' || c == '%') emit_divide_number(c, sign, number_value);
@@ -9023,19 +13244,52 @@ int conditional() {
     emit_jump(JUMP, lend);
     emit_label(lelse);
     int first = token, y = conditional(), y_zero = zero_from(first);
+    if ((float_type(x) || float_type(y)) && x != y) {
+        // a float or a double beside another number type: both sides become the common one (fp_common), the left one
+        // behind the right one as with a long long
+        if (is_pointer(x) || is_pointer(y) || x == TY_NONE || y == TY_NONE || is_struct_val(x) || is_struct_val(y))
+            err_types(op, x, y);
+        int t = fp_common(x, y);
+        if (y != t) {
+            fp_load(0, y, t);
+            fp_store(t);
+        }
+        if (x != t) {
+            int lconv = new_label();
+            emit_jump(JUMP, lconv);
+            emit_label(lend);
+            fp_load(0, x, t);
+            fp_store(t);
+            emit_label(lconv);
+        } else emit_label(lend);
+        return t;
+    }
     // a long long and a number: the number has 32 bits in eax, widened with its sign; on the left its code is behind
     // already (the right side was not known)
-    if (wide_type(x) && y == TY_NUMBER) widen_value();
-    if (wide_type(y) && x == TY_NUMBER)
-        err_name(op, ": a number beside a long long: the number with a cast, (long long)1");
+    if (wide_int(x) && y == TY_NUMBER) widen_value();
+    if (wide_int(x) && narrow_int(y)) widen_int(y);
+    if (wide_int(y) && (x == TY_NUMBER || narrow_int(x))) {
+        // an int, an unsigned or a number on the left beside a long long on the right: its code is behind already, so
+        // it jumps to its widening behind the right side, which jumps over it
+        int lwide = new_label();
+        emit_jump(JUMP, lwide);
+        emit_label(lend);
+        if (x == TY_NUMBER) widen_value();
+        else widen_int(x);
+        emit_label(lwide);
+        if (x == TY_NUMBER && y == TY_N64) return TY_I64;
+        if (x == TY_NUMBER) return y;
+        return wide_mix(x, y);
+    }
     emit_label(lend);
     if (x == TY_NONE || y == TY_NONE) err_name(op, ": a function without a value on one side");
     if (x == y) return x;
-    if (x == TY_N64 && wide_type(y)) return y;
-    if (y == TY_N64 && wide_type(x)) return x;
+    if (x == TY_N64 && wide_int(y)) return y;
+    if (y == TY_N64 && wide_int(x)) return x;
     if (x == TY_NUMBER && !is_pointer(y) && !is_struct_val(y)) return y;
     if (y == TY_NUMBER && !is_pointer(x) && !is_struct_val(x)) return x;
     if (mixed_sign(x, y)) return TY_U32;
+    if (wide_mix(x, y)) return wide_mix(x, y);
     if (is_pointer(x) && y == TY_NUMBER && y_zero) return x;
     if (is_pointer(y) && x == TY_NUMBER && x_zero) return y;
     if ((is_pointer(x) && y == TY_NUMBER) || (is_pointer(y) && x == TY_NUMBER))
@@ -9087,10 +13341,24 @@ void push_loop(int top, int end) {
     loop_count++;
 }
 
+// the locals from number block_first on are those of the current block: a name there once (the parameters and the
+// locals of the outermost block of the function are one block, as in C); body_block: the next block is that one;
+// block_depth: the blocks inside that one around the code (0: in the outermost block)
+int block_first = 0, body_block = 0, block_depth = 0;
+
+// the name k of a new local: it hides a global variable, a function (also one of the library: args, wait) and a
+// local of a block around it (as in C); a constant of an enum or a typedef it does not hide, a local of its own
+// block is an error
+void local_name_check(int k) {
+    int s = find_sym(k);
+    if ((s >= 0 && syms[s].kind == SK_CONST) || find_typedef(k) >= 0)
+        fail_name(toks[k].line, k, " is a name of the top level");
+    if (find_local(k) >= block_first) fail_name(toks[k].line, k, " is there already");
+}
+
 // a parameter or local: its name (token), type and place in the frame; its number
 int add_local(int k, int t, int off) {
-    if (find_sym(k) >= 0 || find_typedef(k) >= 0) fail_name(toks[k].line, k, " is a name of the top level");
-    if (find_local(k) >= 0) fail_name(toks[k].line, k, " is there already");
+    local_name_check(k);
     locals = (struct local *)ensure_room((char *)locals, local_count, sizeof(struct local));
     locals[local_count].name = k;
     locals[local_count].type = t;
@@ -9101,6 +13369,9 @@ int add_local(int k, int t, int off) {
     locals[local_count].global = -1;
     locals[local_count].dims = 0;
     locals[local_count].ndims = 0;
+    locals[local_count].first_line = 0;
+    if (block_depth > 0) locals[local_count].first_line = toks[k].line & LINE_MASK;
+    locals[local_count].last_line = 0;
     local_count++;
     return local_count - 1;
 }
@@ -9108,37 +13379,79 @@ int add_local(int k, int t, int off) {
 // "static int n = 0" in a function (without its ";"), also several and of every type a global has: each a global
 // variable (global_declarator: in the data, its value from the start of the program, constants as at the top level)
 // with the name of a local of its block (find_sym does not see it); the map has it as a global
+void emit_pointer_values();
+
+// The values of the static pointers just declared (pointer_values from first on: static char *name[] = {"a", "b"};
+// static char *bufp = buf;) go in the first time the function reaches the declaration: a word of its own (a static
+// of the function without a name, in_function 2) says they are in. Taken off the list, so main does not take them.
+void static_values(int first, int line) {
+    int g = new_sym(syms[sym_total - 1].name, SK_GLOBAL, line);
+    syms[g].type = TY_I32;
+    syms[g].in_function = 2;
+    int put = new_label(), done = new_label();
+    emit_global(g, 0);
+    emit_jump_unless(put);
+    emit_jump(JUMP, done);
+    emit_label(put);
+    emit_number(1);
+    emit_global(g, 1);
+    int all = pointer_value_count;
+    struct pointer_value *values = pointer_values;
+    pointer_values = values + first;
+    pointer_value_count = all - first;
+    emit_pointer_values();
+    pointer_values = values;
+    pointer_value_count = first;
+    emit_label(done);
+}
+
 void static_declaration(int line) {
     token++;
     int base = parse_base(0);
+    int first = pointer_value_count;
     while (1) {
         int k = token;
         while (is_op_at(k, "*")) k++;
-        if (toks[k].kind == TK_NAME && (find_sym(k) >= 0 || find_typedef(k) >= 0))
-            fail_name(toks[k].line, k, " is a name of the top level");
+        if (toks[k].kind == TK_NAME) local_name_check(k);
         if (is_op_at(k + 1, "(")) err_here("a function is declared at the top level, not in a function");
         static_now = 1;
+        static_hides = 1;
         global_declarator(base, line);
         static_now = 0;
+        static_hides = 0;
         int s = sym_total - 1;
         syms[s].in_function = 1;
         int l = add_local(syms[s].name, syms[s].type, 0);
         locals[l].global = s;
-        if (!is_op(",")) return;
+        if (!is_op(",")) break;
         token++;
+    }
+    static_hides = 1;
+    if (pointer_value_count > first) static_values(first, line);
+    static_hides = 0;
+}
+
+// the locals from number first on live no longer: their block ends (in the line of the token before token); a local
+// of an inner block keeps that line for the map
+void end_locals(int first) {
+    for (int i = first; i < local_count; i++) {
+        locals[i].live = 0;
+        if (locals[i].first_line > 0 && locals[i].last_line == 0) locals[i].last_line = toks[token - 1].line & LINE_MASK;
     }
 }
 
-// the locals from number first on live no longer: their block ends
-void end_locals(int first) {
-    for (int i = first; i < local_count; i++) locals[i].live = 0;
-}
-
-// the slot of a local of the same name and type earlier in this function (its block has ended), 0 if there is none
+// the slot of a local of the same name and type earlier in this function (its block has ended), 0 if there is none;
+// not one a live local of that name in a block around has (it took the slot over, the new one hides it)
 int reuse_local_slot(int k, int t) {
     for (int i = 0; i < local_count; i++) {
-        if (locals[i].offset < 0 && locals[i].slots == 0 && locals[i].type == t && toks_same(locals[i].name, k))
-            return locals[i].offset;
+        if (!locals[i].live && locals[i].offset < 0 && locals[i].slots == 0 && locals[i].type == t &&
+            toks_same(locals[i].name, k)) {
+            int taken = 0;
+            for (int j = 0; j < local_count; j++) {
+                if (locals[j].live && locals[j].offset == locals[i].offset) taken = 1;
+            }
+            if (!taken) return locals[i].offset;
+        }
     }
     return 0;
 }
@@ -9148,6 +13461,223 @@ int reuse_local_slot(int k, int t) {
 int block_word(int l, int w) {
     if (intel()) return locals[l].offset + 4 * w;
     return locals[l].offset + 4 * (locals[l].slots - 1 - w);
+}
+
+// the slots of local l (its words from array_bytes[start] on, 0 behind array_bytes_length): a store of each word
+void store_words(int l, int start, int slots) {
+    for (int w = 0; w < slots; w++) {
+        unsigned v = 0;
+        for (int b = 3; b >= 0; b--) {
+            int i = start + 4 * w + b;
+            v = v << 8;
+            if (i < array_bytes_length) v = v | (unsigned)(array_bytes[i] & 255);
+        }
+        emit_number(v);
+        emit_store_local(block_word(l, w));
+    }
+}
+
+// ---------- the values of a struct (G4) ----------
+// struct p x = {1, 2}; struct key keytab[] = {{"auto", 0}, {"break", 0}}: as in C each field in its order takes a
+// value (a union its first one), the rest is 0; the { } of a struct in an array may be left out (struct p a[] = {1, 2,
+// 3, 4}: the values go to the fields one after the other). An array as a field takes { } or a string (char name[8]).
+// struct_mode 0: at the top level, the bytes in the data (behind array_bytes from struct_start on): constants; a string
+// or a function as the value of a pointer main puts in (add_pointer_value). A local (struct_local) takes any
+// expression, in two passes over the same values: 1 the constant ones as bytes (the others 0), which become a store of
+// each word; 2 a store of each of the others into its field.
+
+// zeros behind array_bytes up to byte pos of the values
+void struct_pad(int pos) {
+    while (array_bytes_length < struct_start + pos) array_byte(0);
+}
+
+// the index behind the value at token k (at its "," or "}")
+int value_end(int k) {
+    int depth = 0;
+    while (toks[k].kind != TK_EOF && !(depth == 0 && (is_op_at(k, ",") || is_op_at(k, "}")))) {
+        if (is_op_at(k, "(") || is_op_at(k, "[") || is_op_at(k, "{")) depth++;
+        else if (is_op_at(k, ")") || is_op_at(k, "]") || is_op_at(k, "}")) depth--;
+        k++;
+    }
+    return k;
+}
+
+// the value at token is a constant that const_expr computes (numbers, constants of an enum, their operators)
+int value_is_constant() {
+    int end = value_end(token);
+    for (int k = token; k < end; k++) {
+        if (toks[k].kind == TK_NUMBER) {
+            if (toks[k].wide) return 0;
+        } else if (toks[k].kind == TK_NAME) {
+            int s = find_sym(k);
+            if (s < 0 || syms[s].kind != SK_CONST) return 0;
+        } else if (toks[k].kind != TK_OP || !token_in(k, "( ) + - * / % << >> & | ^ ~ == != < <= > >= ")) return 0;
+    }
+    return end > token;
+}
+
+// The value at token of an element of type t (size as access_size: 1 a char, 2 or 3 a short, 4, 8 a long long) at byte
+// pos of the values (k: the name, for a message)
+void struct_scalar(int k, int t, int size, int pos) {
+    int constant = size != 8 && value_is_constant();
+    if ((struct_mode == 1 && !constant) || (struct_mode == 2 && constant)) {
+        // the other pass takes it
+        token = value_end(token);
+        return;
+    }
+    int es = size;
+    if (size == 3) es = 2;
+    if (struct_mode == 2) {
+        // into its field: the address of the local, the index of the element of es bytes, the value
+        emit_frame_address(struct_local);
+        emit_push();
+        emit_number((unsigned)(pos / es));
+        emit_push();
+        int r = expr();
+        msg_token_start(k);
+        check_assign(t, r);
+        emit_element_store(size);
+        return;
+    }
+    struct_pad(pos);
+    if (t == TY_PCHAR && toks[token].kind == TK_STRING) {
+        add_pointer_value(pos / 4);
+        array_value(0, 4);
+        return;
+    }
+    if (is_func_ptr(t) && toks[token].kind == TK_NAME) {
+        func_value_check(t);
+        add_pointer_value(pos / 4);
+        array_value(0, 4);
+        return;
+    }
+    if (size == 8) {
+        wide_value(t, k);
+        array_value(wide_low, 4);
+        array_value(wide_high, 4);
+        return;
+    }
+    int cast = 0;
+    if (is_pointer(t) && is_op("(") && type_start(token + 1)) {
+        token++;
+        if (parse_type(0) != t) err_name(k, ": the cast names another type than the pointer");
+        expect(")");
+        cast = 1;
+    }
+    unsigned v = word_const(t, k);
+    if (is_pointer(t) && !cast && v != 0)
+        err_name(k, ": a pointer of the top level starts with 0, an address cast to its type, a string or a function");
+    array_value(v, es);
+}
+
+// the values of an array field of type t (count elements) at byte pos: in { }, or a string for a char array
+void struct_array_field(int k, int t, int count, int pos) {
+    int size = access_size(t), es = size;
+    if (size == 3) es = 2;
+    if (t == TY_PCHAR && toks[token].kind == TK_STRING) {
+        int s = token, length = toks[s].length;
+        if (length > count) err_name(k, ": the string is longer than the array");
+        if (struct_mode != 2) {
+            struct_pad(pos);
+            for (int i = 0; i < length; i++) array_byte(pool[toks[s].start + i]);
+        }
+        token++;
+        return;
+    }
+    if (!is_op("{")) err_name(k, ": the values of an array in a struct stand in { } (a char array: also a string)");
+    token++;
+    int n = 0;
+    while (!is_op("}")) {
+        if (n >= count) err_name(k, ": more values than elements");
+        struct_scalar(k, value_type(pointed_to(t)), size, pos + n * es);
+        n++;
+        if (!is_op(",")) break;
+        token++;
+    }
+    expect("}");
+}
+
+// The values of struct n at byte pos: in { } (braced), or without them the next values of the list around it, one for
+// each field
+void struct_values(int k, int n, int pos, int braced) {
+    int fields = sdefs[n].fields;
+    if (sdefs[n].is_union) fields = 1;
+    if (braced) token++;
+    for (int i = 0; !braced || !is_op("}"); i++) {
+        if (i == fields) err_name(k, ": more values than fields");
+        int f = sdefs[n].first + i, at = pos + fdefs[f].bytes, ft = fdefs[f].type;
+        if (fdefs[f].width > 0) err_name(k, ": a struct with bit fields takes no values in { } (not there yet)");
+        if (fdefs[f].count > 0 && is_struct_ptr(ft)) struct_array_values(k, struct_of(ft), fdefs[f].count, at);
+        else if (is_struct_val(ft)) struct_values(k, struct_of(ft), at, is_op("{"));
+        else if (fdefs[f].count > 0) struct_array_field(k, ft, fdefs[f].count, at);
+        else if (fdefs[f].access > 0) struct_scalar(k, TY_I32, fdefs[f].access, at);
+        else if (wide_type(fdefs[f].type)) struct_scalar(k, fdefs[f].type, 8, at);
+        else struct_scalar(k, fdefs[f].type, 4, at);
+        if (!is_op(",")) break;
+        if (!braced && (i + 1 == fields || is_op_at(token + 1, "}"))) break;
+        token++;
+    }
+    if (braced) expect("}");
+}
+
+// the values in { } of an array of count structs n (0: as many as there are) from byte pos on: the number of the
+// structs
+int struct_array_values(int k, int n, int count, int pos) {
+    if (!is_op("{")) err_name(k, ": the values of an array stand in { }: struct p a[] = {{1, 2}, {3, 4}}");
+    token++;
+    int i = 0;
+    while (!is_op("}")) {
+        if (count > 0 && i >= count) err_name(k, ": more values than elements");
+        struct_values(k, n, pos + i * sdefs[n].size, is_op("{"));
+        i++;
+        if (!is_op(",")) break;
+        token++;
+    }
+    expect("}");
+    return i;
+}
+
+// The number of the elements of an array with an open first size (behind its "=" at token k): of structs n each { }
+// one, values without { } one for each field; else values_count_rows (inner: the elements of a row)
+int open_count(int k, int base, int inner) {
+    if (!is_struct_val(base)) return values_count_rows(k, inner);
+    int n = struct_of(base), fields = sdefs[n].fields, count = 0, part = 0;
+    if (sdefs[n].is_union) fields = 1;
+    k++;
+    if (!is_op_at(k, "{")) return 0;
+    k++;
+    while (toks[k].kind != TK_EOF && !is_op_at(k, "}")) {
+        if (is_op_at(k, "{") && part == 0) count++;
+        else {
+            part++;
+            if (part == fields) {
+                count++;
+                part = 0;
+            }
+        }
+        k = value_end(k);
+        if (is_op_at(k, ",")) k++;
+    }
+    return count + (part > 0);
+}
+
+// local l (name k) of struct n (count 0) or an array of count of them, its values behind "=" at token: the constant
+// ones as stores of words (the rest of it 0), then the others into their fields
+void local_struct_values(int k, int l, int n, int count, int slots) {
+    int at = token, start = array_bytes_length;
+    struct_start = start;
+    struct_local = l;
+    for (struct_mode = 1; struct_mode <= 2; struct_mode++) {
+        token = at;
+        if (count == 0) struct_values(k, n, 0, 1);
+        else struct_array_values(k, n, count, 0);
+        if (struct_mode == 1) {
+            struct_pad(4 * slots);
+            store_words(l, start, slots);
+            array_bytes_length = start;
+        }
+    }
+    struct_mode = 0;
 }
 
 // The values in { } at token of the local array l (name k, type t: int, unsigned, long long, size bytes each) on
@@ -9188,11 +13718,11 @@ int local_values(int k, int l, int t, int size, int level, int at, int limit) {
 // its slots one behind the other in the frame (a long long, a struct with one: from a multiple of 8), not reused by
 // another block. An array with values (int t[] = {1, 2, 3}, char s[] = "abc") gets them at its declaration, each
 // time the code comes there: a store of each element (int, unsigned, long long: any expression), of each word of a
-// char array (its constants packed as a number). A struct gets its values one by one.
+// char array (its constants packed as a number). A struct with values: local_struct_values.
 void local_block(int base, int k, int pointers) {
     int t = base, count = 0, d = 0, nd = 0;
-    if (is_op("[")) {
-        int open_first = is_op_at(token + 1, "]") &&
+    if (array_next()) {
+        int open_first = is_op("[") && is_op_at(token + 1, "]") &&
                      (is_op_at(token + 2, "=") || is_op_at(token + 2, "[") || token + 2 == fp_close);
         if (open_first) token += 2;
         else count = array_size();
@@ -9200,7 +13730,7 @@ void local_block(int base, int k, int pointers) {
         d = parse_more_dims(count);
         nd = dims_n;
         if (open_first) {
-            count = values_count_rows(token, dims_inner);
+            count = open_count(token, base, dims_inner);
             if (nd > 1) dim_list[d] = count / dims_inner;
         } else count = count * dims_inner;
         if (open_first && !is_op("=")) err_here("an open first size takes values: int m[][2] = {{1, 2}, {3, 4}}");
@@ -9231,12 +13761,18 @@ void local_block(int base, int k, int pointers) {
         emit_struct_copy(struct_of(t));
         return;
     }
-    if (count == 0) err_name(k, ": a struct gets its values one by one (there is no = { ... } for it yet)");
-    if (t != TY_PCHAR && !short_pointer(t) && !has_struct(t) && is_op_at(token + 1, "{")) {
+    if (has_struct(t)) {
+        token++;
+        if (!is_op("{")) err_here("the values of a struct stand in { }: struct p x = {1, 2};");
+        local_struct_values(k, l, struct_of(t), count, slots);
+        values_nd = 0;
+        return;
+    }
+    if (!byte_pointer(t) && !short_pointer(t) && !has_struct(t) && is_op_at(token + 1, "{")) {
         // int, unsigned, long long: any expressions, as in C (int t[2] = {a, b + 1}), each stored into its element,
         // the rest 0
         int size = 4;
-        if (t == TY_PI64 || t == TY_PU64) size = 8;
+        if (wide_ptr(t)) size = 8;
         token++;
         // more dimensions: all 0 first (a row in { } leaves the rest of it 0)
         if (nd > 1) {
@@ -9257,16 +13793,7 @@ void local_block(int base, int k, int pointers) {
     int start = array_bytes_length;
     array_values(k, t, count);
     values_nd = 0;
-    for (int w = 0; w < slots; w++) {
-        unsigned v = 0;
-        for (int b = 3; b >= 0; b--) {
-            int i = start + 4 * w + b;
-            v = v << 8;
-            if (i < array_bytes_length) v = v | (unsigned)(array_bytes[i] & 255);
-        }
-        emit_number(v);
-        emit_store_local(block_word(l, w));
-    }
+    store_words(l, start, slots);
     array_bytes_length = start;
 }
 
@@ -9277,7 +13804,7 @@ void declaration() {
     int base = parse_base(0);
     while (1) {
         int as_block = is_struct_val(base) || (base == TY_PCHAR && tok_is(token + 1, "[")) ||
-                       (array_type(base) != 0 && tok_is(token + 1, "["));
+                       (array_type(base) != 0 && tok_is(token + 1, "[")) || tdim > 0;
         if (!is_op("*") && as_block) {
             local_block(base, expect_name(), 0);
             if (!is_op(",")) return;
@@ -9297,7 +13824,9 @@ void declaration() {
             token++;
             int r = expr();
             msg_token_start(k);
+            assign_small = t;
             check_assign(value_type(t), r);
+            assign_small = 0;
             emit_narrow(small_size(t), 0);
         } else if (small_size(t)) {
             // a char, a short without a value: 0 (a store through &c changes only its low bytes)
@@ -9325,7 +13854,8 @@ void declaration() {
 // local i has the name and place of a local before it: the map has it already
 int local_already_in_map(int i) {
     for (int j = 0; j < i; j++) {
-        if (locals[j].offset == locals[i].offset && toks_same(locals[j].name, locals[i].name)) return 1;
+        if (locals[j].offset == locals[i].offset && toks_same(locals[j].name, locals[i].name) &&
+            locals[j].first_line == locals[i].first_line && locals[j].last_line == locals[i].last_line) return 1;
     }
     return 0;
 }
@@ -9387,12 +13917,15 @@ int place_end(int i) {
         i++;
         star = 1;
     }
+    // *(int *)p, *(void **)pp: the cast belongs to the pointer behind it
+    while (star && tok_is(i, "(") && type_start(i + 1)) i = closing_end(i);
     if (toks[i].kind == TK_NAME) i++;
     else if (tok_is(i, "(")) i = closing_end(i);
     else return -1;
     while (1) {
         if (tok_is(i, "[")) i = closing_end(i);
         else if ((tok_is(i, ".") || tok_is(i, "->")) && toks[i + 1].kind == TK_NAME) i += 2;
+        else if (tok_is(i, "(") && token_in(closing_end(i), "[ . -> ")) i = closing_end(i);  // f(x)[i], f(x)->f
         else if (star && (tok_is(i, "++") || tok_is(i, "--"))) i++;        // *p++: the place is *(p++)
         else return i;
     }
@@ -9408,13 +13941,15 @@ int assign_op_at(int k) {
 }
 
 // the value of an assignment, its new value in eax after the store: of x++ and x-- (post its token) the old one (the
-// step back), of a char element the byte that was stored, of a short element its 2 bytes
+// step back), of a char element the byte that was stored, of a short element its 2 bytes (with their sign for a short,
+// a signed char)
 void value_after(int t, int size, int post) {
     wide = wide_type(t);
     if (post >= 0) {
         int c = '-';
         if (tok_is(post, "--")) c = '+';
-        if (is_pointer(t) && t != TY_PCHAR) emit_operator_number(c, 1, (unsigned)element_size(t));
+        if (float_type(t)) fp_step(t, c, post);
+        else if (is_pointer(t) && t != TY_PCHAR) emit_operator_number(c, 1, (unsigned)element_size(t));
         else if (c == '-') emit_decrement();
         else emit_increment();
     } else if (size == 1) emit_operator_number('&', 0, 255);
@@ -9424,6 +13959,11 @@ void value_after(int t, int size, int post) {
         emit_operator_number('<', 0, 16);
         emit_operator_number('>', 1, 16);
     }
+    else if (size == 5) {
+        // a signed char: its 8 bits with their sign
+        emit_operator_number('<', 0, 24);
+        emit_operator_number('>', 1, 24);
+    }
     wide = 0;
 }
 
@@ -9432,7 +13972,18 @@ void value_after(int t, int size, int post) {
 // (a = b = 0, if ((p = f()) != 0), p[n++] = c), its value then in eax: the new one, of x++ and x-- the old one;
 // else a statement (no value; on x86 x++ may be an inc in memory), which may also be a call. The type of the place.
 // a struct place t (its address on the stack; k its first token) = a struct (B6): the copy; no value
+int place_parens = 0;   // the "(" around the place assignment left out: its ")" behind the place
+
+// the ")" of the parentheses around the place (place_parens) behind it
+void close_place_parens() {
+    while (place_parens > 0) {
+        expect(")");
+        place_parens--;
+    }
+}
+
 int struct_assign(int t, int k, int as_value, int pre_op) {
+    close_place_parens();
     if (as_value || pre_op >= 0 || !is_op("=")) err_here("a struct is assigned with = alone, as a statement: a = b;");
     token++;
     struct_operand(t, k);
@@ -9441,11 +13992,63 @@ int struct_assign(int t, int k, int as_value, int pre_op) {
     return TY_NONE;
 }
 
+// The new value (in eax) of a bit field (its lowest bit bit, width bits) into its int: on the stack the pointer, the
+// index (in words) and the old int twice. new = old ^ (((v << bit) ^ old) & mask): its other bits stay, with the
+// operators every target has.
+void bit_store(int bit, int width) {
+    unsigned mask = 0xFFFFFFFF;
+    if (width < 32) mask = ((1u << width) - 1) << bit;
+    if (bit > 0) emit_operator_number('<', 0, (unsigned)bit);
+    emit_right_operand();                   // the bits into ecx, the old int into eax
+    emit_operator('^', 0);
+    emit_operator_number('&', 0, mask);
+    emit_right_operand();
+    emit_operator('^', 0);
+    emit_element_store(4);
+}
+
+// the expression from token i on (up to a , ; ) ] } of its own) assigns or calls something: an assignment, ++, --, a
+// name with ( behind it
+int writes_something(int i) {
+    int depth = 0;
+    while (toks[i].kind != TK_EOF) {
+        if (tok_is(i, "(") || tok_is(i, "[") || tok_is(i, "{")) depth++;
+        else if (tok_is(i, ")") || tok_is(i, "]") || tok_is(i, "}")) {
+            if (depth == 0) return 0;
+            depth--;
+        } else if (depth == 0 && (tok_is(i, ";") || tok_is(i, ","))) return 0;
+        if (token_in(i, "= ++ -- += -= *= /= %= &= |= ^= <<= >>= ")) return 1;
+        if (toks[i].kind == TK_NAME && tok_is(i + 1, "(")) return 1;
+        i++;
+    }
+    return 0;
+}
+
+// the tokens from i to end - 1 (a place) have no ++, --, ( in them: the place may be gone through twice
+int place_plain(int i, int end) {
+    while (i < end) {
+        if (tok_is(i, "++") || tok_is(i, "--") || tok_is(i, "(")) return 0;
+        i++;
+    }
+    return 1;
+}
+
 int assignment(int as_value, int pre_op) {
     int t = TY_NONE;    // the type of the place that is assigned
     int size = 0;       // an element p[i], a field p->f: its size (the pointer and the index are on the stack); else 0
     int fields = 0;     // the place has a field or a *: the message names it by its tokens, to end
     int end = 0, k = token, l = -1, s = -1;
+    int named = 0;      // the place is a name and its chain (g.f, p->f, a[i].f): it may be gone through again
+    // (x) = v, ++(p->f), (k)++: parentheses around just the place (C macros write them) are left out; not (*p),
+    // which has its own way, a cast, or (p)[i], (p)->f, (*f)(x) with a chain behind the ")"
+    int parens = 0;
+    while (is_op("(") && !tok_is(token + 1, "*") && !type_start(token + 1) &&
+           place_end(token + 1) == closing_end(token) - 1 && !token_in(closing_end(token), "( [ . -> ")) {
+        token++;
+        parens++;
+    }
+    k = token;
+    place_parens = parens;
     if (is_op("*") || (is_op("(") && tok_is(token + 1, "*"))) {
         // *p, (*p): as p[0]
         int paren = is_op("(");
@@ -9500,12 +14103,16 @@ int assignment(int as_value, int pre_op) {
             s = variable_sym(k);
             if (s < 0) fail_name(toks[k].line, k, " is not known");
         }
+        int called = 0;     // f(x)[i] = v, f(x)->field = v: the place of the chain behind the value of a call
         if (is_op("(") && l < 0 && is_function(s)) {
-            if (as_value || pre_op >= 0) err_name(k, " is a function: a variable is assigned");
-            call_func(s);
-            return TY_NONE;
+            if (!token_in(closing_end(token), "[ . -> ")) {
+                if (as_value || pre_op >= 0) err_name(k, " is a function: a variable is assigned");
+                call_func(s);
+                return TY_NONE;
+            }
+            called = 1;
         }
-        if (is_op("(")) {
+        if (is_op("(") && !called) {
             // f(x) through a pointer to a function f
             int v = 0;
             if (l >= 0) v = locals[l].type;
@@ -9513,7 +14120,9 @@ int assignment(int as_value, int pre_op) {
             if (!is_func_ptr(v)) err_name(k, " is no function");
         }
         if (is_op("[") || is_op(".") || is_op("->") || is_op("(")) {
-            t = postfix(k, emit_name(k, l, s), 1);
+            named = !called;
+            if (called) t = postfix(k, call_func(s), 1);
+            else t = postfix(k, emit_name(k, l, s), 1);
             if (chain_call && chain_size == 0) {
                 // the chain ends with a call through a pointer (ops[i](a, b), p->f(x)): a statement
                 if (as_value || pre_op >= 0) err_here("a call is no variable: a variable is assigned");
@@ -9548,6 +14157,17 @@ int assignment(int as_value, int pre_op) {
         else if (syms[s].kind == SK_GLOBAL) t = syms[s].type;
         else err_name(k, " cannot be assigned (a constant, an array or a function)");
     }
+    close_place_parens();
+    // a bit field: its int read first, twice onto the stack (bit_store puts the new bits into it)
+    int bits = size == 6, bit = chain_bit, width = chain_width, bit_sign = chain_signed;
+    // f.a = f.b = 1, f.a = g(): the right side may change the int of the bit field; its int is read after it (the
+    // place gone through a second time), not before
+    int fresh = bits && named && pre_op < 0 && is_op("=") && place_plain(k, end) && writes_something(token + 1);
+    if (bits && !fresh) {
+        emit_element_peek(4);
+        emit_push();
+        emit_push();
+    }
     // a variable of 1 or 2 bytes: an int, narrowed at its store
     int small = 0;
     if (size == 0) small = small_size(t);
@@ -9564,7 +14184,13 @@ int assignment(int as_value, int pre_op) {
             token++;
             if (tok_is(op, "++") || tok_is(op, "--")) post = op;
         }
-        if (size > 0) emit_element_peek(size);
+        if (bits) {
+            // the old value of the bit field out of its int (still in eax)
+            chain_bit = bit;
+            chain_width = width;
+            chain_signed = bit_sign;
+            bits_of_int();
+        } else if (size > 0) emit_element_peek(size);
         else {
             load_at = code_length;
             fixups_at = fixup_count;
@@ -9574,7 +14200,8 @@ int assignment(int as_value, int pre_op) {
         r = t;
         // p++ of an int *, unsigned *, struct name *: on by one element
         wide = wide_type(t);
-        if ((tok_is(op, "++") || tok_is(op, "--")) && is_pointer(t) && t != TY_PCHAR)
+        if ((tok_is(op, "++") || tok_is(op, "--")) && float_type(t)) fp_step(t, pool[toks[op].start], op);
+        else if ((tok_is(op, "++") || tok_is(op, "--")) && is_pointer(t) && t != TY_PCHAR)
             emit_operator_number(pool[toks[op].start], 1, (unsigned)element_size(t));
         else if (tok_is(op, "++")) emit_increment();
         else if (tok_is(op, "--")) emit_decrement();
@@ -9594,13 +14221,48 @@ int assignment(int as_value, int pre_op) {
         for (int i = k + 1; i < end; i++) msg_token(i);
     } else if (size > 0) msg_str("[...]");
     check_assign(t, r);
+    if (fresh) {
+        // the new bits, the place again, its int without them, the new bits into it
+        unsigned mask = 0xFFFFFFFF;
+        if (width < 32) mask = ((1u << width) - 1) << bit;
+        if (bit > 0) emit_operator_number('<', 0, (unsigned)bit);
+        emit_operator_number('&', 0, mask);
+        emit_push();
+        int after = token;
+        token = k + 1;
+        postfix(k, emit_name(k, l, s), 1);
+        emit_push();
+        token = after;
+        emit_element_peek(4);
+        emit_operator_number('&', 0, ~mask);
+        emit_element_store(4);
+        emit_right_operand();
+        emit_operator('|', 0);
+        emit_element_store(4);
+    } else if (bits) bit_store(bit, width);
+    if (bits) {
+        if (as_value) {
+            // the value: the field out of the int just stored (cut to its bits, as C gives it); of f.a++ the step
+            // back, cut again (the old value)
+            chain_bit = bit;
+            chain_width = width;
+            chain_signed = bit_sign;
+            bits_of_int();
+            if (post >= 0) {
+                value_after(t, 0, post);
+                chain_bit = 0;
+                bits_of_int();
+            }
+        }
+        return t;
+    }
     if (size > 0) {
         emit_element_store(size);
         if (as_value) value_after(t, size, post);
         return t;
     }
     wide = wide_type(t);
-    if (!as_value && load_at >= 0 && !small && operate_in_memory(load_at, fixups_at, op_at, l, s)) {
+    if (!as_value && load_at >= 0 && !small && !float_type(t) && operate_in_memory(load_at, fixups_at, op_at, l, s)) {
         wide = 0;
         return t;
     }
@@ -9610,7 +14272,7 @@ int assignment(int as_value, int pre_op) {
     wide = 0;
     if (as_value) value_after(t, 0, post);
     // the value of c = e, c++ of a char, a short: as a load of it gives it
-    if (as_value && (post >= 0 || small == 3)) emit_narrow(small, 1);
+    if (as_value && (post >= 0 || small == 3 || small == 5)) emit_narrow(small, 1);
     return t;
 }
 
@@ -9623,6 +14285,28 @@ void simple_statement() {
     if (is_op("++") || is_op("--")) {
         token++;
         assignment(0, token - 1);
+        return;
+    }
+    int e = place_end(token), after = -1;
+    if (e >= 0 && tok_is(e, "(")) after = closing_end(e);   // a call: f(x); or f(x) + 1; (a value)
+    if (e < 0 || !(assign_op_at(e) || tok_is(e, "++") || tok_is(e, "--") || tok_is(e, "(")) ||
+        (after >= 0 && !token_in(after, "; , ) -> . [ ") && !assign_op_at(after))) {
+        // a value alone (a; x == 1; (void)f;), as C takes it (G5): computed and left; without a call or an
+        // assignment in it a warning, as from gcc
+        int k = token, depth = 0, effect = 0;
+        while (toks[k].kind != TK_EOF && !(depth == 0 && (tok_is(k, ";") || tok_is(k, ",")))) {
+            if (tok_is(k, "(") || tok_is(k, "[")) depth++;
+            else if (tok_is(k, ")") || tok_is(k, "]")) depth--;
+            if (assign_op_at(k) || tok_is(k, "++") || tok_is(k, "--") ||
+                (toks[k].kind == TK_NAME && tok_is(k + 1, "(")))
+                effect = 1;
+            k++;
+        }
+        if (k == token || tok_is(token, ")")) err_here("a name expected");
+        int line = toks[token].line;
+        if (!effect && !(tok_is(token, "(") && tok_is(token + 1, "void") && tok_is(token + 2, ")")))
+            warn(line, "a value alone does nothing (a statement is an assignment or a call)");
+        expr();
         return;
     }
     assignment(0, -1);
@@ -9641,13 +14325,24 @@ void paren_condition(int lfalse) {
 // { statements }: the locals of the block live to its end
 void block() {
     expect("{");
-    int first = local_count;
+    int first = local_count, typedefs = typedef_count, outer_scope = typedef_scope, outer_first = block_first;
+    typedef_scope = typedef_count;
+    int inner = !body_block;
+    if (inner) {
+        block_first = local_count;
+        block_depth++;
+    }
+    body_block = 0;
     while (!is_op("}")) {
         if (toks[token].kind == TK_EOF) err_here("\"}\" expected");
         statement();
     }
     token++;
     end_locals(first);
+    block_first = outer_first;
+    block_depth -= inner;
+    typedef_count = typedefs;   // a typedef of the block ends with it, as in C
+    typedef_scope = outer_scope;
 }
 
 // for (init; condition; step) body. The code: init, a jump to the condition, the step, the condition, the body, a
@@ -9670,7 +14365,9 @@ void for_statements(int init) {
 void for_loop() {
     token++;
     expect("(");
-    int first = local_count;
+    int first = local_count, outer_first = block_first;
+    block_first = local_count;      // the init of a for is a block of its own, its body one inside it (as in C)
+    block_depth++;
     if (!is_op(";")) for_statements(1);
     expect(";");
     int lstep = new_label(), ltest = new_label(), lend = new_label();
@@ -9702,6 +14399,8 @@ void for_loop() {
     emit_jump(JUMP, lstep);
     emit_label(lend);
     end_locals(first);
+    block_first = outer_first;
+    block_depth--;
 }
 
 // the switch statements around the code: the place of the hidden local, their cases (cases[first] on), the next case
@@ -9897,12 +14596,42 @@ void statement() {
         expect(";");
         return;
     }
-    if (is_word("typedef")) err_here("typedef stands at the top level, not in a function");
+    if (is_word("typedef")) {
+        // typedef unsigned int U; in a function: up to the end of its block (no code)
+        if (struct_word(token + 1) && tok_is(token + 2, "{"))
+            err_here("a typedef of a struct with its fields stands at the top level");
+        parse_typedef();
+        return;
+    }
+    if (is_word("extern")) {
+        // extern int x; in a function: the variable of the top level, declared (G5); no code
+        skip_declaration();
+        return;
+    }
+    if (local_function(token) >= 0) {
+        // double atof(char s[]); in a function: a declaration of a function, no code
+        token = local_function(token) + 1;
+        return;
+    }
+    if (struct_alone(token)) {
+        // struct name { ... }; or struct name; in a function: the first pass took it (skip_body); no code
+        token = behind_struct_alone(token);
+        return;
+    }
     // a case label has no code: the line of the statement behind it is where the debugger stops
     if (!is_word("case") && !is_word("default")) mark_line(toks[token].line);
     if (is_op("{")) block();
     else if (is_op(";")) token++;
-    else if (is_word("if")) {
+    else if (is_word("if") && gate_off(token + 2) && tok_is(token + 3, ")")) {
+        // if (__cbelle_float) f(x); in a program without floating point, if (__cbelle_wide) in one without long long:
+        // no code (mark_reached left it out)
+        token = behind_simple_statement(token + 4);
+    } else if (is_word("if") && (tok_is(token + 2, "__cbelle_float") || tok_is(token + 2, "__cbelle_wide")) &&
+               tok_is(token + 3, ")") && !tok_is(behind_simple_statement(token + 4), "else")) {
+        // the program has it: the statement alone, without the test of a 1
+        token += 4;
+        statement();
+    } else if (is_word("if")) {
         token++;
         int lelse = new_label();
         paren_condition(lelse);
@@ -9978,6 +14707,8 @@ void statement() {
         if (is_op("}")) err_here("a label stands in front of a statement: end: ;");
         statement();
     } else {
+        if (is_word("void") && toks[token + 1].kind == TK_NAME)
+            err_here("void is the type of a function without a value; a variable is void *");
         // the comma operator in a statement (a = 1, b = 2; i++, j--;): each part a statement, as in the step of a for
         int is_decl = is_type_word();
         simple_statement();
@@ -10108,8 +14839,11 @@ void emit_pointer_values() {
         emit_push();
         emit_number((unsigned)pointer_values[i].index);
         emit_push();
-        int k = pointer_values[i].string;
-        if (toks[k].kind == TK_NAME) function_value(k, find_sym(k));
+        int k = pointer_values[i].string, g = pointer_values[i].target;
+        if (g >= 0) emit_address(g);
+        else if (tok_is(k, "&")) emit_address(find_sym(k + 1));
+        else if (toks[k].kind == TK_NAME && syms[find_sym(k)].kind == SK_ARRAY) emit_address(find_sym(k));
+        else if (toks[k].kind == TK_NAME) function_value(k, find_sym(k));
         else {
             strs = (struct str *)ensure_room((char *)strs, string_count, sizeof(struct str));
             strs[string_count].token = k;
@@ -10129,6 +14863,7 @@ void compile_function() {
     int s = find_sym(expect_name());
     current_function = s;
     local_count = 0;
+    block_depth = 0;
     local_slots = 0;
     loop_count = 0;
     map_count = 0;
@@ -10181,8 +14916,11 @@ void compile_function() {
     if (is_struct_val(syms[s].type)) nps++;
     ret_place = 8;
     ret_pop = 0;
-    if (syms[s].callback && target == TARGET_WINDOWS) ret_pop = 4 * np;
-    if (is_word("void")) token++;
+    // x86: a long long parameter has 8 bytes, the places of the others count them
+    int pbytes = 0;
+    for (int i = 0; i < np; i++) pbytes += value_arg_bytes(param_types[syms[s].first_param + i]);
+    if (syms[s].callback && target == TARGET_WINDOWS) ret_pop = pbytes;
+    if (is_word("void") && tok_is(token + 1, ")")) token++;         // (void); void *p is a parameter
     for (int i = 0; i < np; i++) {
         if (i > 0) expect(",");
         struct_value_ok = 1;
@@ -10191,6 +14929,14 @@ void compile_function() {
         if (toks[token].kind != TK_NAME) err_here("a parameter of a function with a body needs a name");
         int place = 8 + 4 * (nps - 1 - i);
         if (syms[s].callback) place = 8 + 4 * i;
+        if (pair_stack()) {
+            // the bytes of the parameters behind this one (__stdcall: in front of it), each 4 or 8
+            int b = 4 * (nps - np);
+            for (int j = i + 1; j < np; j++) b += value_arg_bytes(param_types[syms[s].first_param + j]);
+            if (syms[s].callback) b = 0;
+            for (int j = 0; syms[s].callback && j < i; j++) b += value_arg_bytes(param_types[syms[s].first_param + j]);
+            place = 8 + b;
+        }
         if (args_of_main) {
             local_slots++;
             place = -4 * local_slots;
@@ -10246,6 +14992,8 @@ void compile_function() {
     }
     if (tok_is(syms[s].name, "main")) emit_pointer_values();
     goto_count = 0;
+    block_first = 0;
+    body_block = 1;
     block();
     goto_check();
     // the end of the function has the line of its "}" for the debugger: a step over the last statement stops there
@@ -10256,8 +15004,9 @@ void compile_function() {
     patch_frame(local_slots);
     if (xtensa()) xtensa_function_end(s, start);
     if (wasm()) wasm_function_end(s, start);
-    // the map: the function, its parameters and locals, the first instruction of each of its lines; "in 2" before the
-    // records of a function of another file than the one before; the lines without the number of the file
+    // the map: the function, its parameters and locals (one of an inner block with its first and last line), the
+    // first instruction of each of its lines; "in 2" before the records of a function of another file than the one
+    // before; the lines without the number of the file
     if ((line >> LINE_BITS) != map_file) {
         map_file = line >> LINE_BITS;
         map_str("in ");
@@ -10290,6 +15039,13 @@ void compile_function() {
             map_array(t);
             map_sizes(locals[i].count, locals[i].dims, locals[i].ndims);
         } else map_type(t);
+        if (locals[i].first_line > 0) {
+            // a local of an inner block: the lines it lives in, from its declaration to the end of its block
+            map_str(" ");
+            map_int(locals[i].first_line);
+            map_str(" ");
+            map_int(locals[i].last_line);
+        }
         map_newline();
     }
     for (int i = 0; i < map_count; i++) {
@@ -10332,15 +15088,63 @@ int function_named(int k) {
 }
 
 // from main on: each reached function's tokens (from its head to the "}" of its body) are looked through for the
-// names of functions; a name counts wherever it stands (a call, &f, an argument), so nothing used is left out
+// names of functions; a name counts wherever it stands (a call, &f, an argument), so nothing used is left out.
+// Without floating point in the program (program_float) the statement behind if (__cbelle_float) is not looked
+// through; when a reached function of the library has it, the walk is made again with it.
+// (cbelle.c has no &local: the emulator of check.sh does not know lea)
+int walk_skipped;          // the walk left out the statement behind an if (__cbelle_float)
+int walk_library_float;    // a reached function of the library has floating point
+void mark_walk(int m);
+
 void mark_reached(int m) {
+    program_float = 0;
+    for (int k = 0; k < tok_count && !program_float; k++) {
+        if (float_word(k) && !files[toks[k].line >> LINE_BITS].library) program_float = 1;
+    }
+    program_wide = 0;
+    if (wide_target()) {
+        // the names of the functions that give a long long back and of the typedefs of one (few: atoll, int64_t)
+        int *names = (int *)grow_bytes(0, 4 * (sym_total + typedef_count) + 4);
+        int n = 0;
+        for (int s = 0; s < sym_total; s++) {
+            int t = syms[s].type;
+            if (syms[s].kind == SK_FUNC && !syms[s].in_function && (wide_int(t) || t == TY_PI64 || t == TY_PU64))
+                names[n++] = syms[s].name;
+        }
+        for (int i = 0; i < typedef_count; i++) {
+            int t = typedef_type[i];
+            if (wide_int(t) || t == TY_PI64 || t == TY_PU64) names[n++] = typedef_name[i];
+        }
+        for (int k = 0; k < tok_count && !program_wide; k++) {
+            if (files[toks[k].line >> LINE_BITS].library) continue;
+            if (toks[k].kind == TK_NUMBER && toks[k].wide != 0) program_wide = 1;
+            else if (toks[k].kind == TK_NAME) {
+                if (tok_is(k, "long") && (tok_is(k + 1, "long") || ((tok_is(k + 1, "unsigned") ||
+                    tok_is(k + 1, "signed") || tok_is(k + 1, "int")) && tok_is(k + 2, "long"))))
+                    program_wide = 1;
+                for (int i = 0; i < n && !program_wide; i++) {
+                    if (toks_same(names[i], k)) program_wide = 1;
+                }
+            }
+        }
+    }
+    walk_skipped = 0;
+    walk_library_float = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        mark_walk(m);
+        if (program_float || !walk_library_float || !walk_skipped) break;
+        program_float = 1;
+    }
+}
+
+void mark_walk(int m) {
     int n = sym_total;
     reached = (int *)grow_bytes(0, 4 * n + 4);
     fn_next = (int *)grow_bytes(0, 4 * n + 4);
     fn_bucket = (int *)grow_bytes(0, 4 * FN_BUCKETS);
     int *work = (int *)grow_bytes(0, 4 * n + 4);
     for (int s = 0; s < n; s++) {
-        if (syms[s].kind == SK_FUNC && syms[s].body >= 0) {
+        if (syms[s].kind == SK_FUNC && (syms[s].body >= 0 || syms[s].builtin)) {
             int h = name_hash(syms[s].name);
             fn_next[s] = fn_bucket[h];
             fn_bucket[h] = s + 1;
@@ -10365,7 +15169,7 @@ void mark_reached(int m) {
         int f = function_named(k);
         if (f >= 0 && !reached[f]) {
             reached[f] = 1;
-            work[top++] = f;
+            if (!syms[f].builtin) work[top++] = f;
         }
     }
     if (m >= 0 && main_has_args(m)) {
@@ -10376,17 +15180,24 @@ void mark_reached(int m) {
     }
     while (top > 0) {
         int k = syms[work[--top]].body, depth = 0;
-        while (!(toks[k].kind == TK_OP && tok_is(k, "{"))) k++;
+        while (!(toks[k].kind == TK_OP && tok_is(k, "{"))) {
+            if (float_word(k)) walk_library_float = 1;
+            k++;
+        }
         while (1) {
+            if (float_word(k)) walk_library_float = 1;
             if (toks[k].kind == TK_OP && tok_is(k, "{")) depth++;
             else if (toks[k].kind == TK_OP && tok_is(k, "}")) {
                 depth--;
                 if (depth == 0) break;
+            } else if (gate_off(k)) {
+                if (tok_is(k, "__cbelle_float")) walk_skipped = 1;
+                k = behind_simple_statement(k + 2) - 1;        // (from behind its ")")
             } else if (toks[k].kind == TK_NAME) {
                 int f = function_named(k);
                 if (f >= 0 && !reached[f]) {
                     reached[f] = 1;
-                    work[top++] = f;
+                    if (!syms[f].builtin) work[top++] = f;     // (setjmp and longjmp have no tokens)
                 }
             }
             k++;
@@ -10394,13 +15205,119 @@ void mark_reached(int m) {
     }
 }
 
+// The code of setjmp (builtin 1) and longjmp (2) of <setjmp.h>, behind the functions. cBelle keeps nothing in a
+// register over a call but its frame register (ebp, rbp, r7, x29, s0, a15), and every function of the program takes
+// its arguments from the stack (the last one nearest): setjmp(env) puts into env the frame register of its caller,
+// the stack pointer as it is behind the return and the return address (on 64 bits each in 8 bytes), and gives 0;
+// longjmp(env, v) takes them back and goes to that return address with v (1 for 0) as the value of setjmp, as if it
+// came back again. The caller then takes the argument of setjmp off as after its first return.
+void emit_builtin(int s) {
+    if (xtensa()) {
+        while (code_length & 3) emit_byte(0);       // call0 wants a multiple of 4
+    }
+    syms[s].offset = code_length;
+    if (syms[s].builtin == 1) {
+        if (x64()) {
+            emit_hex_bytes("48 63 4C 24 08");       // movsxd rcx, dword [rsp + 8]: env
+            emit_hex_bytes("48 89 29");             // mov [rcx], rbp
+            emit_hex_bytes("48 8D 44 24 08");       // lea rax, [rsp + 8]: rsp behind the return
+            emit_hex_bytes("48 89 41 08");          // mov [rcx + 8], rax
+            emit_hex_bytes("48 8B 04 24");          // mov rax, [rsp]: the return address
+            emit_hex_bytes("48 89 41 10 33 C0 C3"); // mov [rcx + 16], rax; xor eax, eax; ret
+        } else if (arm64()) {
+            a64(0xB98003E1);                        // ldrsw x1, [sp]: env
+            a64(0x910003E2);                        // mov x2, sp
+            a64(0xA900083D);                        // stp x29, x2, [x1]
+            a64(0xF900083E);                        // str x30, [x1, #16]
+            a64(0x52800000);                        // mov w0, #0
+            a64(0xD65F03C0);                        // ret
+        } else if (riscv()) {
+            rv_word(0x00012583);                  // lw a1, 0(sp): env
+            rv_word(0x0085A023);                  // sw s0, 0(a1)
+            rv_word(0x0025A223);                  // sw sp, 4(a1)
+            rv_word(0x0015A423);                  // sw ra, 8(a1)
+            rv_word(0x00000513);                  // li a0, 0
+            rv_word(0x00008067);                  // ret
+        } else if (xtensa()) {
+            emit_hex_bytes("38 01");                // l32i.n a3, a1, 0: env
+            emit_hex_bytes("F9 03 19 13 09 23");    // s32i.n a15, a3, 0; s32i.n a1, a3, 4; s32i.n a0, a3, 8
+            emit_hex_bytes("0C 02 0D F0");          // movi.n a2, 0; ret.n
+        } else if (thumb_code()) {
+            thumb(0x9900);                          // ldr r1, [sp, #0]: env
+            thumb(0x600F);                          // str r7, [r1, #0]
+            thumb(0x466A);                          // mov r2, sp
+            thumb(0x604A);                          // str r2, [r1, #4]
+            thumb(0x4672);                          // mov r2, lr
+            thumb(0x608A);                          // str r2, [r1, #8]
+            thumb(0x2000);                          // movs r0, #0
+            thumb(0x4770);                          // bx lr
+        } else {
+            emit_hex_bytes("8B 4C 24 04 89 29");    // mov ecx, [esp + 4]: env; mov [ecx], ebp
+            emit_hex_bytes("8D 44 24 04 89 41 04"); // lea eax, [esp + 4]: esp behind the return; mov [ecx + 4], eax
+            emit_hex_bytes("8B 04 24 89 41 08");    // mov eax, [esp]: the return address; mov [ecx + 8], eax
+            emit_hex_bytes("33 C0 C3");             // xor eax, eax; ret
+        }
+        return;
+    }
+    if (x64()) {
+        emit_hex_bytes("8B 44 24 08");              // mov eax, [rsp + 8]: v
+        emit_hex_bytes("48 63 4C 24 10");           // movsxd rcx, dword [rsp + 16]: env
+        emit_hex_bytes("85 C0 75 05 B8 01 00 00 00");   // test eax, eax; jnz over; mov eax, 1
+        emit_hex_bytes("48 8B 29 48 8B 61 08");     // over: mov rbp, [rcx]; mov rsp, [rcx + 8]
+        emit_hex_bytes("FF 61 10");                 // jmp [rcx + 16]
+    } else if (arm64()) {
+        a64(0xB94003E0);                            // ldr w0, [sp]: v
+        a64(0xB98013E1);                            // ldrsw x1, [sp, #16]: env
+        a64(0x7100001F);                            // cmp w0, #0
+        a64(0x1A9F1400);                            // csinc w0, w0, wzr, ne: 1 for 0
+        a64(0xA940083D);                            // ldp x29, x2, [x1]
+        a64(0xF940083E);                            // ldr x30, [x1, #16]
+        a64(0x9100005F);                            // mov sp, x2
+        a64(0xD61F03C0);                            // br x30
+    } else if (riscv()) {
+        rv_word(0x00012503);                      // lw a0, 0(sp): v
+        rv_word(0x00412583);                      // lw a1, 4(sp): env
+        rv_word(0x00051463);                      // bnez a0, over
+        rv_word(0x00100513);                      // li a0, 1
+        rv_word(0x0005A403);                      // over: lw s0, 0(a1)
+        rv_word(0x0045A103);                      // lw sp, 4(a1)
+        rv_word(0x0085A083);                      // lw ra, 8(a1)
+        rv_word(0x00008067);                      // ret
+    } else if (xtensa()) {
+        emit_hex_bytes("28 01 38 11");              // l32i.n a2, a1, 0: v; l32i.n a3, a1, 4: env
+        emit_hex_bytes("0C 14 20 24 83");           // movi.n a4, 1; moveqz a2, a4, a2: 1 for 0
+        emit_hex_bytes("F8 03 18 13 08 23");        // l32i.n a15, a3, 0; l32i.n a1, a3, 4; l32i.n a0, a3, 8
+        emit_hex_bytes("0D F0");                    // ret.n
+    } else if (thumb_code()) {
+        thumb(0x9800);                              // ldr r0, [sp, #0]: v
+        thumb(0x9901);                              // ldr r1, [sp, #4]: env
+        thumb(0x2800);                              // cmp r0, #0
+        thumb(0xD100);                              // bne over
+        thumb(0x2001);                              // movs r0, #1
+        thumb(0x680A);                              // over: ldr r2, [r1, #0]
+        thumb(0x4617);                              // mov r7, r2
+        thumb(0x684A);                              // ldr r2, [r1, #4]
+        thumb(0x4695);                              // mov sp, r2
+        thumb(0x688A);                              // ldr r2, [r1, #8]
+        thumb(0x4710);                              // bx r2
+    } else {
+        emit_hex_bytes("8B 44 24 04 8B 4C 24 08");  // mov eax, [esp + 4]: v; mov ecx, [esp + 8]: env
+        emit_hex_bytes("85 C0 75 05 B8 01 00 00 00");   // test eax, eax; jnz over; mov eax, 1
+        emit_hex_bytes("8B 29 8B 61 04 FF 61 08");  // over: mov ebp, [ecx]; mov esp, [ecx + 4]; jmp [ecx + 8]
+    }
+}
+
 // a function main does not reach: translated and checked as any other (an error in it is an error, as in C), then
-// its code, fixups, strings and map records taken back (WebAssembly: its entry in the functions too)
+// its code, fixups, strings, map records and its last label taken back (WebAssembly: its entry in the functions too),
+// and its static variables with their values (a function of the library that is not called takes no data)
 void compile_unreached() {
     int code = code_length, fixes = fixup_count, strings = string_count, map = map_length, file = map_file;
-    int funcs = wasm_func_count;
+    int funcs = wasm_func_count, label = label_last, symbols = sym_total, bytes = array_bytes_length;
     compile_function();
+    sym_total = symbols;
+    array_bytes_length = bytes;
     code_length = code;
+    label_last = label;     // (a label of it behind code_length took the short forms from the function behind it)
     fixup_count = fixes;
     string_count = strings;
     map_length = map;
@@ -10528,6 +15445,12 @@ void second_pass() {
             token++;
         }
     }
+    // setjmp and longjmp, when the program calls them: their code behind the functions
+    for (int i = 0; i < sym_total; i++) {
+        if (syms[i].builtin && reached[i]) emit_builtin(i);
+    }
+    // / and % of a long long on x86
+    if (ll_div_label >= 0) emit_ll_divmod();
 }
 
 // ========== OUTPUT: the file of each format ==========
@@ -10677,17 +15600,21 @@ int zero_array(int i) {
 // rounded up to whole words
 int zero_array_bytes(int i, int size) {
     if (short_pointer(syms[i].type)) return (2 * syms[i].count + 3) / 4 * 4;
+    if (syms[i].type == TY_PI8) return (syms[i].count + 3) / 4 * 4;
     if (has_struct(syms[i].type)) return (sdefs[struct_of(syms[i].type)].size * syms[i].count + 3) / 4 * 4;
     return size * syms[i].count;
 }
 
-// the arrays with values (int t[] = {1, 2, 3}) from dsize on, in the data of the file, each on a multiple of 4 (of 8
-// with elements of 8 bytes); the size behind them (dsize itself without such arrays)
+// the arrays with values (int t[] = {1, 2, 3}) and the structs with values from dsize on, in the data of the file,
+// each on a multiple of 4 (of 8 with elements of 8 bytes, a struct with such a field); the size behind them (dsize
+// itself without such arrays)
 int place_valued_arrays(int dsize) {
     for (int i = 0; i < sym_total; i++) {
         if (syms[i].kind == SK_ARRAY && syms[i].high > 0) {
             dsize = align(dsize, 4);
-            if (syms[i].type == TY_PI64 || syms[i].type == TY_PU64) dsize = align(dsize, 8);
+            int t = syms[i].type;
+            if (wide_ptr(t) || (has_struct(t) && eight_byte_struct(struct_of(t))))
+                dsize = align(dsize, 8);
             syms[i].offset = dsize;
             dsize += syms[i].high;
         }
@@ -10728,7 +15655,7 @@ void data_layout() {
         if (zero_array(i) && t != TY_PCHAR) {
             // an array of long long, a struct with one: on a multiple of 8, 8 bytes each element
             int size = 4;
-            if (t == TY_PI64 || t == TY_PU64) size = 8;
+            if (wide_ptr(t)) size = 8;
             if (size == 8 || (has_struct(t) && eight_byte_struct(struct_of(t))))
                 dsize = align(dsize, 8);
             syms[i].offset = dsize;
@@ -11060,6 +15987,52 @@ void arm_headers(int irva, int rel, int rsize) {
     put32(0x124, (unsigned)rsize);
 }
 
+// The table of the resources at at of the image, rva its place in memory (fill 0: only counted); its size. A tree
+// of three levels, as Windows reads it: the types, under each its numbers, under each its language (0: neutral);
+// each level a directory (16 bytes, the number of its entries at 14) with an entry of 8 bytes for each one below it
+// (its number, the place of the directory below it with bit 31, or at the last level the place of its data entry);
+// a data entry (16 bytes) has the address (an RVA) and the size of the bytes. Places count from the start of the
+// table; the bytes of each resource behind it all, each at a multiple of 4.
+int resource_table(int at, int rva, int fill) {
+    int nt = 0, n = resource_count;
+    for (int r = 0; r < n; r++) {
+        if (r == 0 || resources[r].type != resources[r - 1].type) nt++;
+    }
+    int tdir = 16 + 8 * nt, names = tdir + 16 * nt + 8 * n, entries = names + 24 * n, size = entries + 16 * n;
+    if (fill) put16(at + 14, nt);
+    int t = 0, dir = 0, slot = 0;
+    for (int r = 0; r < n; r++) {
+        int type = resources[r].type, id = resources[r].id;
+        if (r == 0 || type != resources[r - 1].type) {
+            int k = r;
+            while (k < n && resources[k].type == type) k++;
+            dir = tdir;
+            slot = 0;
+            if (fill) {
+                put32(at + 16 + 8 * t, (unsigned)type);
+                put32(at + 20 + 8 * t, 0x80000000 | (unsigned)dir);
+                put16(at + dir + 14, k - r);
+            }
+            tdir += 16 + 8 * (k - r);
+            t++;
+        }
+        if (type == 24 && make_dll) id = 2;                 // the manifest of a DLL
+        size = align(size, 4);
+        if (fill) {
+            put32(at + dir + 16 + 8 * slot, (unsigned)id);
+            put32(at + dir + 20 + 8 * slot, 0x80000000 | (unsigned)(names + 24 * r));
+            put16(at + names + 24 * r + 14, 1);
+            put32(at + names + 24 * r + 20, (unsigned)(entries + 16 * r));
+            put32(at + entries + 16 * r, (unsigned)(rva + size));
+            put32(at + entries + 16 * r + 4, (unsigned)resources[r].length);
+            for (int b = 0; b < resources[r].length; b++) image[at + size + b] = res_data[resources[r].start + b];
+        }
+        slot++;
+        size += resources[r].length;
+    }
+    return size;
+}
+
 // The layout of an exe of Windows, then the fixups.
 // .data:   the data (data_layout)
 // .idata:  the import descriptor of kernel32.dll (20 bytes), then one of zeros |
@@ -11097,17 +16070,25 @@ void layout() {
         rsize = arm_relocs(0, 0);
         isize = rel + rsize;
     }
+    // the resources (#pragma resource): a fourth section .rsrc behind .idata, as every tool looks for them there; its
+    // header does not fit into 0x200 bytes, so then the headers have 0x400 (the code is 0x200 further in the file)
+    int res_size = 0, hsize = FILE_ALIGN;
+    if (resource_count > 0) {
+        res_size = resource_table(0, 0, 0);
+        hsize = 2 * FILE_ALIGN;
+    }
     // the sections
     int csize = code_length;
     int craw = align(csize, FILE_ALIGN);
     int drva = CODE_RVA + align(max1(csize), SECTION_ALIGN);
-    int dptr = FILE_ALIGN + craw;
+    int dptr = hsize + craw;
     int draw = align(dfile, FILE_ALIGN);
     int irva = drva + align(max1(dsize), SECTION_ALIGN);
     int iptr = dptr + draw;
     int iraw = align(isize, FILE_ALIGN);
+    int rrva = irva + align(max1(isize), SECTION_ALIGN), rptr = iptr + iraw, rraw = align(res_size, FILE_ALIGN);
     data_rva = drva;
-    image_length = iptr + iraw;
+    image_length = iptr + iraw + rraw;
     image = grow_bytes(0, image_length);
     // the DOS header and its stub; the PE header at 0x80
     put_hex(0, "4D 5A 80 00 01 00 00 00 04 00 10 00 FF FF 00 00 40 01 00 00 00 00 00 00 40 00 00 00 00 00 00 00");
@@ -11142,15 +16123,33 @@ void layout() {
         else put_str(iptr + imports[i].hint + 2, hidden_name(imports[i].name));
     }
     // .data and .text, then the addresses into the code
-    put_program(FILE_ALIGN, dptr);
-    if (arm64()) a64_fixups(FILE_ALIGN, drva);
+    put_program(hsize, dptr);
+    if (arm64()) a64_fixups(hsize, drva);
     else if (windows_arm()) {
-        elf_arm_fixups(FILE_ALIGN, drva);
+        elf_arm_fixups(hsize, drva);
         arm_relocs(iptr + rel, 1);
-    } else x86_fixups(FILE_ALIGN, drva);
+    } else x86_fixups(hsize, drva);
     if (make_dll) {
         export_table(iptr + exp, irva + exp, 1);
         if (target == TARGET_WINDOWS) arm_relocs(iptr + rel, 1);    // Windows on ARM: above
+    }
+    if (resource_count > 0) {
+        // the headers for the fourth section: their size, where the code lies in the file, the size of the image and
+        // of the data, the resource table in the directory; the header of .rsrc behind that of .idata
+        int sec = 0x178, d = 0x108;
+        if (arm64() || x64()) {
+            sec = 0x188;
+            d = 0x118;
+        }
+        put16(0x86, 4);
+        put32(0xA0, (unsigned)(draw + iraw + rraw));
+        put32(0xD0, (unsigned)align(rrva + res_size, SECTION_ALIGN));
+        put32(0xD4, (unsigned)hsize);
+        put32(sec + 20, (unsigned)hsize);
+        put32(d, (unsigned)rrva);
+        put32(d + 4, (unsigned)res_size);
+        section(sec + 120, ".rsrc", res_size, rrva, rraw, rptr, 0x40000040);
+        resource_table(rptr, rrva, 1);
     }
 }
 
@@ -11945,7 +16944,12 @@ void layout_wasm() {
     // the data: as on RISC-V
     int dsize = 0;
     for (int i = 0; i < sym_total; i++) {
-        if (syms[i].kind == SK_GLOBAL) {
+        if (syms[i].kind == SK_GLOBAL && wide_type(syms[i].type)) {
+            // a long long: 8 bytes on a multiple of 8
+            dsize = align(dsize, 8);
+            syms[i].offset = dsize;
+            dsize += 8;
+        } else if (syms[i].kind == SK_GLOBAL) {
             syms[i].offset = dsize;
             dsize += 4;
         }
@@ -11957,9 +16961,14 @@ void layout_wasm() {
     dsize = align(place_valued_arrays(dsize), 4);
     int init = dsize;
     for (int i = 0; i < sym_total; i++) {
-        if (zero_array(i) && syms[i].type != TY_PCHAR) {
+        int t = syms[i].type;
+        if (zero_array(i) && t != TY_PCHAR) {
+            // an array of long long, a struct with one: on a multiple of 8, 8 bytes each element
+            int size = 4;
+            if (wide_ptr(t)) size = 8;
+            if (size == 8 || (has_struct(t) && eight_byte_struct(struct_of(t)))) dsize = align(dsize, 8);
             syms[i].offset = dsize;
-            dsize += zero_array_bytes(i, 4);
+            dsize += zero_array_bytes(i, size);
         }
     }
     for (int i = 0; i < sym_total; i++) {
@@ -11974,6 +16983,7 @@ void layout_wasm() {
     image = grow_bytes(0, init + 1);
     for (int i = 0; i < sym_total; i++) {
         if (syms[i].kind == SK_GLOBAL) put32(syms[i].offset, (unsigned)syms[i].value);
+        if (syms[i].kind == SK_GLOBAL && wide_type(syms[i].type)) put32(syms[i].offset + 4, (unsigned)syms[i].high);
     }
     for (int i = 0; i < string_count; i++) put_text(strs[i].offset, strs[i].token);
     put_valued_arrays(0);
@@ -12087,16 +17097,29 @@ void layout_wasm() {
     wasm_out(0);
     wasm_out_uleb((unsigned)((stack_top + 65535) / 65536));
     wasm_size_end(at);
-    // 6: the global $sp (i32, mutable, the top of the stack)
+    // 6: the global $sp (i32, mutable, the top of the stack); with a long long $hi (i32) and $t (i64), 0 at the start
     wasm_out(6);
     at = wasm_size_start();
-    wasm_out(1);
+    if (wasm_wide) wasm_out(3);
+    else wasm_out(1);
     wasm_out(0x7F);
     wasm_out(1);
     wasm_out(0x41);                                 // i32.const the top (5 bytes)
     for (int i = 0; i < 5; i++) wasm_out(0);
     wasm_put_leb5(wasm_file, wasm_length - 5, (unsigned)stack_top);
     wasm_out(0x0B);
+    if (wasm_wide) {
+        wasm_out(0x7F);                             // $hi: i32, mutable, i32.const 0
+        wasm_out(1);
+        wasm_out(0x41);
+        wasm_out(0);
+        wasm_out(0x0B);
+        wasm_out(0x7E);                             // $t: i64, mutable, i64.const 0
+        wasm_out(1);
+        wasm_out(0x42);
+        wasm_out(0);
+        wasm_out(0x0B);
+    }
     wasm_size_end(at);
     // 7: the exports: memory, _start
     wasm_out(7);
@@ -12189,13 +17212,18 @@ void write_output() {
     }
     // the DLLs in the order of their first function, kernel32.dll first; their functions DLL by DLL, and ExitProcess
     // (kernel32.dll) for the end of the program. Linux: the libraries, libc.so.6 first, and exit of the libc.
+    // Only a function the code calls or takes is imported (a declaration alone, as most of <windows.h>, is not).
+    char *used = grow_bytes(0, sym_total + 1);
+    for (int i = 0; i < fixup_count; i++) {
+        if (fixups[i].kind == FX_EXT) used[fixups[i].target] = 1;
+    }
     dll_number(-1);
     for (int i = 0; i < sym_total; i++) {
-        if (syms[i].kind == SK_EXTERN) dll_number(syms[i].dll);
+        if (used[i]) dll_number(syms[i].dll);
     }
     for (int d = 0; d < dll_count; d++) {
         for (int i = 0; i < sym_total; i++) {
-            if (syms[i].kind == SK_EXTERN && same_dll(syms[i].dll, dlls[d].token)) add_import(syms[i].name, d);
+            if (used[i] && same_dll(syms[i].dll, dlls[d].token)) add_import(syms[i].name, d);
         }
         if (d == 0 && exit_import() < 0) add_import(-1, 0);
         if (d == 0 && elf64() && hidden_import(-2) < 0) add_import(-2, 0);
@@ -12215,6 +17243,7 @@ int main() {
     read_source();
     lex();
     if (gui && !windows()) fail(gui_line, "#pragma subsystem windows: only for a program for Windows");
+    if (resource_count > 0 && !windows()) fail(resource_line, "#pragma resource: only for a program for Windows");
     if (make_dll && target != TARGET_WINDOWS && target != TARGET_X64 && target != TARGET_ARM64 &&
         target != TARGET_WINDOWS_ARM)
         fail(max1(dll_line), "#pragma dll: a DLL only for Windows (windows-x86, -x64, -arm, -arm64)");
@@ -12223,6 +17252,8 @@ int main() {
         if (wasm()) str_copy(output_name + str_len(output_name), ".wasm");
     }
     first_pass();
+    enum_closed = 1;
+    extern_check();
     second_pass();
     write_output();
     if (out_length > 0) flush();        // the warnings

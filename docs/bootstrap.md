@@ -13,6 +13,8 @@ The `bin/` directory holds precompiled binaries and their maps:
 | `cbelle-linux-x64`, `cbelle-linux-x64.map` | Linux x64 |
 | `cbelle-macos-x64` | macOS on Intel (also Apple Silicon under Rosetta 2) |
 | `cbelle-macos-arm64` | macOS on Apple Silicon, unsigned: `codesign -s - bin/cbelle-macos-arm64` once after the clone |
+| `cbelle.wasm` | WebAssembly (WASI), e.g. in Node: `node tests/wasm_run.mjs bin/cbelle.wasm cbelle.c c.exe` |
+| `cbelle` | a script for Linux and macOS that starts the file for the system (and signs a copy on Apple Silicon) |
 
 On a Mac, the bootstrap below also produces cBelle for macOS from the source: `macos-x64` on Intel, `macos-arm64` on
 Apple Silicon (signed with `codesign -s -`), and it must be the file in `bin/`.
@@ -72,7 +74,8 @@ calls Windows APIs directly or calls libc on Linux.
 | Apple clang 17 | macOS 15, Intel | identical bytes; stages B and C output Mach-O (`tests/check_macos.sh`) |
 | Apple clang 21 | macOS 26, Apple Silicon | identical bytes; stages B and C output Mach-O for arm64 (`tests/check_macos.sh`) |
 | clang (llvm-mingw, x86_64-w64-mingw32) | Windows x64 | identical bytes |
-| cBelle itself | Windows x86, x64, ARM32, ARM64; Linux x86, x64, ARM, ARM64; macOS x64, arm64 | identical bytes |
+| cBelle itself | Windows x86, x64, ARM32, ARM64; Linux x86, x64, ARM, ARM64; macOS x64, arm64; WebAssembly (Node) | identical bytes |
 
-Compiling `cbelle.c` into an executable takes 30 ms with tcc, 102 ms with cBelle, 372 ms with clang -O0, 590 ms with gcc
--O0, and roughly 4 s with gcc or clang -O2; see [performance](performance.md).
+Compiling `cbelle.c` into an executable took 30 ms with tcc, 102 ms with cBelle, 372 ms with clang -O0, 590 ms with gcc
+-O0, and roughly 4 s with gcc or clang -O2, measured on 2026-12-05 with the `cbelle.c` of that day (7,943 lines); see
+[performance](performance.md).

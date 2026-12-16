@@ -1,0 +1,10 @@
+CHAR_BIT 8
+signed char -128 .. 127, unsigned char 255
+short -32768 .. 32767, unsigned short 65535
+int -2147483648 .. 2147483647, unsigned int 4294967295
+sizeof: char 1 short 2 int 4 float 4 double 8
+computed unsigned: 255 65535 4294967295
+computed signed max: 127 32767 2147483647
+computed signed min: -128 -32768 -2147483648
+short int 2 bytes, long int has at least 4: 1
+[exit 0]

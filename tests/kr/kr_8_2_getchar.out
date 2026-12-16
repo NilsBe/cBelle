@@ -1,0 +1,5 @@
+first: The first line.
+rest: 2 lines, 65 characters
+after end: 1
+after end: 1
+[exit 0]

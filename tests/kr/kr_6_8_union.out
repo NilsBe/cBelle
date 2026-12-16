@@ -1,0 +1,11 @@
+int 42
+float 2.500000
+string a string
+bad type 7 in utype
+bits of 1.0f: 3f800000
+count: int 17
+pi: float 3.250000
+greeting: h... string hello
+neg: int -8
+1
+[exit 0]

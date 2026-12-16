@@ -1,0 +1,12 @@
+18 60 73
+IN       1
+MAXLINE  1000
+NAME     "cbelle"
+OTHER    (undefined)
+IN       42
+OUT      (undefined)
+101 buckets used
+k123     123
+k299     299
+k300     (undefined)
+[exit 0]

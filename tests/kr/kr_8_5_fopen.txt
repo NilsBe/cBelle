@@ -1,0 +1,2 @@
+This file is read through a buffer of sixteen bytes.
+Second line.

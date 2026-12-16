@@ -1,0 +1,2 @@
+This text is copied by cp into a temporary file
+and read back in pieces of 32 bytes.

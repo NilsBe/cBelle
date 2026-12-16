@@ -1,3 +1,16 @@
+sscanf 3: 42 -7 word
+sscanf 4: 31 15 99 255
+sscanf 3: 12 31 1999
+sscanf 2: key value 9
+sscanf 2: 25536 Z
+sscanf empty -1, no digits 0, 3 of 5 124
+strspn 4 3 strcspn 4 3
+strpbrk e quick brown fox 1
+[a][b][c] strtok
+bsearch 3 1
+div -3 -2 ldiv 142857 1 labs 100000
+short -32768 32767 65535 long -2147483648 2147483647 4294967295
+ptrdiff 4, assert passed
 puts: a line
 p
 EOF -1, EXIT 0 1
@@ -25,4 +38,7 @@ memchr me
 95: 00000000111 __
 9: 00000011000 tt
 126: 00000000111 ~~
+qsort 1 2 3 4 5 6 7 8 9
+qsort apple fig kiwi pear
 malloc: on the heap
+malloc int 77

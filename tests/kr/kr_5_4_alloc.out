@@ -1,0 +1,9 @@
+used 40, b - a = 10
+big alloc failed
+alloc 60 worked, used 100
+after afree used 40
+d == b: 1, used 15
+first second block
+d follows a
+used 0
+[exit 0]

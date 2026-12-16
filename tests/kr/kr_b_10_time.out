@@ -1,0 +1,12 @@
+mktime ok: 1
+difftime: 561600 seconds = 6.5 days
+weekday 0, day of year 359
+normalized: 1989-01-08 02:01 wday 0
+strftime: 1988-12-25 12:00:00
+strftime: Sunday 25 December 1988, Sun Dec, day 360, 12 PM, %
+strftime: 89/01/01
+asctime: Sun Dec 25 12:00:00 1988
+strftime too small: 0
+clock works: 1, CLOCKS_PER_SEC positive: 1
+time works: 1
+[exit 0]

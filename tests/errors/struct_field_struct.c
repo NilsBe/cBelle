@@ -3,9 +3,9 @@ struct p {
     struct p *next;
 };
 struct q {
-    struct p inner;
+    struct p grid[2][3];
 };
 int main() {
     return 0;
 }
-// expect: (6): a struct is used through a pointer here: struct name *p (a struct stands at the top level)
+// expect: (6): an array of more dimensions is not a field yet: int m[12], m[i * 4 + j]

@@ -21,6 +21,11 @@ int call_count();
 int plus_base(int x);
 char *other_word();
 
+#pragma import kernel32.dll
+unsigned GetModuleHandleA(char *name);
+unsigned FindResourceA(unsigned module, unsigned name, unsigned type);
+unsigned SizeofResource(unsigned module, unsigned resource);
+
 char buffer[32];
 
 int main() {
@@ -36,5 +41,9 @@ int main() {
     printf("next_number: %d\n", next_number());
     printf("calls: %d\n", call_count());
     printf("plus_base(5) = %d, %s\n", plus_base(5), other_word());
+    // the resources of dll_other.dll: the group of icons 7 (2 images), the manifest 2 (that of a DLL)
+    unsigned other = GetModuleHandleA("dll_other.dll");
+    printf("resources: icon 7 %u, manifest 2 %d\n", SizeofResource(other, FindResourceA(other, 7, 14)),
+           SizeofResource(other, FindResourceA(other, 2, 24)) > 100);
     return 7;
 }

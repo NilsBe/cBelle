@@ -3,4 +3,4 @@
 int main() {
     return 0;
 }
-// expect: (2): inc/part.c is included twice (C would have its definitions twice)
+// expect: (2): part has two bodies

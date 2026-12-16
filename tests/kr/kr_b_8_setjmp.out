@@ -1,0 +1,13 @@
+setjmp first time
+back from depth 5 with 50
+longjmp 0 arrives as nonzero
+10/2 = 5
+division by zero caught, tries 2
+old handler was SIG_DFL: 1
+caught 2
+raise ignored: 0
+SIG_ERR differs: 1
+sqrt(-1) is nan: 1, EDOM and ERANGE differ: 1
+strtol overflow ERANGE: 1
+fopen missing: 1, errno set: 1
+[exit 0]

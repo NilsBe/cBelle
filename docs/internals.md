@@ -1,6 +1,6 @@
 # Inside cbelle.c
 
-The compiler sits in one file, `cbelle.c`, at roughly 10,500 lines. Its top comment documents the supported C subset and
+The compiler sits in one file, `cbelle.c`, at roughly 16,700 lines. Its top comment documents the supported C subset and
 lists the file sections. Groups start with `// ========== NAME ==========`, and sections start with
 `// ---------- name ----------`.
 
@@ -12,21 +12,22 @@ lists the file sections. Groups start with `// ========== NAME ==========`, and 
 |  | tokens and types | token list (`toks`), type tags (`TY_...`), diagnostic texts (`msg_...`, `err_...`) |
 |  | structs | `struct` definitions (`sdefs`, `fdefs`) and `typedef` names |
 |  | command line | argument parsing and source file reading |
-|  | lexer and preprocessor | tokenization plus `#include`, `#define`, `#ifdef`, `#pragma` |
-|  | symbols | first pass: top-level declarations in the symbol table; constant expressions |
+|  | lexer and preprocessor | tokenization plus `#include`, `#define`, `#ifdef`, `#pragma`; the conditions of `#if` and `#elif`; macros with parameters |
+|  | symbols | first pass: top-level declarations in the symbol table; constant expressions; floating-point constants folded as gcc folds them |
 | CODE GENERATION | code buffer | emitted bytes, labels, fixups; code and data placement per target |
 |  | shared back-end helpers | jump kinds (`JUMP_...`), conditions (`CC_...`), 64-bit values (`wide`) |
 |  | back end Thumb | Pico, Pico 2, Linux ARM, 32-bit Windows on ARM |
 |  | back end Xtensa | ESP32, ESP32-S3 |
 |  | back end RISC-V | ESP32-C3, ESP32-S31 |
-|  | back end A64 | Windows on ARM64, Linux ARM64 |
-|  | back end x64 | Windows x64, Linux x64 (System V calls to libc) |
+|  | back end WebAssembly | `wasm32-wasi` |
+|  | back end A64 | Windows on ARM64, Linux ARM64, macOS on Apple Silicon |
+|  | back end x64 | Windows x64, Linux x64, macOS on Intel (System V calls to libc) |
 |  | operations | `emit_...` routines called by the parser; dispatch by target and call the back end, with x86 emitted inline here |
 |  | map | line numbers, locals, and globals for the debugger |
 | PARSER | expressions | second pass: evaluates an expression into `eax` (or r0, a2, a0, x0 on other targets) and returns its type |
 |  | statements | declarations, assignments, `if`, `while`, `do`, `for`, `switch`, `return` |
 |  | functions | function bodies and stack frames |
-| OUTPUT | file | shared output helpers; PE (Windows); ELF (Linux); board images |
+| OUTPUT | file | shared output helpers; PE (Windows) with a DLL's export table; ELF (Linux); Mach-O (macOS); board images; the WebAssembly module |
 |  | writing, main | writes output and map files; top-level driver order |
 
 ## Two passes
@@ -67,9 +68,10 @@ lists the file sections. Groups start with `// ========== NAME ==========`, and 
   that slot so the map records each local once.
 - **`for` loops.** Code layout runs: init, jump to condition, step, condition, body, jump back to step. The condition's
   tokens are parsed twice for this, and the loop branches back once per iteration.
-- **Imports.** Every function declared without a body is imported from `kernel32.dll`, from the DLL set by
-  `#pragma import` above it, or from the shared library on Linux. ELFs include a loader-filled slot per import, and
-  generated code calls through that slot just like Windows without code relocations.
+- **Imports.** Every function declared without a body that the generated code calls (a declaration alone, like most of
+  `<windows.h>`, is not) is imported from `kernel32.dll`, from the DLL set by `#pragma import` above it, or from the
+  shared library on Linux. ELFs include a loader-filled slot per import, and generated code calls through that slot just
+  like Windows without code relocations.
 
 ## Test suite
 
@@ -78,6 +80,6 @@ lists the file sections. Groups start with `// ========== NAME ==========`, and 
 | `tests/check.sh`, `tests/check.cmd` | fixed point (`bin/cbelle.exe`, `bin/cbelle-linux-x64` and `bin/cbelle-macos-*` match source build), `test.c` compared against gcc, negative tests, target test binaries (with emulators and qemu as needed), and bootstrap builds with other C compilers |
 | `tests/check_macos.sh` | on macOS: clang bootstrap, fixed point, test binaries, library tests, `malloc_test.c`, `heap_test.c`, and the examples, for `macos-arm64` on Apple Silicon (signed) and `macos-x64` on Intel or under Rosetta 2 |
 | `tests/test.c` (plus `struct_test.c`, `longlong_test.c`, and others) | language operators, statements, and types compared against gcc |
-| `tests/errors/*.c` | 196 invalid programs, each checked for its diagnostic (`file(line): text`) |
+| `tests/errors/*.c` | 363 invalid programs, each checked for its diagnostic (`file(line): text`) by `tests/check.cmd` |
 | `tests/examples_check.py` | runs examples across back ends and compares output against gcc |
 | `tools/`: `a64_emu.py`, `pico_emu.py`, `esp32_emu.py`, `riscv_emu.py`, `x86emu.c` | emulators for ARM64 Windows, boards, and x86 Windows so tests run without target hardware |

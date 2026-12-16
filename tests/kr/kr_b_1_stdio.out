@@ -1,0 +1,16 @@
+wrote 4 records
+record 2: -5 6, now at record 3
+last: 70 80
+past end: 0, feof 1
+after rewind: feof 0, ftell 0
+rename: 0
+old name gone: 1
+second: line 2: middle
+again at 13: line 2: middle
+line 3: edge
+lines after append: 4
+remove: 1, again: 0
+sprintf 13: [7-seven- 7.00]
+12345
+printf gave 6
+[exit 0]

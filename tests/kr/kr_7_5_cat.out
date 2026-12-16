@@ -1,0 +1,8 @@
+-- kr_7_5_one.txt --
+first file, line 1
+first file, line 2
+-- kr_7_5_nosuchfile.txt missing --
+-- kr_7_5_two.txt --
+second file
+	with a tab
+and a last line without newline[exit 0]

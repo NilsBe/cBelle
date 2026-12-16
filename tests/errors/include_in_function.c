@@ -2,4 +2,4 @@ int main() {
 #include "inc/part.c"
     return 0;
 }
-// expect: (2): #include stands at the top level, not inside { }
+// expect: (2): #include stands outside of the body of a function (the map has one file for each)

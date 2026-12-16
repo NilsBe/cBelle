@@ -40,22 +40,22 @@ heap stay below 2 GB, or, on Apple Silicon, within 1.5 GB of the start of the pr
 - **macOS on Intel:** The image loads at fixed address 0x400000 with a 4 MB `__PAGEZERO` and without PIE, so macOS
   leaves it there. libSystem routines like `malloc`, `fopen`, and `getenv` return pointers above 4 GB and do not fit.
   cBelle maps memory at a fixed address below 2 GB via `mmap`, and `lib/macos` console helpers avoid those routines.
-- **macOS on Apple Silicon:** macOS keeps the bottom 4 GB of an arm64 process free (a `__PAGEZERO` of 4 GB) and
-  loads the program at a random address (PIE). There a pointer is a 32-bit offset from the start of the program,
-  which register `x28` holds: an access through a pointer is `x28` + offset (`ldr w0, [x28, w1, uxtw]`, one
-  instruction), `&g` and a string are their address minus `x28`, a pointer passed to a libSystem function becomes its
-  address (`NULL` stays `NULL`), and a pointer it returns becomes an offset again. The heap is the zero-fill segment
-  `__HEAP` of the program, from 256 MB to 1.5 GB above its start, clear of the shared cache of macOS about 2 GB
-  above it. Locals stay on the stack of the system, so cBelle takes no address of a local there (no local arrays or
-  structs, no `&x` of a local yet). As on Intel,
-  libSystem routines that return pointers of their own (`malloc`, `fopen`, `getenv`) do not fit.
+- **macOS on Apple Silicon:** macOS keeps the bottom 4 GB of an arm64 process free (a `__PAGEZERO` of 4 GB) and loads
+  the program at a random address (PIE). There a pointer is a 32-bit offset from the start of the program, which
+  register `x28` holds: an access through a pointer is `x28` + offset (`ldr w0, [x28, w1, uxtw]`, one instruction), `&g`
+  and a string are their address minus `x28`, a pointer passed to a libSystem function becomes its address (`NULL` stays
+  `NULL`), and a pointer it returns becomes an offset again. The heap is the zero-fill segment `__HEAP` of the program,
+  from 256 MB to 1.5 GB above its start, clear of the shared cache of macOS about 2 GB above it. The stack is the
+  segment `__STACK` of the program (see above), so `&x` of a local, local arrays and structs work as on the other
+  targets. As on Intel, libSystem routines that return pointers of their own (`malloc`, `fopen`, `getenv`) do not fit.
 
-`#include "malloc.c"` with `-I lib/<system> -I lib` gives `malloc`, `calloc`, `realloc`, and `free` on every system
-with the same source: on Windows and Linux those of the C library (their blocks lie below 2 GB there), on macOS
-those of `lib/macos/malloc.c`, which takes its blocks from a heap of the program (from 256 MB on; on Apple Silicon
-the segment `__HEAP`).
-`long long` and `unsigned long long` (64-bit) work on the six 64-bit targets because registers hold 64-bit values
-directly. Values sign-extend when a system call expects 64 bits.
+`#include "malloc.c"` with `-I lib/<system> -I lib` gives `malloc`, `calloc`, `realloc`, and `free` on every system with
+the same source: on Windows and Linux those of the C library (their blocks lie below 2 GB there), on macOS those of
+`lib/macos/malloc.c`, which takes its blocks from a heap of the program (from 256 MB on; on Apple Silicon the segment
+`__HEAP`). `long long` and `unsigned long long` (64-bit), `float` and `double` work on the six 64-bit targets, where a
+register holds 64 bits, on `windows-x86` and `linux-x86` (a `long long` in the register pair `edx:eax`, floating
+point in SSE2) and on `wasm32-wasi` (the same pair as `$a` and the global `$hi`, `i64`, `f32` and `f64` for each
+operation); ARM32 and the boards do not have them yet. Values sign-extend when a system call expects 64 bits.
 
 ## Windows
 
@@ -66,9 +66,13 @@ directly. Values sign-extend when a system call expects 64 bits.
   `int __stdcall WndProc(unsigned hwnd, unsigned message, unsigned wparam, unsigned lparam)`. Using the function name
   alone gives its address.
 - `#pragma subsystem windows` selects the Windows GUI subsystem so Windows starts the program without a console window.
+  `<windows.h>` has the types, structures and A functions for a window program in the usual style (`WinMain`,
+  `WndProc`); `#pragma resource icon "app.ico"` and `#pragma resource manifest` put an icon and a manifest into a
+  section `.rsrc`. See [language](language.md).
 - All four Windows targets: `#pragma dll` (or `--dll`) writes a DLL instead of an EXE; `#pragma export` above an
   `__stdcall` function exports it. Preferred base 0x10000000; x86 and ARM32 with base relocations, x64 and ARM64
-  PC-relative and below 2 GB only (ARM64: base 0x180000000 with dynamic base, as Windows requires) (as are the pointers the caller passes).
+  PC-relative and below 2 GB only (ARM64: base 0x180000000 with dynamic base, as Windows requires) (as are the pointers
+  the caller passes).
 - `windows-arm` runs on Windows 10 on ARM; Windows 11 from 24H2 onward drops 32-bit ARM execution. Base relocations
   cover every code word holding an address so the loader can relocate the binary.
 
@@ -104,10 +108,9 @@ directly. Values sign-extend when a system call expects 64 bits.
 
 - `wasm32-wasi` emits a WebAssembly module that runs under WASI: in Node (`node tests/wasm_run.mjs hello.wasm`), in
   wasmtime, or in a browser with a WASI layer. Node 22 or later: the WASI of Node 20 aborts when a program grows its
-  memory. Bodyless function declarations are imports of
-  `wasi_snapshot_preview1` (or of the module named by `#pragma import <module>`), with their parameters as `i32`; the
-  64-bit parameters of WASI (`fd_seek`, `path_open`, `clock_time_get`, ...) are known by name and widened. Variadic
-  `...` is not possible there.
+  memory. Bodyless function declarations are imports of `wasi_snapshot_preview1` (or of the module named by
+  `#pragma import <module>`), with their parameters as `i32`; the 64-bit parameters of WASI (`fd_seek`, `path_open`,
+  `clock_time_get`, ...) are known by name and widened. Variadic `...` is not possible there.
 - `-I lib/wasi -I lib` gives the console helpers: `print`, `put_char`, `get_char`, `args`, `millis`, the files
   (`file_read`, `file_write`, `file_size`, in the folder the runtime gives as fd 3, in Node the current folder) and
   `exit`; `#include "malloc.c"` gives `malloc` and `free`, which grow the memory with `memory.grow`. The builtins

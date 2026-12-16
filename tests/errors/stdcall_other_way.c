@@ -5,4 +5,4 @@ int __stdcall f(int a) {
 int main() {
     return 0;
 }
-// expect: (2): f is declared in another way above
+// expect: (1): f is declared in another way above (with and without __stdcall)

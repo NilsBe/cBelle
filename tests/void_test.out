@@ -1,0 +1,29 @@
+int 30
+char 66
+struct 8
+cast 10
+cast index 40
+cast char 20
+equal 1
+not equal 1
+zero 1
+not 1
+true 1
+handle 4
+slot int 20
+slot char 99
+slot struct 7
+slot zero 1
+void ** 10
+void ** step 101
+field 100
+pass 10
+back 101
+copy 40
+sorted 1
+sorted 2
+sorted 3
+sorted 4
+sorted 5
+sizeof 4
+sizeof slots 16

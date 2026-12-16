@@ -1,0 +1,5 @@
+tests\mix64_test.c(35): warning: return: long long into int: the high 32 bits are lost (a cast says it is meant)
+tests\mix64_test.c(86): warning: n: long long into int: the high 32 bits are lost (a cast says it is meant)
+tests\mix64_test.c(87): warning: m: unsigned long long into unsigned: the high 32 bits are lost (a cast says it is meant)
+tests\mix64_test.c(88): warning: n: long long into int: the high 32 bits are lost (a cast says it is meant)
+tests\mix64_test.c(93): warning: argument 1 of low: long long into int: the high 32 bits are lost (a cast says it is meant)

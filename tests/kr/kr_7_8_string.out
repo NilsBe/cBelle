@@ -1,0 +1,26 @@
+hello, world (12)
+strncpy: hello
+strncat: hello!!!
+strcmp: 1 1 1
+strncmp: 1 1
+strchr: o, world
+strrchr: orld
+strchr none: 1
+ 97: alpha 1 upper 0 lower 1 digit 0 alnum 1 space 0 punct 0 -> Aa
+ 90: alpha 1 upper 1 lower 0 digit 0 alnum 1 space 0 punct 0 -> Zz
+ 53: alpha 0 upper 0 lower 0 digit 1 alnum 1 space 0 punct 0 -> 55
+ 32: alpha 0 upper 0 lower 0 digit 0 alnum 0 space 1 punct 0 ->   
+  9: alpha 0 upper 0 lower 0 digit 0 alnum 0 space 1 punct 0 -> ??
+ 46: alpha 0 upper 0 lower 0 digit 0 alnum 0 space 0 punct 1 -> ..
+ 33: alpha 0 upper 0 lower 0 digit 0 alnum 0 space 0 punct 1 -> !!
+ 95: alpha 0 upper 0 lower 0 digit 0 alnum 0 space 0 punct 1 -> __
+ 10: alpha 0 upper 0 lower 0 digit 0 alnum 0 space 1 punct 0 -> ??
+xdigit: 1 0 1 cntrl: 1 0
+number 12
+number -34
+word word
+number 56
+word x
+number 7
+number 89
+[exit 0]

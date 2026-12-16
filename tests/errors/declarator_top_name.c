@@ -1,4 +1,4 @@
-int arr[4];
+enum { arr = 4 };
 int main() {
     int b = 1, arr = 2;
     return b + arr;

@@ -1,5 +1,5 @@
 int main() {
-    typedef unsigned DWORD;
+    typedef struct { int a; } PAIR;
     return 0;
 }
-// expect: (2): typedef stands at the top level, not in a function
+// expect: (2): a typedef of a struct with its fields stands at the top level

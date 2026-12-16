@@ -1,5 +1,6 @@
 int main() {
-    static char *names[] = {"one", "two"};
+    char text[4];
+    static char *p = text;
     return 0;
 }
-// expect: (2): names: a string as the value of a static pointer is not there yet (at the top level it is)
+// expect: (3): text is no constant (a constant stands above its use)

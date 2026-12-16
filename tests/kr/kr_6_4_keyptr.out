@@ -1,0 +1,19 @@
+   2 break (index 1)
+   1 case (index 2)
+   1 char (index 3)
+   1 continue (index 5)
+   1 default (index 6)
+   1 double (index 8)
+   1 else (index 9)
+   1 for (index 10)
+   1 if (index 11)
+   3 int (index 12)
+   1 return (index 13)
+   1 struct (index 14)
+   1 unsigned (index 15)
+   1 void (index 16)
+   1 while (index 18)
+char c
+0
+continue
+[exit 0]

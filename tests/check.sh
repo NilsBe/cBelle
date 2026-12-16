@@ -122,13 +122,13 @@ cmp "$T/console_test_m8a" "$T/console_test_m8c"
 # The programs of Linux for target $1 into $T/<name>_$2 (from the gcc build); with $3 they run, through $4 (an
 # emulator, or nothing): board_test, struct_test, stage_a_test, locals_test, assign_test, values_test, static_test,
 # if_test, goto_test, misc_test, va_test, printf_test, headers_test, pointers_test, short_test, fields_test, small_test,
-# matrix_test, funcptr_test, struct_value_test, console_test give their .out, the tests of the libraries the text of their line "// output:",
+# matrix_test, funcptr_test, struct_value_test, void_test macro_test struct_init_test nested_test small_c_test, schar_test, typedef_array_test, struct_place_test, bits_test, offsetof_test, gaps_test, scope_test, setjmp_test, pp_test, console_test, file_test, libc_test give their .out, the tests of the libraries the text of their line "// output:",
 # the examples hello,
 # args, runs their "// expect-output:" lines.
 linux_check() {
     L="-I lib/linux/ -I lib/"  # with the / at the end: else cbelle puts a \ between a folder and a name
-    P="board_test struct_test stage_a_test locals_test assign_test values_test static_test if_test goto_test misc_test va_test printf_test headers_test pointers_test short_test fields_test small_test matrix_test funcptr_test struct_value_test"
-    for p in $P console_test; do
+    P="board_test struct_test stage_a_test locals_test assign_test values_test static_test if_test goto_test misc_test va_test printf_test headers_test pointers_test short_test fields_test small_test matrix_test funcptr_test struct_value_test void_test macro_test struct_init_test nested_test small_c_test"
+    for p in $P console_test file_test libc_test; do
         "$T/cbelle_a" tests/$p.c "$T/${p}_$2" --target $1 $L
     done
     for p in tests/lib/*_test.c; do b=$(basename $p .c); "$T/cbelle_a" $p "$T/${b}_$2" --target $1 $L; done
@@ -147,6 +147,14 @@ linux_check() {
     set -e
     [ "$R" = "3" ] || { echo "console_test for $1: exit code $R, 3 wanted"; exit 1; }
     tr -d '\r' < tests/console_test.out | cmp - "$T/console_test.$2"
+    # FILE of <stdio.h>: it writes files, in a folder of its own; what it writes to stderr is not in file_test.out
+    mkdir "$T/ft_$2"
+    (cd "$T/ft_$2" && $4 ../file_test_$2 2> /dev/null > ../file_test.$2)
+    tr -d '\r' < tests/file_test.out | cmp - "$T/file_test.$2"
+    # the functions of the library tcc needs: it writes a file, in a folder of its own
+    mkdir "$T/lt_$2"
+    (cd "$T/lt_$2" && $4 ../libc_test_$2 > ../libc_test.$2)
+    tr -d '\r' < tests/libc_test.out | cmp - "$T/libc_test.$2"
     # int main(int argc, char **argv) with three arguments: argv_test.out, exit code 3
     set +e
     $4 "$T/argv_test_$2" one two three > "$T/argv_test.$2"; R=$?
@@ -205,6 +213,64 @@ if [ -e /lib64/ld-linux-x86-64.so.2 ] && [ "$(uname -m)" = "x86_64" ]; then
 else
     echo "   (no Linux on x64 here: translated only)"
 fi
+echo "   longlong_calls_test.c (long long in calls, printf of lib/printf.c) for linux-x64 and linux-x86: its .out, that"
+echo "   of gcc; longlong_test.c for linux-x86: the output of gcc -m32 (a long long in a struct on a multiple of 4)"
+gcc -funsigned-char -fwrapv -w -o "$T/llcalls_gcc" tests/longlong_calls_test.c
+set +e
+"$T/llcalls_gcc" > "$T/llcalls.gcc"; G=$?
+set -e
+tr -d '\r' < tests/longlong_calls_test.out | cmp - "$T/llcalls.gcc"
+[ "$G" = "42" ] || { echo "longlong_calls_test with gcc: exit code $G, 42 wanted"; exit 1; }
+echo "   mix64_test.c (int, unsigned and long long mixed as in C) for linux-x64 and linux-x86: its .out, that of gcc"
+gcc -funsigned-char -fwrapv -w -o "$T/mix64_gcc" tests/mix64_test.c
+set +e
+"$T/mix64_gcc" > "$T/mix64.gcc"; G=$?
+set -e
+tr -d '\r' < tests/mix64_test.out | cmp - "$T/mix64.gcc"
+[ "$G" = "42" ] || { echo "mix64_test with gcc: exit code $G, 42 wanted"; exit 1; }
+for t in linux-x64:l6 linux-x86:lx; do
+    "$T/cbelle_a" tests/mix64_test.c "$T/mix64_${t#*:}" --target ${t%:*} -I lib/linux/ -I lib/ > /dev/null
+    chmod +x "$T/mix64_${t#*:}"
+    "$T/cbelle_a" tests/longlong_calls_test.c "$T/llcalls_${t#*:}" --target ${t%:*} -I lib/linux/ -I lib/
+    "$T/cbelle_a" tests/longlong_test.c "$T/longlong_${t#*:}" --target ${t%:*}
+    chmod +x "$T/llcalls_${t#*:}" "$T/longlong_${t#*:}"
+done
+if [ -e /lib64/ld-linux-x86-64.so.2 ] && [ "$(uname -m)" = "x86_64" ]; then
+    set +e
+    "$T/llcalls_l6" > "$T/llcalls.l6"; C=$?
+    set -e
+    cmp "$T/llcalls.gcc" "$T/llcalls.l6"
+    [ "$C" = "42" ] || { echo "longlong_calls_test for linux-x64: exit code $C, 42 wanted"; exit 1; }
+    set +e
+    "$T/mix64_l6" > "$T/mix64.l6"; C=$?
+    set -e
+    cmp "$T/mix64.gcc" "$T/mix64.l6"
+    [ "$C" = "42" ] || { echo "mix64_test for linux-x64: exit code $C, 42 wanted"; exit 1; }
+fi
+if [ -e /lib/ld-linux.so.2 ] && [ "$(uname -m)" = "x86_64" -o "$(uname -m)" = "i686" ]; then
+    set +e
+    "$T/llcalls_lx" > "$T/llcalls.lx"; C=$?
+    set -e
+    cmp "$T/llcalls.gcc" "$T/llcalls.lx"
+    [ "$C" = "42" ] || { echo "longlong_calls_test for linux-x86: exit code $C, 42 wanted"; exit 1; }
+    set +e
+    "$T/mix64_lx" > "$T/mix64.lx"; C=$?
+    set -e
+    cmp "$T/mix64.gcc" "$T/mix64.lx"
+    [ "$C" = "42" ] || { echo "mix64_test for linux-x86: exit code $C, 42 wanted"; exit 1; }
+    if gcc -m32 -funsigned-char -fwrapv -w -o "$T/longlong_gcc32" tests/longlong_test.c 2> /dev/null; then
+        set +e
+        "$T/longlong_gcc32" > "$T/longlong.gcc32"; G=$?
+        "$T/longlong_lx" > "$T/longlong.lx"; C=$?
+        set -e
+        cmp "$T/longlong.gcc32" "$T/longlong.lx"
+        [ "$C" = "$G" ] || { echo "longlong_test for linux-x86: exit code $C, $G wanted (gcc -m32)"; exit 1; }
+    else
+        echo "   (no gcc -m32 here: longlong_test.c for linux-x86 translated only)"
+    fi
+else
+    echo "   (no 32-bit libc for x86 here: translated only)"
+fi
 
 echo "9. linux-arm: the same programs for ARM (armhf), on an ARM Linux or in qemu-arm with the libc of"
 echo "   gcc-arm-linux-gnueabihf (/usr/arm-linux-gnueabihf)"
@@ -244,6 +310,67 @@ if [ -n "$A64_RUN" ]; then
 else
     echo "   (translated only)"
 fi
+echo "   linux-arm64: longlong_calls_test.c and mix64_test.c, the output of gcc"
+"$T/cbelle_a" tests/mix64_test.c "$T/mix64_l8" --target linux-arm64 -I lib/linux/ -I lib/ > /dev/null
+chmod +x "$T/mix64_l8"
+if [ -n "$A64_RUN" ]; then
+    R=""
+    [ "$A64_RUN" = "run" ] || R="$A64_RUN"
+    set +e
+    $R "$T/mix64_l8" > "$T/mix64.l8"; C=$?
+    set -e
+    cmp "$T/mix64.gcc" "$T/mix64.l8"
+    [ "$C" = "42" ] || { echo "mix64_test for linux-arm64: exit code $C, 42 wanted"; exit 1; }
+fi
+"$T/cbelle_a" tests/longlong_calls_test.c "$T/llcalls_l8" --target linux-arm64 -I lib/linux/ -I lib/
+chmod +x "$T/llcalls_l8"
+if [ -n "$A64_RUN" ]; then
+    R=""
+    [ "$A64_RUN" = "run" ] || R="$A64_RUN"
+    set +e
+    $R "$T/llcalls_l8" > "$T/llcalls.l8"; C=$?
+    set -e
+    cmp "$T/llcalls.gcc" "$T/llcalls.l8"
+    [ "$C" = "42" ] || { echo "longlong_calls_test for linux-arm64: exit code $C, 42 wanted"; exit 1; }
+else
+    echo "   (translated only)"
+fi
+echo "   float and double: double_test.c, float_test.c, fp_calls_test.c, fp_layout_test.c, fp_libc_test.c (printf,"
+echo "   strtod, sqrt ... of glibc and libm), printf_float_test.c (lib/printf.c, lib/strtod.c), math_test.c for linux-x64,"
+echo "   linux-x86 and linux-arm64: the output of gcc (.out)"
+# fp_check <target> <tag> <runner, or "-" when it cannot run here>
+fp_check() {
+    for p in double_test float_test fp_calls_test fp_layout_test fp_libc_test printf_float_test math_test; do
+        "$T/cbelle_a" tests/$p.c "$T/${p}_$2" --target $1 -I lib/linux/ -I lib/ > /dev/null
+        chmod +x "$T/${p}_$2"
+        [ "$3" = "-" ] && continue
+        o=tests/$p.out
+        [ $p = fp_layout_test ] && [ $1 = linux-x86 ] && o=tests/fp_layout_test.linux-x86.out
+        set +e
+        $3 "$T/${p}_$2" > "$T/$p.$2"; C=$?
+        set -e
+        tr -d '\r' < $o | cmp - "$T/$p.$2"
+        [ "$C" = "42" ] || { echo "$p for $1: exit code $C, 42 wanted"; exit 1; }
+    done
+    [ "$3" = "-" ] && echo "   ($1: translated only)"
+    return 0
+}
+if [ -e /lib64/ld-linux-x86-64.so.2 ] && [ "$(uname -m)" = "x86_64" ]; then fp_check linux-x64 l6 env; else fp_check linux-x64 l6 -; fi
+if [ -e /lib/ld-linux.so.2 ] && [ "$(uname -m)" = "x86_64" -o "$(uname -m)" = "i686" ]; then
+    fp_check linux-x86 lx env
+    # signal_test.c: a handler of the program, called by the libc (only on linux-x86 so far: on the targets of System
+    # V x64 and ARM the libc passes the signal in a register, where cBelle's functions do not take it)
+    "$T/cbelle_a" tests/signal_test.c "$T/signal_lx" --target linux-x86 -I lib/linux/ -I lib/ > /dev/null
+    chmod +x "$T/signal_lx"
+    set +e
+    "$T/signal_lx" > "$T/signal.lx"; C=$?
+    set -e
+    tr -d '\r' < tests/signal_test.out | cmp - "$T/signal.lx"
+    [ "$C" = "42" ] || { echo "signal_test for linux-x86: exit code $C, 42 wanted"; exit 1; }
+else fp_check linux-x86 lx -; fi
+if [ -n "$A64_RUN" ] && [ "$A64_RUN" != "run" ]; then fp_check linux-arm64 l8 "$A64_RUN"
+elif [ -n "$A64_RUN" ]; then fp_check linux-arm64 l8 env
+else fp_check linux-arm64 l8 -; fi
 
 # cbelle for Linux on target $1 (into $T/cbelle_$2, through $3: an emulator, or nothing) translates itself into
 # itself, cbelle.c for Windows into the cbelle.exe and cbelle.map of stage B, and console_test.c with -I folders
@@ -461,7 +588,7 @@ else
 fi
 
 echo "14. wasm32-wasi: bin/cbelle.wasm is the one of cbelle.c; test.c (the output of gcc), hello.c, args.c (with two"
-echo "    arguments), board_test.c, struct_test.c, stage_a_test.c, locals_test.c, assign_test.c, values_test.c, static_test.c, if_test.c, goto_test.c, misc_test.c, va_test.c, printf_test.c, headers_test.c, pointers_test.c, short_test.c, fields_test.c, small_test.c, matrix_test.c, funcptr_test.c, struct_value_test.c, console_test.c, malloc_test.c and"
+echo "    arguments), board_test.c, struct_test.c, stage_a_test.c, locals_test.c, assign_test.c, values_test.c, static_test.c, if_test.c, goto_test.c, misc_test.c, va_test.c, printf_test.c, headers_test.c, pointers_test.c, short_test.c, fields_test.c, small_test.c, matrix_test.c, funcptr_test.c, struct_value_test.c, void_test.c, macro_test.c, struct_init_test.c, nested_test.c, small_c_test.c, schar_test.c, typedef_array_test.c, struct_place_test.c, bits_test.c, offsetof_test.c, gaps_test.c, scope_test.c, pp_test.c, console_test.c, malloc_test.c and"
 echo "    heap_test.c in node"
 echo "    (node:wasi, tests/wasm_run.mjs); cbelle.wasm in node translates cbelle.c into the cbelle.exe of stage B and"
 echo "    into itself; the page of web/ (web/test_web.mjs: its examples and the same two fixed points)"
@@ -470,7 +597,7 @@ cmp bin/cbelle.wasm "$T/cbelle.wasm" || { echo "bin/cbelle.wasm is not the one o
 EXC=../examples/common
 [ -f $EXC/hello.c ] || EXC=examples/common
 "$T/cbelle_a" tests/test.c "$T/test.wasm" --target wasm32-wasi
-for p in tests/board_test.c tests/struct_test.c tests/stage_a_test.c tests/locals_test.c tests/assign_test.c tests/values_test.c tests/static_test.c tests/if_test.c tests/goto_test.c tests/misc_test.c tests/va_test.c tests/printf_test.c tests/headers_test.c tests/pointers_test.c tests/short_test.c tests/fields_test.c tests/small_test.c tests/matrix_test.c tests/funcptr_test.c tests/struct_value_test.c tests/console_test.c \
+for p in tests/board_test.c tests/struct_test.c tests/stage_a_test.c tests/locals_test.c tests/assign_test.c tests/values_test.c tests/static_test.c tests/if_test.c tests/goto_test.c tests/misc_test.c tests/va_test.c tests/printf_test.c tests/headers_test.c tests/pointers_test.c tests/short_test.c tests/fields_test.c tests/small_test.c tests/matrix_test.c tests/funcptr_test.c tests/struct_value_test.c tests/void_test.c tests/macro_test.c tests/struct_init_test.c tests/nested_test.c tests/small_c_test.c tests/schar_test.c tests/typedef_array_test.c tests/struct_place_test.c tests/bits_test.c tests/offsetof_test.c tests/gaps_test.c tests/scope_test.c tests/pp_test.c tests/console_test.c \
          tests/malloc_test.c tests/heap_test.c $EXC/hello.c $EXC/args.c; do
     # (with the / at the end, as in step 7b: else cbelle_a puts a \ between a folder and a name)
     "$T/cbelle_a" $p "$T/$(basename $p .c).wasm" --target wasm32-wasi -I lib/wasi/ -I lib/
@@ -483,7 +610,7 @@ if command -v node > /dev/null && node -e "$NODE_OK" 2> /dev/null; then
     set -e
     [ "$G" = "$TEST_RC" ] || { echo "test.wasm: exit code $G, $TEST_RC wanted"; exit 1; }
     cmp "$T/gcc.out" "$T/test.wasm.out"
-    for b in board_test struct_test stage_a_test locals_test assign_test values_test static_test if_test goto_test misc_test va_test printf_test headers_test pointers_test short_test fields_test small_test matrix_test funcptr_test struct_value_test; do
+    for b in board_test struct_test stage_a_test locals_test assign_test values_test static_test if_test goto_test misc_test va_test printf_test headers_test pointers_test short_test fields_test small_test matrix_test funcptr_test struct_value_test void_test macro_test struct_init_test nested_test small_c_test; do
         node tests/wasm_run.mjs "$T/$b.wasm" > "$T/$b.wasm.out"
         tr -d '\r' < tests/$b.out | cmp - "$T/$b.wasm.out"
     done
@@ -493,6 +620,14 @@ if command -v node > /dev/null && node -e "$NODE_OK" 2> /dev/null; then
     set -e
     [ "$G" = "3" ] || { echo "console_test.wasm: exit code $G, 3 wanted"; exit 1; }
     tr -d '\r' < tests/console_test.out | cmp - "$T/console_test.wasm.out"
+    mkdir "$T/ft_wasm"
+    "$T/cbelle_a" tests/file_test.c "$T/ft_wasm/file_test.wasm" --target wasm32-wasi -I lib/wasi/ -I lib/
+    (cd "$T/ft_wasm" && node "$R" file_test.wasm 2> /dev/null > ../file_test.wasm.out)
+    tr -d '\r' < tests/file_test.out | cmp - "$T/file_test.wasm.out"
+    mkdir "$T/lt_wasm"
+    "$T/cbelle_a" tests/libc_test.c "$T/lt_wasm/libc_test.wasm" --target wasm32-wasi -I lib/wasi/ -I lib/
+    (cd "$T/lt_wasm" && node "$R" libc_test.wasm > ../libc_test.wasm.out)
+    tr -d '\r' < tests/libc_test.out | cmp - "$T/libc_test.wasm.out"
     node tests/wasm_run.mjs "$T/malloc_test.wasm" | grep -qx "malloc: 6 of 6 ok"
     node tests/wasm_run.mjs "$T/heap_test.wasm" | grep -qx "heap: 1 GB ok"
     node tests/wasm_run.mjs "$T/hello.wasm" | grep -qx "Hello, world!"
@@ -503,6 +638,17 @@ if command -v node > /dev/null && node -e "$NODE_OK" 2> /dev/null; then
     set -e
     [ "$G" = "3" ] || { echo "argv_test.wasm: exit code $G, 3 wanted"; exit 1; }
     tr -d '\r' < tests/argv_test.out | cmp - "$T/argv_test.wasm.out"
+    # long long (the pair $a and $hi, i64 for each operation), float and double (f32, f64) and <math.h> (math_wasm.c)
+    # on wasm: the output of gcc, exit code 42
+    for b in longlong_test longlong_calls_test mix64_test double_test float_test fp_calls_test fp_layout_test \
+             printf_float_test math_test; do
+        "$T/cbelle_a" tests/$b.c "$T/$b.wasm" --target wasm32-wasi -I lib/wasi/ -I lib/ 2> /dev/null
+        set +e
+        node tests/wasm_run.mjs "$T/$b.wasm" > "$T/$b.wasm.out"; G=$?
+        set -e
+        [ "$G" = "42" ] || { echo "$b.wasm: exit code $G, 42 wanted"; exit 1; }
+        tr -d '\r' < tests/$b.out | cmp - "$T/$b.wasm.out"
+    done
     # cbelle.wasm sees the folder it runs in: cbelle.c copied there
     cp cbelle.c "$T/cbelle.c"
     (cd "$T" && node "$R" cbelle.wasm cbelle.c c_wasm.exe --map c_wasm.map)

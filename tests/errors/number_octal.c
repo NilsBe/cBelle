@@ -1,5 +1,5 @@
-int x = 017;
+int x = 018;
 int main() {
     return 0;
 }
-// expect: (1): a number does not start with 0 (no octal)
+// expect: (1): an octal number (0 in front) has the digits 0 to 7

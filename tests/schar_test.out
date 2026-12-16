@@ -1,0 +1,16 @@
+a -3 b -56 g -5 small -100
+half -3 -1 wrap -1 -128 127
+table -1 127 -128 3 sum 1
+local -10 -20 30 0 sum 0
+p 127 -128 *p 127 p - table 1
+p++ -128
+table[3] 106
+zeros 0 -4 -5
+a++ -128
+a-- 127
+a = 300: 44 44
+one 200 -57 -2 -1 0 -127
+cast -1 -128 254
+sizeof 1 1 1 4 8
+&a -9 compare 1 1
+min -128 max 127

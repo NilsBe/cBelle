@@ -38,7 +38,7 @@ int mem_class(unsigned m_n) {
     return m_k;
 }
 
-char *malloc(unsigned m_n) {
+void *malloc(unsigned m_n) {
     if (m_n > 0x20000000) return 0;
     int m_k = mem_class(m_n);
     unsigned m_b = (unsigned)mem_free[m_k];
@@ -56,16 +56,16 @@ char *malloc(unsigned m_n) {
     return (char *)(m_b + 16);
 }
 
-void free(char *m_p) {
+void free(void *m_p) {
     if (m_p == 0) return;
-    int *m_h = (int *)(m_p - 16);
+    int *m_h = (int *)((char *)m_p - 16);
     int m_k = m_h[0];
     m_h[1] = mem_free[m_k];
-    mem_free[m_k] = (int)(m_p - 16);
+    mem_free[m_k] = (int)((char *)m_p - 16);
 }
 
 // the bytes of a new block are 0 (a block taken again from its list holds what was in it)
-char *calloc(unsigned m_count, unsigned m_size) {
+void *calloc(unsigned m_count, unsigned m_size) {
     if (m_size != 0 && m_count > 0x20000000 / m_size) return 0;
     unsigned m_n = m_count * m_size;
     char *m_p = malloc(m_n);
@@ -76,15 +76,15 @@ char *calloc(unsigned m_count, unsigned m_size) {
 }
 
 // a block that has room for m_n bytes stays where it is; else a new one with the bytes of the old one
-char *realloc(char *m_p, unsigned m_n) {
+void *realloc(void *m_p, unsigned m_n) {
     if (m_p == 0) return malloc(m_n);
-    int *m_h = (int *)(m_p - 16);
+    int *m_h = (int *)((char *)m_p - 16);
     unsigned m_room = 16U << m_h[0];
     if (m_n <= m_room) return m_p;
     char *m_q = malloc(m_n);
     if (m_q == 0) return 0;
     for (int m_i = 0; m_i < (int)m_room; m_i++)
-        m_q[m_i] = m_p[m_i];
+        m_q[m_i] = ((char *)m_p)[m_i];
     free(m_p);
     return m_q;
 }

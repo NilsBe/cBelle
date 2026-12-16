@@ -72,8 +72,8 @@ cb() {
 for TG in $TARGETS; do
 L="-I lib/macos/ -I lib/"
 echo "$TG"
-echo "3. board_test.c, struct_test.c, stage_a_test.c, locals_test.c, assign_test.c, values_test.c, static_test.c, if_test.c, goto_test.c, misc_test.c, va_test.c, printf_test.c, headers_test.c, pointers_test.c, short_test.c, fields_test.c, small_test.c, matrix_test.c, funcptr_test.c, struct_value_test.c, console_test.c, longlong_test.c: their .out"
-for p in board_test struct_test stage_a_test locals_test assign_test values_test static_test if_test goto_test misc_test va_test printf_test headers_test pointers_test short_test fields_test small_test matrix_test funcptr_test struct_value_test; do
+echo "3. board_test.c, struct_test.c, stage_a_test.c, locals_test.c, assign_test.c, values_test.c, static_test.c, if_test.c, goto_test.c, misc_test.c, va_test.c, printf_test.c, headers_test.c, pointers_test.c, short_test.c, fields_test.c, small_test.c, matrix_test.c, funcptr_test.c, struct_value_test.c, void_test.c, macro_test.c, struct_init_test.c, nested_test.c, small_c_test.c, schar_test.c, typedef_array_test.c, struct_place_test.c, bits_test.c, offsetof_test.c, gaps_test.c, scope_test.c, setjmp_test.c, pp_test.c, console_test.c, file_test.c, libc_test.c, longlong_test.c, longlong_calls_test.c, mix64_test.c, double_test.c, float_test.c, fp_calls_test.c, fp_layout_test.c, fp_libc_test.c, math_test.c: their .out"
+for p in board_test struct_test stage_a_test locals_test assign_test values_test static_test if_test goto_test misc_test va_test printf_test headers_test pointers_test short_test fields_test small_test matrix_test funcptr_test struct_value_test void_test macro_test struct_init_test nested_test small_c_test schar_test typedef_array_test pp_test struct_place_test bits_test offsetof_test gaps_test scope_test; do
     cb tests/$p.c "$T/$p" $L
     "$T/$p" > "$T/$p.txt"
     tr -d '\r' < tests/$p.out | cmp - "$T/$p.txt"
@@ -86,12 +86,43 @@ set +e
 set -e
 [ "$R" = "3" ] || { echo "console_test: exit code $R, 3 wanted"; exit 1; }
 tr -d '\r' < tests/console_test.out | cmp - "$T/console_test.txt"
+cb tests/file_test.c "$T/file_test" $L
+rm -rf "$T/ft"
+mkdir "$T/ft"
+(cd "$T/ft" && ../file_test 2> /dev/null > ../file_test.txt)
+tr -d '\r' < tests/file_test.out | cmp - "$T/file_test.txt"
+cb tests/libc_test.c "$T/libc_test" $L
+rm -rf "$T/lt"
+mkdir "$T/lt"
+(cd "$T/lt" && ../libc_test > ../libc_test.txt)
+tr -d '\r' < tests/libc_test.out | cmp - "$T/libc_test.txt"
 cb tests/longlong_test.c "$T/longlong_test"
 set +e
 "$T/longlong_test" > "$T/longlong_test.txt"; R=$?
 set -e
 [ "$R" = "42" ] || { echo "longlong_test: exit code $R, 42 wanted"; exit 1; }
 tr -d '\r' < tests/longlong_test.out | cmp - "$T/longlong_test.txt"
+cb tests/mix64_test.c "$T/mix64_test" $L > /dev/null
+set +e
+"$T/mix64_test" > "$T/mix64_test.txt"; R=$?
+set -e
+[ "$R" = "42" ] || { echo "mix64_test: exit code $R, 42 wanted"; exit 1; }
+tr -d '\r' < tests/mix64_test.out | cmp - "$T/mix64_test.txt"
+# float and double (the output of gcc on Linux; fp_libc_test with the printf, strtod and libm of the system)
+for p in double_test float_test fp_calls_test fp_layout_test fp_libc_test math_test; do
+    cb tests/$p.c "$T/$p" $L > /dev/null
+    set +e
+    "$T/$p" > "$T/$p.txt"; R=$?
+    set -e
+    [ "$R" = "42" ] || { echo "$p: exit code $R, 42 wanted"; exit 1; }
+    tr -d '\r' < tests/$p.out | cmp - "$T/$p.txt"
+done
+cb tests/longlong_calls_test.c "$T/longlong_calls_test" $L
+set +e
+"$T/longlong_calls_test" > "$T/longlong_calls_test.txt"; R=$?
+set -e
+[ "$R" = "42" ] || { echo "longlong_calls_test: exit code $R, 42 wanted"; exit 1; }
+tr -d '\r' < tests/longlong_calls_test.out | cmp - "$T/longlong_calls_test.txt"
 
 echo "4. the tests of the libraries, malloc_test.c and heap_test.c (lib/macos/malloc.c; 1 GB of heap): the text of"
 echo "   their line \"// output:\""

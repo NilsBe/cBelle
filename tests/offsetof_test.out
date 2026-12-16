@@ -1,0 +1,14 @@
+unsupported at 0, flags 0
+flag at 4, flags 1
+level at 10, flags 0
+last at 64, flags 2
+in.values[2] at 24, flags 0
+in 12, u 60, room 6
+name 5, in.count 14, in.values 16
+list[1] 44, list[1].values[1] 52
+u.b[3] 63, last 64, size 68
+inner: tag 0, count 2, values 4
+casts 4578
+read: 11 42 7
+&(p->f): 42 7
+kind: 1 2 0

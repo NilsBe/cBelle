@@ -1,0 +1,10 @@
+globals: 220 7 global
+array: loc 3
+nested: 175 28
+slots: 4321
+params: 336 324
+places: 53
+kinds: 25
+static: 3
+static global: 16 18
+functions: 394 395

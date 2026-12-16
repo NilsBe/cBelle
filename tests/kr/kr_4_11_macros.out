@@ -1,0 +1,11 @@
+max 7 9
+square 5 9
+swapped 7 3
+swapped 2.5 1.5
+a / b = 2
+max(a, b) * 2 = 14
+paste 11 22
+LIMIT 64
+x 2
+undef done, LIMIT 64
+[exit 0]

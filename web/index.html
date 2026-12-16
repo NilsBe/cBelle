@@ -117,13 +117,15 @@
     <pre id="output" aria-live="polite"></pre>
 </main>
 <footer>
-    The language is a subset of C (int, unsigned, char, short, structs and unions, pointers, pointers to functions, arrays of more
-    dimensions; no floating point; see the
+    The language is a subset of C (int, unsigned, char, short, enum, structs and unions with bit fields, pointers,
+    void *, pointers to functions, arrays of more dimensions, macros with parameters; float, double, long long and
+    &lt;math.h&gt; here and on x86, x64 and ARM64, not yet on ARM32 and the boards; see the
     <a href="https://github.com/NilsBe/cbelle" target="_blank" rel="noopener">repository of cBelle</a>).
-    <code>#include &lt;stdio.h&gt;</code> gives printf, putchar, getchar and puts as in C (also &lt;stdlib.h&gt;,
-    &lt;string.h&gt;, &lt;ctype.h&gt; ...); <code>#include "console.c"</code> gives print, println, print_int, put_char,
-    get_char, args, millis, files and exit, on every target with the library of its system; <code>#include
-    "malloc.c"</code> gives malloc and free. The example cbelle.c is the compiler itself: translated for a target, it gives the cbelle of that system.
+    <code>#include &lt;stdio.h&gt;</code> gives printf, scanf, putchar, getchar and puts as in C, and files with FILE,
+    fopen, fgets, fprintf and fclose (also &lt;stdlib.h&gt;, &lt;string.h&gt;, &lt;ctype.h&gt; ...); <code>#include
+    "console.c"</code> gives print, println, print_int, put_char, get_char, args, millis, files and exit, on every
+    target with the library of its system; <code>#include "malloc.c"</code> gives malloc and free. The example cbelle.c
+    is the compiler itself: translated for a target, it gives the cbelle of that system.
 </footer>
 <script type="module" src="app.mjs"></script>
 </body>

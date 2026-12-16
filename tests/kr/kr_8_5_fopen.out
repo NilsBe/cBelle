@@ -1,0 +1,8 @@
+bad mode: 1
+missing: 1
+This file is read through a buffer of sixteen bytes.
+Second line.
+66 characters, 2 lines, 4 full buffers, eof flag 1
+slot 0
+slot free again: 1
+[exit 0]

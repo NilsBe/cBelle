@@ -1,0 +1,14 @@
+ 1  6: short
+ 2 31: a somewhat longer line of text
+ 3  1: 
+ 4  9: last one
+lines 4, longest 31: a somewhat longer line of text
+<abc
+>
+<a line long>
+<er than ele>
+<ven
+>
+<end
+>
+[exit 0]
