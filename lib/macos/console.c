@@ -1,4 +1,5 @@
-// The console functions on macOS (--target macos-x64 and macos-arm64): those of Linux, over the libSystem
-// (/usr/lib/libSystem.B.dylib), with its numbers where they differ (#ifdef __APPLE__ there). A program takes them with
-// #include "console.c" and -I cBelle\lib\macos -I cBelle\lib.
-#include "../linux/console.c"
+// The functions of the console of macOS for a program: #include "console.c" (-I cBelle\lib\macos -I cBelle\lib).
+// console_core.c has them as con_print, con_millis ... (<stdio.h> takes that file alone), console_names.c gives them
+// their short names: print, millis ...
+#include "console_core.c"
+#include "console_names.c"

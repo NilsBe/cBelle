@@ -14,7 +14,7 @@ The file contains one record per line, starting with a record keyword:
 |---|---|
 | `asmonite-map 1` | format identifier and version |
 | `source cbelle.c` | primary source file name |
-| `file 1 lib/console.c` | included file path and its numeric ID |
+| `file 1 lib/console_core.c` | included file path and its numeric ID |
 | `func name start end line` | function name, start address, end address, and name line number |
 | `line address n` | address of first instruction on line `n` (preceded by `in 1` when line `n` is in file 1) |
 | `param func name place type` | parameter and its frame offset (relative to `ebp`; r7 on Thumb, a15 on Xtensa, s0 on RISC-V) |

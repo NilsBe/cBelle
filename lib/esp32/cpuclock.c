@@ -71,7 +71,7 @@ int cpu_clock(int c_mhz) {
         if (c_mhz != 80 && c_mhz != 160 && c_mhz != 240)
             return -1;
     }
-    millis();  // the cycles so far, at the clock they ran at
+    con_millis();  // the cycles so far, at the clock they ran at
     if (con_leave_low())
         c_now = 40;  // from below 1 MHz (cpu_clock_khz): at 40 MHz now
     if (c_mhz <= 40) {

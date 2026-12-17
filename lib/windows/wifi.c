@@ -370,7 +370,7 @@ void wl_arp_reply(char *wl_ip, char *wl_m) {
 // the waiting addresses in the ARP table of Windows (when wl_force, or 20 ms after the last look): each one found
 // as a reply frame (as long as the queue has room), the ones older than 3 seconds dropped
 void wl_arp_poll(int wl_force) {
-    int wl_now = millis();
+    int wl_now = con_millis();
     if (!wl_force && wl_now - wl_arp_last < 20)
         return;
     wl_arp_last = wl_now;
@@ -419,7 +419,7 @@ void wl_arp(char *wl_f) {
         wl_copy(wl_pend_ip + 4 * wl_npend, wl_ip, 4);
         wl_npend++;
     }
-    wl_pend_t[wl_i] = millis();
+    wl_pend_t[wl_i] = con_millis();
     int wl_before = wl_npend;
     wl_arp_poll(1);
     if (wl_npend < wl_before)
@@ -510,13 +510,13 @@ int wl_pop(char *wl_buf, int wl_max) {
 int wifi_recv(char *wl_buf, int wl_max, int wl_ms) {
     if (wifi_start() != 0)
         return 0;
-    int wl_t0 = millis();
+    int wl_t0 = con_millis();
     while (1) {
         if (wl_npend > 0)
             wl_arp_poll(0);
         if (wl_qcount > 0)
             return wl_pop(wl_buf, wl_max);
-        int wl_step = wl_ms - (millis() - wl_t0);
+        int wl_step = wl_ms - (con_millis() - wl_t0);
         if (wl_step < 0)
             wl_step = 0;
         if (wl_npend > 0 && wl_step > 20)
@@ -524,7 +524,7 @@ int wifi_recv(char *wl_buf, int wl_max, int wl_ms) {
         int wl_n = wl_udp_in(wl_buf, wl_max, wl_step);
         if (wl_n > 0)
             return wl_n;
-        if (millis() - wl_t0 >= wl_ms)
+        if (con_millis() - wl_t0 >= wl_ms)
             return 0;
     }
     return 0;
@@ -783,7 +783,7 @@ int wifi_done() {
 }
 
 int wifi_millis() {
-    return millis();
+    return con_millis();
 }
 
 int wifi_set_ip(char *wl_p) {

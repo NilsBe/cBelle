@@ -75,15 +75,15 @@ unsigned *wl_clkrst = (unsigned *)0x20587000;  // HP_SYS_CLKRST: SOC_CLK_SEL bit
 int wifi_start() {
     // the core from the crystal (cpu_clock below the CPLL): the radio needs the CPLL. wifi_up of the console takes the
     // core to 160 MHz first (as wlan on); else the radio would not find the network
-    if ((wl_clkrst[0] & 3) == 0 && console_version() >= 5) {
-        println("(the WiFi needs the PLL: the core runs at 160 MHz now)");
+    if ((wl_clkrst[0] & 3) == 0 && con_version() >= 5) {
+        con_println("(the WiFi needs the PLL: the core runs at 160 MHz now)");
         wl_up_text = wl_console_up();
         if (wl_up_text != (char *)0)
             return WIFI_E_FILES;
     }
     if (wl_svc[0] == 0x43565357 && wl_svc[1] >= 4)
         return 0;
-    if (console_version() < 5)
+    if (con_version() < 5)
         return WIFI_E_FILES;
     wl_up_text = wl_console_up();
     if (wl_up_text != (char *)0)
@@ -189,7 +189,7 @@ int wifi_summary() {
 
 // the milliseconds of the console (millis)
 int wifi_millis() {
-    return millis();
+    return con_millis();
 }
 
 // (the ESP32: the address of dhcp_run to the service; on the S31 the service gets it by DHCP itself); 0
@@ -341,7 +341,7 @@ const char *wifi_error_text(int wl_r) {
     if (wl_r == WIFI_E_FILES) {
         if (wl_up_text != (char *)0)
             return wl_up_text;
-        if (console_version() < 5)
+        if (con_version() < 5)
             return "the console of the board is older than wifi.c: Prepare Board in the Board Manager updates it";
         return "the WiFi service did not start (Prepare Board writes the WiFi package)";
     }
@@ -392,7 +392,7 @@ int wl_best_record() {
 unsigned wl_word(char *wl_p, int wl_i);
 unsigned wl_crc(unsigned wl_crc0, char *wl_p, int wl_n);
 unsigned wl_record(int wl_at) {
-    if (flash_read((unsigned)wl_at, wl_rec, 128) != 0)
+    if (con_flash_read((unsigned)wl_at, wl_rec, 128) != 0)
         return 0;
     if (wl_word(wl_rec, 0) != 0x314E5741)
         return 0;

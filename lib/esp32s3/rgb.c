@@ -40,7 +40,7 @@ void rgb_setup(int c_pin) {
 }
 
 // the colour 0xRRGGBB to the WS2812 at the pin (0 .. 48)
-void rgb(int c_pin, int c_colour) {
+void con_rgb(int c_pin, int c_colour) {
     if (c_pin < 0 || c_pin > 48)
         return;
     if (c_pin != rgb_pin_set)

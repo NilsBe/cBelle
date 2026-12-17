@@ -6,15 +6,15 @@
 char con_digits[12];
 
 // a text and a line end
-void println(const char *c_s) {
-    print(c_s);
-    print("\r\n");
+void con_println(const char *c_s) {
+    con_print(c_s);
+    con_print("\r\n");
 }
 
 // a number in decimal
-void print_int(int c_v) {
+void con_print_int(int c_v) {
     if (c_v < 0) {
-        put_char('-');
+        con_put_char('-');
         c_v = 0 - c_v;
     }
     char *c_p = con_digits + 11;
@@ -25,34 +25,34 @@ void print_int(int c_v) {
         c_v = (int)((unsigned)c_v / 10);
         if (c_v == 0) break;
     }
-    print(c_p);
+    con_print(c_p);
 }
 
 // a hex digit (0 .. 15)
-void put_hex(int c_d) {
-    if (c_d < 10) put_char('0' + c_d);
-    else put_char('A' + c_d - 10);
+void con_put_hex(int c_d) {
+    if (c_d < 10) con_put_char('0' + c_d);
+    else con_put_char('A' + c_d - 10);
 }
 
 // a byte as two hex digits
-void print_byte(int c_b) {
-    put_hex((c_b >> 4) & 15);
-    put_hex(c_b & 15);
+void con_print_byte(int c_b) {
+    con_put_hex((c_b >> 4) & 15);
+    con_put_hex(c_b & 15);
 }
 
 // the 6 bytes at c_p as a MAC: "02:12:34:56:78:9A"
-void print_mac(char *c_p) {
+void con_print_mac(char *c_p) {
     for (int c_i = 0; c_i < 6; c_i++) {
-        if (c_i > 0) put_char(':');
-        print_byte(c_p[c_i]);
+        if (c_i > 0) con_put_char(':');
+        con_print_byte(c_p[c_i]);
     }
 }
 
 // the 4 bytes at c_p as an IPv4 address: "192.168.43.17"
-void print_ip(char *c_p) {
+void con_print_ip(char *c_p) {
     for (int c_i = 0; c_i < 4; c_i++) {
-        if (c_i > 0) put_char('.');
-        print_int(c_p[c_i]);
+        if (c_i > 0) con_put_char('.');
+        con_print_int(c_p[c_i]);
     }
 }
 
@@ -80,8 +80,8 @@ char *con_program() {
     con_program_name[c_n] = 0;
     return con_program_name;
 #elif defined(__linux__) || defined(__APPLE__) || defined(__wasi__)
-    args();
-    return con_args;
+    con_args();
+    return con_arg_line;
 #else
     con_program_name[0] = 0;
     return con_program_name;
@@ -89,7 +89,7 @@ char *con_program() {
 }
 
 char **con_main_args(int *c_count) {
-    char *c_p = args();
+    char *c_p = con_args();
     int c_n = 0, c_k = 0;
     con_argv_list[0] = con_program();
     c_n = 1;

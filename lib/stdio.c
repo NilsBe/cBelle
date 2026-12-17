@@ -5,18 +5,18 @@
 
 // the next byte of the input, -1 (EOF) at its end
 int getchar() {
-    return get_char();
+    return con_get_char();
 }
 
 // the byte sd_c to the output; sd_c
 int putchar(int sd_c) {
-    put_char(sd_c);
+    con_put_char(sd_c);
     return sd_c;
 }
 
 // the text sd_s and a line end; not negative
 int puts(const char *sd_s) {
-    println(sd_s);
+    con_println(sd_s);
     return 0;
 }
 
@@ -70,7 +70,7 @@ void sd_drop(FILE *sd_f) {
 #ifdef CON_FILES
     int sd_left = sd_f->sd_len - sd_f->sd_at;
     if (sd_f->sd_back) sd_left++;
-    if (sd_left > 0) con_file_seek(sd_f->sd_handle, -sd_left, 1);
+    if (sd_left > 0) con_fd_seek(sd_f->sd_handle, -sd_left, 1);
 #endif
     sd_f->sd_at = 0;
     sd_f->sd_len = 0;
@@ -87,14 +87,14 @@ int sd_write(FILE *sd_f, const char *sd_s, int sd_n) {
 #ifdef CON_FILES
     int sd_h = 0;
     if (sd_i > 0)
-        sd_h = con_file_std(sd_i);
+        sd_h = con_fd_std(sd_i);
     else {
         sd_drop(sd_f);
         sd_h = sd_f->sd_handle;
-        if (sd_f->sd_how & 16) con_file_seek(sd_h, 0, 2);
+        if (sd_f->sd_how & 16) con_fd_seek(sd_h, 0, 2);
     }
     while (sd_done < sd_n) {
-        int sd_w = con_file_write(sd_h, sd_s + sd_done, sd_n - sd_done);
+        int sd_w = con_fd_write(sd_h, sd_s + sd_done, sd_n - sd_done);
         if (sd_w <= 0) {
             sd_f->sd_error = 1;
             break;
@@ -103,7 +103,7 @@ int sd_write(FILE *sd_f, const char *sd_s, int sd_n) {
     }
 #else
     while (sd_done < sd_n) {
-        put_char(sd_s[sd_done]);
+        con_put_char(sd_s[sd_done]);
         sd_done++;
     }
 #endif
@@ -115,7 +115,7 @@ int sd_fill(FILE *sd_f) {
     sd_f->sd_at = 0;
     sd_f->sd_len = 0;
 #ifdef CON_FILES
-    int sd_n = con_file_read(sd_f->sd_handle, sd_f->sd_buf, SD_BUF);
+    int sd_n = con_fd_read(sd_f->sd_handle, sd_f->sd_buf, SD_BUF);
     if (sd_n > 0) {
         sd_f->sd_len = sd_n;
         return 1;
@@ -165,7 +165,7 @@ FILE *fopen(const char *sd_name, const char *sd_mode) {
     for (int sd_i = 3; sd_i < SD_FILES; sd_i++) {
         FILE *sd_f = &sd_files[sd_i];
         if (sd_f->sd_how == 0) {
-            int sd_h = con_file_open(sd_name, sd_con);
+            int sd_h = con_fd_open(sd_name, sd_con);
             if (sd_h == -1) break;
             return sd_take(sd_f, sd_h, sd_how);
         }
@@ -206,7 +206,7 @@ int fclose(FILE *sd_f) {
     if (sd_f->sd_how == 0) return -1;
     sd_f->sd_how = 0;
 #ifdef CON_FILES
-    if (con_file_close(sd_f->sd_handle) != 0) return -1;
+    if (con_fd_close(sd_f->sd_handle) != 0) return -1;
 #endif
     return 0;
 }
@@ -226,7 +226,7 @@ int fgetc(FILE *sd_f) {
     }
     int sd_i = sd_std(sd_f);
     if (sd_i == 0) {
-        sd_c = get_char();
+        sd_c = con_get_char();
         if (sd_c < 0) sd_f->sd_eof = 1;
         return sd_c;
     }
@@ -286,7 +286,7 @@ size_t fread(void *sd_p, size_t sd_size, size_t sd_count, FILE *sd_f) {
 #ifdef CON_FILES
             else if (sd_want - sd_got >= SD_BUF) {
                 // much at once: past the buffer
-                sd_n = con_file_read(sd_f->sd_handle, sd_d + sd_got, sd_want - sd_got);
+                sd_n = con_fd_read(sd_f->sd_handle, sd_d + sd_got, sd_want - sd_got);
                 if (sd_n <= 0) {
                     if (sd_n < 0)
                         sd_f->sd_error = 1;
@@ -373,7 +373,7 @@ int fseek(FILE *sd_f, SD_LONG sd_offset, int sd_whence) {
     sd_f->sd_at = 0;
     sd_f->sd_len = 0;
     sd_f->sd_back = 0;
-    if (con_file_seek(sd_f->sd_handle, sd_offset, sd_whence) < 0) return -1;
+    if (con_fd_seek(sd_f->sd_handle, sd_offset, sd_whence) < 0) return -1;
     sd_f->sd_eof = 0;
     return 0;
 #else
@@ -385,7 +385,7 @@ int fseek(FILE *sd_f, SD_LONG sd_offset, int sd_whence) {
 SD_LONG ftell(FILE *sd_f) {
     if (sd_std(sd_f) >= 0 || sd_f->sd_how == 0) return -1;
 #ifdef CON_FILES
-    int sd_p = con_file_seek(sd_f->sd_handle, 0, 1);
+    int sd_p = con_fd_seek(sd_f->sd_handle, 0, 1);
     if (sd_p < 0) return -1;
     sd_p = sd_p - (sd_f->sd_len - sd_f->sd_at);
     if (sd_f->sd_back) sd_p--;

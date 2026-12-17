@@ -3,7 +3,7 @@
 // double, difftime (time.c). time gives -1 on the boards (they have
 // no clock of the day). A header of cBelle is read once.
 #include <stddef.h>
-#include "console.c"
+#include "console_core.c"
 #include "time.c"
 
 #define NULL 0

@@ -35,14 +35,14 @@
 void print_network() {
     int net_in = (wifi_status() & 1) != 0;
     if (net_in)
-        print("network: ");
+        con_print("network: ");
     else
-        print("connecting to ");
-    print(wifi_saved_name());
+        con_print("connecting to ");
+    con_print(wifi_saved_name());
     if (net_in)
-        println(" (connected)");
+        con_println(" (connected)");
     else
-        println("");
+        con_println("");
 }
 
 enum {

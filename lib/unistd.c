@@ -8,7 +8,7 @@
 // the handle of console.c for the descriptor un_fd
 int un_handle(int un_fd) {
 #ifdef CON_FILES
-    if (un_fd >= 0 && un_fd <= 2) return con_file_std(un_fd);
+    if (un_fd >= 0 && un_fd <= 2) return con_fd_std(un_fd);
 #endif
     return un_fd;
 }
@@ -27,12 +27,12 @@ int un_open(const char *un_name, int un_flags, ...) {
         un_how = un_how | 4;
     else if (un_flags & 0x40)
         un_how = un_how | 8;
-    int un_h = con_file_open(un_name, un_how);
+    int un_h = con_fd_open(un_name, un_how);
     if (un_h == -1) {
         errno = 2;
         return -1;
     }
-    if (un_flags & 0x400) con_file_seek(un_h, 0, 2);
+    if (un_flags & 0x400) con_fd_seek(un_h, 0, 2);
     return un_h;
 #else
     errno = 2;
@@ -43,7 +43,7 @@ int un_open(const char *un_name, int un_flags, ...) {
 // up to un_n bytes of un_fd into un_buf: how many came (0 at its end), -1 on an error
 int un_read(int un_fd, void *un_buf, int un_n) {
 #ifdef CON_FILES
-    int un_got = con_file_read(un_handle(un_fd), (char *)un_buf, un_n);
+    int un_got = con_fd_read(un_handle(un_fd), (char *)un_buf, un_n);
     if (un_got < 0) errno = 9;
     return un_got;
 #else
@@ -55,12 +55,12 @@ int un_read(int un_fd, void *un_buf, int un_n) {
 // the un_n bytes at un_buf into un_fd: how many went, -1 on an error
 int un_write(int un_fd, const void *un_buf, int un_n) {
 #ifdef CON_FILES
-    int un_went = con_file_write(un_handle(un_fd), (const char *)un_buf, un_n);
+    int un_went = con_fd_write(un_handle(un_fd), (const char *)un_buf, un_n);
     if (un_went < 0) errno = 9;
     return un_went;
 #else
     if (un_fd == 1 || un_fd == 2) {
-        for (int un_i = 0; un_i < un_n; un_i++) put_char(((const char *)un_buf)[un_i]);
+        for (int un_i = 0; un_i < un_n; un_i++) con_put_char(((const char *)un_buf)[un_i]);
         return un_n;
     }
     errno = 9;
@@ -72,7 +72,7 @@ int un_write(int un_fd, const void *un_buf, int un_n) {
 // new place, -1 on an error
 int un_lseek(int un_fd, int un_offset, int un_whence) {
 #ifdef CON_FILES
-    int un_place = con_file_seek(un_handle(un_fd), un_offset, un_whence);
+    int un_place = con_fd_seek(un_handle(un_fd), un_offset, un_whence);
     if (un_place < 0) errno = 29;
     return un_place;
 #else
@@ -85,7 +85,7 @@ int un_lseek(int un_fd, int un_offset, int un_whence) {
 int un_close(int un_fd) {
     if (un_fd >= 0 && un_fd <= 2) return 0;
 #ifdef CON_FILES
-    if (con_file_close(un_fd) == 0) return 0;
+    if (con_fd_close(un_fd) == 0) return 0;
 #endif
     errno = 9;
     return -1;
@@ -94,7 +94,7 @@ int un_close(int un_fd) {
 // a second descriptor of the file un_fd: -1 if there is none (WebAssembly has none)
 int un_dup(int un_fd) {
 #ifdef CON_FILES
-    int un_h = con_file_dup(un_handle(un_fd));
+    int un_h = con_fd_dup(un_handle(un_fd));
     if (un_h != -1) return un_h;
 #endif
     errno = 9;

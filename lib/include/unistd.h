@@ -2,7 +2,7 @@
 // the console of the target (unistd.c): on the PC and in WebAssembly; on the boards they give -1 (write to 1 and 2
 // goes to the console). The names are those of the functions un_read ... of unistd.c. A header of cBelle is read once.
 #include <stddef.h>
-#include "console.c"
+#include "console_core.c"
 #include "errno.c"
 #include "unistd.c"
 

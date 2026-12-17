@@ -1,5 +1,5 @@
 // printf, sprintf and snprintf, with vprintf, vsprintf and vsnprintf, for every target and the same text on each: on a
-// PC and on the boards the text goes out through print() and put_char() of console.c, so #include "console.c" comes
+// PC and on the boards the text goes out through con_print() and con_put_char() of console_core.c, which comes
 // first (fprintf of stdio.c through pf_out into a FILE). The conversions of C: %d %i %u %o %x %X %c %s %p %%, the flags
 // - + space # 0, a width and a precision (both also *), the sizes hh h l j z t (l: a long, an int in cBelle) and ll (a
 // long long) on x86, x64, ARM64 and WebAssembly; there also %f %F %e %E %g %G %a %A for a double, exactly as glibc
@@ -31,7 +31,7 @@ void pf_flush() {
     if (pf_out)
         pf_out(pf_buf, pf_used);
     else
-        print(pf_buf);
+        con_print(pf_buf);
     pf_used = 0;
 }
 
@@ -49,7 +49,7 @@ void pf_put(int pf_c) {
     }
     if (pf_c == 0 && !pf_out) {     // print() ends at a 0: this one goes alone
         pf_flush();
-        put_char(0);
+        con_put_char(0);
         return;
     }
     pf_buf[pf_used] = pf_c;

@@ -52,7 +52,8 @@ without a body pins it to that address:
 void put_char(int c);
 ```
 
-Each board defines its addresses in `lib/<board>/console.c`. A program includes them with `#include "console.c"` and
+Each board defines its addresses in `lib/<board>/console_core.c` (as `con_print`, `con_millis` ...). A program
+includes them with `#include "console.c"`, which adds the short names below, and
 `-I lib/<board> -I lib`. `lib/windows` and `lib/linux` expose matching functions so code in `examples/common` builds
 across targets: `print`, `println`, `print_int`, `put_char`, `get_char`, `millis`, `file_read`, `file_write`, `args`,
 `exit`, `gpio_output`, and `gpio_write`.

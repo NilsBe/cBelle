@@ -56,7 +56,7 @@ int cpu_clock(int c_mhz) {
         if (c_mhz != 80 && c_mhz != 160 && c_mhz != 240)
             return -1;
     }
-    millis();  // the cycles so far, at the clock they ran at
+    con_millis();  // the cycles so far, at the clock they ran at
     int c_old = 0;  // the LDO slaves now (MHz / 80; 0 at the crystal)
     if (c_now == 240)
         c_old = 3;

@@ -177,10 +177,14 @@ as on Windows.
   `raise`; a handler in the program works on Windows and `linux-x86` only for now, because elsewhere the libc passes the
   signal number in a register; `SIG_IGN` works everywhere), `ctype.h`, `stddef.h` (`size_t`, `NULL`, and `offsetof`, a
   constant through `__builtin_offsetof` as in gcc; `(size_t)&((T *)0)->field`, the form of older headers, is a constant
-  too), `stdbool.h` and `limits.h`. A header, and every file it includes, is read only once; a repeated include is
-  skipped, as include guards would do, and so is one of a file with `#pragma once`. Any other file of the program is
-  read again by a second `#include`, as in C (X macros: one list in an `enum` and in an array of strings). An `#include`
-  may stand inside `{ }`, but not in the body of a function (the map has one file per function).
+  too), `stdbool.h` and `limits.h`. The headers take the console as `con_print`, `con_millis`, `con_args` ...
+  (`lib/<target>/console_core.c`), so a program with only `<stdio.h>` may define its own `print`, `millis` or `args`,
+  as in C; `#include "console.c"` adds the short names as macros (`#define print con_print`, `lib/console_names.c`),
+  and the map and the debugger show the `con_` names. A header, and every file it includes, is read only once; a
+  repeated include is skipped, as include guards would do, and so is one of a file with `#pragma once`. Any other file
+  of the program is read again by a second `#include`, as in C (X macros: one list in an `enum` and in an array of
+  strings). An `#include` may stand inside `{ }`, but not in the body of a function (the map has one file per
+  function).
 - **Preprocessor lines** besides `#include`, `#define`, `#undef` and the conditionals: `#error text` stops with the
   text, `#warning text` reports it as a warning. An unknown `#pragma` is skipped with a warning (as gcc does with
   `-Wall`); `#pragma pack` is an error, since a `struct` would be laid out differently without it. An `#if` line may

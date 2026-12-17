@@ -55,7 +55,7 @@ int ftime(struct timeb *ti_b) {
 
 // the milliseconds the clock of console.c (millis) counts: only the difference of two says something
 clock_t clock() {
-    return millis();
+    return con_millis();
 }
 
 // the days from 1970-01-01 to the day ti_d of the month ti_m (1 to 12) of the year ti_y (the calendar of today)

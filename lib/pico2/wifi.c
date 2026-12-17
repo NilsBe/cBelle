@@ -46,7 +46,7 @@ enum {
 // the WiFi chip on (the first time: its firmware, about a second); 0 or the error
 char wl_mac6[8];
 int wifi_on() {
-    if (console_version() < 3)
+    if (con_version() < 3)
         return WIFI_E_CONSOLE;
     if ((wl_call(0, 0, 0, 0) & 2) != 0)
         return 0;
@@ -55,21 +55,21 @@ int wifi_on() {
 
 // the WiFi chip off; 0
 int wifi_off() {
-    if (console_version() < 3)
+    if (con_version() < 3)
         return WIFI_E_CONSOLE;
     return wl_call(2, 0, 0, 0);
 }
 
 // bit 0: the board is in the network; bit 1: the WiFi chip runs; bit 24: the console keeps them after the program
 int wifi_status() {
-    if (console_version() < 3)
+    if (con_version() < 3)
         return 0;
     return wl_call(0, 0, 0, 0);
 }
 
 // an Ethernet frame (destination, source, type, data; no FCS) of wl_n bytes through the WiFi chip; 0 or the error
 int wifi_send(char *wl_frame, int wl_n) {
-    if (console_version() < 3)
+    if (con_version() < 3)
         return WIFI_E_CONSOLE;
     return wl_call_p(3, wl_frame, wl_n, 0);
 }
@@ -77,14 +77,14 @@ int wifi_send(char *wl_frame, int wl_n) {
 // the next frame the WiFi chip received (up to wl_max bytes of it into wl_buf), waiting for one up to wl_ms
 // milliseconds; its length (it may be more than wl_max), 0 when none came
 int wifi_recv(char *wl_buf, int wl_max, int wl_ms) {
-    if (console_version() < 3)
+    if (con_version() < 3)
         return 0;
     return wl_call_p(4, wl_buf, wl_max, wl_ms);
 }
 
 // the MAC of the WiFi chip into the 6 bytes at wl_buf (the chip on when it is off); 0 or the error
 int wifi_mac(char *wl_buf) {
-    if (console_version() < 3)
+    if (con_version() < 3)
         return WIFI_E_CONSOLE;
     return wl_call_p(5, wl_buf, 0, 0);
 }
@@ -92,7 +92,7 @@ int wifi_mac(char *wl_buf) {
 // a scan of all channels (the WiFi chip on when it is off; some seconds): up to wl_max networks into wl_buf, WIFI_REC
 // bytes each, each BSSID once; the number found, or minus the error (console_version 4: wl_call 11)
 int wifi_scan(char *wl_buf, int wl_max) {
-    if (console_version() < 4)
+    if (con_version() < 4)
         return -WIFI_E_CONSOLE;
     int wl_r = wl_call_p(11, wl_buf, wl_max, 0);
     if (wl_r > wl_max)
@@ -104,7 +104,7 @@ int wifi_scan(char *wl_buf, int wl_max) {
 // each one; -1 when the console is older (console_version 5: wl_call 12; Prepare Board updates it) or the WiFi chip
 // is off (a board without it too)
 int wifi_pings() {
-    if (console_version() < 5 || wl_call(0, 0, 0, 0) == 0)
+    if (con_version() < 5 || wl_call(0, 0, 0, 0) == 0)
         return -1;
     return wl_call(12, 0, 0, 0);
 }
@@ -116,27 +116,27 @@ int wifi_done() {
 
 // the milliseconds of the console (millis)
 int wifi_millis() {
-    return millis();
+    return con_millis();
 }
 
 // waits wl_ms milliseconds (the frames that come meanwhile wait in the chip); 0
 int wifi_wait(int wl_ms) {
-    int wl_t0 = millis();
-    while (millis() - wl_t0 < wl_ms) { }
+    int wl_t0 = con_millis();
+    while (con_millis() - wl_t0 < wl_ms) { }
     return 0;
 }
 
 // the IPv4 address of the board (the 4 bytes at wl_p; zeros: none) to the console (dhcp_run of net.c calls
 // it); 0
 int wifi_set_ip(char *wl_p) {
-    if (console_version() < 3)
+    if (con_version() < 3)
         return -1;
     return wl_call_p(6, wl_p, 0, 0);
 }
 
 // the IPv4 address the console knows (the last wifi_set_ip) into the 4 bytes at wl_p: 1, 0 when there is none
 int wifi_get_ip(char *wl_p) {
-    if (console_version() < 3)
+    if (con_version() < 3)
         return 0;
     return wl_call_p(7, wl_p, 0, 0);
 }
@@ -145,7 +145,7 @@ int wifi_get_ip(char *wl_p) {
 // is in it (at once when it is already), else the error (wifi_error_text). The first time some seconds (the firmware,
 // the join)
 int wifi_connect_saved() {
-    if (console_version() < 3)
+    if (con_version() < 3)
         return WIFI_E_CONSOLE;
     return wl_call(1, 0, 0, 0);
 }
@@ -179,7 +179,7 @@ int wifi_board_name(char *wl_s) {
 
 // a password for telnet set (passwd set in the console)? 1, else 0
 int wifi_login_set() {
-    if (console_version() < 3)
+    if (con_version() < 3)
         return 0;
     return wl_call(9, 0, 0, 0);
 }
@@ -187,7 +187,7 @@ int wifi_login_set() {
 // the password wl_p (a 0 at its end) the one of passwd set? 1, else 0. The console makes its key as passwd does
 // (PBKDF2-SHA1 with the MAC of the board as its salt): about a second, a brake for one who tries many
 int wifi_login_check(char *wl_p) {
-    if (console_version() < 3)
+    if (con_version() < 3)
         return 0;
     return wl_call_p(10, wl_p, 0, 0);
 }

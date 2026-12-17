@@ -2,14 +2,27 @@
 // parentheses (*(++(p->buf)), (k)++, (x) = v), a typedef in a function (up to the end of its block, hiding one outside
 // it), sizeof of a string, a chain behind parentheses in sizeof (sizeof((tab)[0]) of a macro countof), a place behind
 // the value of a call (f(x)[i] = v, f(x)->field = v), a void * for a pointer to a function and back and a function
-// declared in a body (unsigned half(int n); as K&R 4.2 writes it, called above its definition). The output is
-// gaps_test.out, which gcc gives too (gcc -m32 -funsigned-char).
+// declared in a body (unsigned half(int n); as K&R 4.2 writes it, called above its definition), and the names of the
+// console (print, millis, args, put_char) as the program's own: <stdio.h> alone takes them as con_print ... (K&R 6.8
+// has a print of its own). The output is gaps_test.out, which gcc gives too (gcc -m32 -funsigned-char).
 #include <stdio.h>
 #include <string.h>
 
 #define countof(tab) (sizeof(tab) / sizeof((tab)[0]))
 
 typedef int number;
+
+// the names of the console, the program's own (without #include "console.c")
+int millis = 7;
+char *args = "own args";
+
+void print(char *what, int n) {
+    printf("%s %d\n", what, n);
+}
+
+int put_char(int c) {
+    return putchar(c);
+}
 
 struct reader {
     char *buf;
@@ -117,6 +130,10 @@ int main() {
     int (*keep)(int);
     keep = twice;
     printf("declared in the body: %d %d %d\n", half(9) * 10, keep(3), (int)scaled(4, 5));
+    print("own print, millis", millis);
+    printf("%s\n", args);
+    put_char('!');
+    put_char('\n');
     return 0;
 }
 
