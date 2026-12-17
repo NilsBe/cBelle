@@ -8,7 +8,9 @@
 // No header: the prototypes stand here (cBelle's lib/include has no math.h, and <stdio.h> of cBelle is its own printf
 // in C, not that of the system). The math functions come from msvcrt.dll on Windows and from libm.so.6 on Linux.
 // strtod writes a pointer of the system (8 bytes on 64 bits) through its second argument: it gets an array of two
-// pointers, the first one is the end (the pointers of cBelle have 32 bits, the program lies below 2 GB).
+// pointers, the first one holds the low 32 bits of the end. That is the pointer of cBelle where the program lies below
+// 2 GB, but not on macos-arm64 (a pointer there is an offset to the start of the program, which dyld puts anywhere
+// above 4 GB): so the end is taken relative to the one strtod gives for a string without a number (its start).
 //
 // The output is in two parts. Part 1 is the same with glibc and msvcrt.dll. Part 2 differs between them: msvcrt
 // writes an exponent with three digits (1e+006), rounds a decimal half away from zero (%.0f of 2.5 gives 3), fills
@@ -108,9 +110,12 @@ int main() {
 
     // strings to numbers
     char *end[2];
-    double v = strtod("  -12.5abc", end);
+    char *text = "  -12.5abc";
+    double v = strtod(text, end);
     show("strtod", v);
-    printf("strtod end: %s\n", end[0]);
+    char *after = end[0];
+    strtod(text + 7, end);                          // no number: the end is text + 7 itself, as the system sees it
+    printf("strtod end: %s\n", text + 7 + (after - end[0]));
     show("strtod 0.1", strtod("0.1", end));
     show("strtod 1e-310", strtod("1e-310", end));
     show("strtod 1.7976931348623157e308", strtod("1.7976931348623157e308", end));
