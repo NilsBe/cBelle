@@ -4,11 +4,15 @@
 // the value of a call (f(x)[i] = v, f(x)->field = v), a void * for a pointer to a function and back and a function
 // declared in a body (unsigned half(int n); as K&R 4.2 writes it, called above its definition), and the names of the
 // console (print, millis, args, put_char) as the program's own: <stdio.h> alone takes them as con_print ... (K&R 6.8
-// has a print of its own). The output is gaps_test.out, which gcc gives too (gcc -m32 -funsigned-char).
+// has a print of its own), and __cbelle_wide and __cbelle_float of the library in a condition with more in it (a 0 or
+// a 1 as any other; cbelle crashed on it before). The output is gaps_test.out, which gcc gives too (gcc -m32
+// -funsigned-char).
 #include <stdio.h>
 #include <string.h>
 
 #define countof(tab) (sizeof(tab) / sizeof((tab)[0]))
+
+int gate_and(int x);
 
 typedef int number;
 
@@ -130,6 +134,7 @@ int main() {
     int (*keep)(int);
     keep = twice;
     printf("declared in the body: %d %d %d\n", half(9) * 10, keep(3), (int)scaled(4, 5));
+    printf("gate %d\n", gate_and(4));
     print("own print, millis", millis);
     printf("%s\n", args);
     put_char('!');
@@ -144,3 +149,16 @@ unsigned half(int n) {
 unsigned scaled(int n, int by) {
     return n * by;
 }
+
+// (the last function: cbelle skipped from inside the condition to the end of the file and beyond)
+#ifdef __CBELLE__
+int gate_and(int x) {
+    if (__cbelle_wide && x && 0)
+        return 9;
+    return x + (__cbelle_float && 0);
+}
+#else
+int gate_and(int x) {
+    return x;
+}
+#endif

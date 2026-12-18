@@ -10795,9 +10795,11 @@ int program_float = 1;
 // if (__cbelle_wide) is left out (statement), and what only it calls (printf's %lld: pf_digits64 on x86 and wasm).
 int program_wide = 1;
 
-// token k is __cbelle_float in a program without floating point or __cbelle_wide in one without long long: the
-// statement behind its if has no code
+// token k is __cbelle_float in a program without floating point or __cbelle_wide in one without long long, alone
+// in the condition of an if (if (__cbelle_wide) ...): the statement behind it has no code. Anywhere else (if
+// (__cbelle_wide && x), n = __cbelle_float) it is a 0 as any other.
 int gate_off(int k) {
+    if (!tok_is(k - 2, "if") || !tok_is(k - 1, "(") || !tok_is(k + 1, ")")) return 0;
     return (!program_float && tok_is(k, "__cbelle_float")) || (!program_wide && tok_is(k, "__cbelle_wide"));
 }
 
@@ -10849,7 +10851,7 @@ int type_words_in_body(int k) {
                 typedef_count = typedefs;
                 return n;
             }
-        } else if (gate_off(k) && tok_is(k + 1, ")")) {
+        } else if (gate_off(k)) {
             // the statement behind if (__cbelle_float) has no code in a program without floating point, the one
             // behind if (__cbelle_wide) none in a program without long long (statement)
             k = behind_simple_statement(k + 2) - 1;
@@ -14939,7 +14941,7 @@ void statement() {
     if (!is_word("case") && !is_word("default")) mark_line(toks[token].line);
     if (is_op("{")) block();
     else if (is_op(";")) token++;
-    else if (is_word("if") && gate_off(token + 2) && tok_is(token + 3, ")")) {
+    else if (is_word("if") && gate_off(token + 2)) {
         // if (__cbelle_float) f(x); in a program without floating point, if (__cbelle_wide) in one without long long:
         // no code (mark_reached left it out)
         token = behind_simple_statement(token + 4);
