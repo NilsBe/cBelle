@@ -38,3 +38,19 @@ fib 20 6765
 big_sum 2427
 bb.v[39] 117
 big_make 1644
+(*p).tag 122
+(*p).h -600
+(*p).low 5
+(*p).high 31
+(*p).arr[2] 42
+(*p).m.b -7
+((*p).m).d 100
+(*p).n 17
+(boxes[2]).n 99
+(*(boxes + 2)).arr[1] 3
+(local).n 12
+(make(7, 8)).y 8
+(*p).m.a 100
+(boxes[0]).m.a 100
+box_sum 119
+boxes[0].n 1

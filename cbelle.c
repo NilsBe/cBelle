@@ -4819,8 +4819,9 @@ int func_params(int ret) {
         int t = parse_type(0);
         if (toks[token].kind == TK_NAME) expect_name();
         if (is_op("[")) {
-            // int a[]: a pointer
+            // int a[]: a pointer; struct key tab[]: a pointer to the struct
             if (t == TY_U8) t = TY_PCHAR;
+            else if (is_struct_val(t)) t = struct_ptr(struct_of(t));
             else t = array_type(t);
             if (t == 0) err_here("an array parameter holds int, unsigned, char, short, long long or pointers");
             while (is_op("[")) {
@@ -5496,8 +5497,10 @@ int parse_params() {
         param_total++;
         if (toks[token].kind == TK_NAME) expect_name();
         if (is_op("[")) {
-            // int a[], int m[][4], int m[3][4]: a pointer to the first element (the body reads the sizes)
+            // int a[], int m[][4], int m[3][4]: a pointer to the first element (the body reads the sizes); struct
+            // key tab[]: a pointer to the struct (K&R 6.3)
             if (t == TY_U8) t = TY_PCHAR;
+            else if (is_struct_val(t)) t = struct_ptr(struct_of(t));
             else t = array_type(t);
             if (t == 0) err_here("an array parameter holds int, unsigned, char, short, long long or pointers");
             param_types[param_total - 1] = t;
@@ -11003,6 +11006,7 @@ int closing_end(int i);
 int assign_op_at(int k);
 int assignment(int as_value, int pre_op);
 void struct_operand(int want, int k);
+int struct_address();
 
 // x86 and x64: op with the variable in memory, reg in the ModRM byte (the register, or the /r of an operation): the
 // local l (from 0), else the global s ([g], x64: [rip + g])
@@ -12419,6 +12423,15 @@ int postfix(int k, int t, int keep) {
 // the chain goes on from it as from the value of a call (keep as in postfix). The type.
 int paren_postfix(int keep) {
     int k = token, shut = 0;
+    if (is_op_at(closing_end(token), ".")) {
+        // (*pp).x, (r.pt1).x, (a[i]).f, (f()).f: a struct in parentheses and a field behind it (K&R 6.2); its address
+        // into eax, the chain goes on from it as from a global struct
+        token++;
+        int t = struct_address();
+        expect(")");
+        if (!is_struct_val(t)) err_here(". stands behind a struct: (*p).field, (g.s).field");
+        return postfix(k, t, keep);
+    }
     if (keep && is_op_at(token + 1, "(")) shut = closing_end(token) - 1;
     if (shut > 0 && place_end(token + 1) == shut && closing_end(token + 1) < shut &&
         !is_op_at(shut + 1, "[") && !is_op_at(shut + 1, ".") && !is_op_at(shut + 1, "->")) {
@@ -12514,9 +12527,9 @@ int primary() {
 
 int dereference();
 
-// a struct as a value where C copies it (the right side of =, B6): of type want (place k names the left side, for a
-// message), its address into eax: a variable, an element, *p, a value in parentheses
-void struct_operand(int want, int k) {
+// a struct where C takes it whole (the right side of =, B6; (*p).f): its address into eax: a variable, an element, *p,
+// p->s, f(), a value in parentheses. Its type (not a struct: its value in eax).
+int struct_address() {
     int t = 0;
     struct_place_ok = 1;
     if (is_op("*")) t = dereference();
@@ -12539,6 +12552,13 @@ void struct_operand(int want, int k) {
         emit_element_load(chain_size);
         chain_size = 0;
     }
+    return t;
+}
+
+// a struct as a value where C copies it: of type want (place k names the left side, for a message), its address
+// into eax
+void struct_operand(int want, int k) {
+    int t = struct_address();
     if (t != want) {
         msg_token_start(k);
         msg_str(": ");
@@ -14049,8 +14069,8 @@ int assignment(int as_value, int pre_op) {
     }
     k = token;
     place_parens = parens;
-    if (is_op("*") || (is_op("(") && tok_is(token + 1, "*"))) {
-        // *p, (*p): as p[0]
+    if (is_op("*") || (is_op("(") && tok_is(token + 1, "*") && !is_op_at(closing_end(token), "."))) {
+        // *p, (*p): as p[0] ((*p).f: below, as (p + 1)->f)
         int paren = is_op("(");
         if (paren) token++;
         struct_place_ok = 1;

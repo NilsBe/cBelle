@@ -1,7 +1,8 @@
 // cBelle: a struct as a value and union (plan_sprache.md B6) on every target, with the console functions all have:
 // a = b of locals, globals, elements and through pointers, struct p y = x, structs of chars and shorts (on an odd
-// place in an array), a large struct, union. Each line is a check; gcc -m32 -funsigned-char -fwrapv prints the same
-// lines (struct_value_test.out).
+// place in an array), a large struct, union; a struct in parentheses with a field behind it ((*p).x, (r.in).c, (f()).x,
+// K&R 6.2) and an array parameter of structs (struct point tab[], K&R 6.3). Each line is a check; gcc -m32
+// -funsigned-char -fwrapv prints the same lines (struct_value_test.out).
 #include "console.c"
 
 void show(char *tag, int a) {
@@ -98,6 +99,68 @@ struct point fib_pair(int n) {
         return make(0, 1);
     struct point p = fib_pair(n - 1);
     return make(p.y, p.x + p.y);
+}
+
+// (e).field: e a struct in parentheses, as K&R writes (*pp).x (K&R 6.2)
+struct box {
+    char tag;
+    short h;
+    unsigned low : 3;
+    unsigned high : 5;
+    int arr[4];
+    struct mixed m;
+    int n;
+};
+
+struct box boxes[3];
+
+int box_sum(struct box tab[], int count) {
+    int s = 0;
+    for (int i = 0; i < count; i++)
+        s += tab[i].n + (tab[i]).arr[1];
+    tab[0].n = 1;
+    return s;
+}
+
+void parens() {
+    struct box *p = &boxes[1];
+    struct box local;
+    (*p).tag = 'z';
+    (*p).h = -300;
+    (*p).h *= 2;
+    (*p).low = 5;
+    (*p).high = 31;
+    (*p).arr[2] = 40;
+    (*p).m.b = -7;
+    (*p).m.d = 'd';
+    (*p).n = 10;
+    (*p).n += 5;
+    (*p).n++;
+    ++(*p).n;
+    int *ip = &(*p).arr[2];
+    *ip += 2;
+    show("(*p).tag", (*p).tag);
+    show("(*p).h", (*p).h);
+    show("(*p).low", (*p).low);
+    show("(*p).high", (*p).high);
+    show("(*p).arr[2]", (*p).arr[2]);
+    show("(*p).m.b", (*p).m.b);
+    show("((*p).m).d", ((*p).m).d);
+    show("(*p).n", (*p).n);
+    (*(boxes + 2)).n = 99;
+    (boxes[2]).arr[1] = 3;
+    show("(boxes[2]).n", (boxes[2]).n);
+    show("(*(boxes + 2)).arr[1]", (*(boxes + 2)).arr[1]);
+    local.n = 4;
+    (local).n *= 3;
+    show("(local).n", (local).n);
+    show("(make(7, 8)).y", (make(7, 8)).y);
+    (*p).m = swap_ends((*p).m, 1);
+    show("(*p).m.a", (*p).m.a);
+    (boxes[0]).m = (*p).m;
+    show("(boxes[0]).m.a", (boxes[0]).m.a);
+    show("box_sum", box_sum(boxes, 3));
+    show("boxes[0].n", boxes[0].n);
 }
 
 int main() {
@@ -202,5 +265,6 @@ int main() {
     show("bb.v[39]", bb.v[39]);
     show("big_make", big_sum(0, big_make(2), 0));
     make(1, 2);
+    parens();
     return 0;
 }

@@ -35,7 +35,8 @@ as on Windows.
   has 3), so it matches system structures such as `sockaddr_in`. `struct` variables (`struct node g;`) and `struct`
   arrays (`struct node nodes[10];`) exist at file scope and as locals, on every target; a `struct` is also passed and
   returned by value. Member access uses `g.value`, `nodes[i].name[j]`, `p->next->value`, or `p[i].value`, also behind a
-  call or parentheses (`f()->value`, `(p + 1)->value`, `(p + 1)[i]`), including on the left-hand side of `=`. `&g`,
+  call or parentheses (`f()->value`, `(p + 1)->value`, `(p + 1)[i]`, `(*p).value`, `(r.pt1).x`), including on the
+  left-hand side of `=`; a parameter `struct key tab[]` is a pointer, as `struct key *tab`. `&g`,
   `&nodes[i]`, `&p->value`, and `&text[i]` take addresses, and `sizeof(struct node)` yields a constant byte size. Board
   registers can use a `struct` pointer such as `struct uart *u = (struct uart *)0x60000000;`.
 - **`long`** (also `long int`, `unsigned long`, and the suffixes `L` and `UL`) is an `int` or `unsigned` on the
