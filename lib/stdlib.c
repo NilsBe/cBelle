@@ -76,13 +76,8 @@ void qsort(void *sl_base, unsigned sl_n, unsigned sl_size, int (*sl_cmp)(const v
     }
 }
 
-// strtol, strtoul and atol give a long: an int where long would have 64 bits (Linux and macOS of 64 bits: cbelle has
-// long only where it has 32)
-#if !defined(_WIN32) && (defined(__x86_64__) || defined(__aarch64__))
-#define SL_LONG int
-#else
+// strtol and atol give a long (64 bits on Linux and macOS of 64 bits, their value is one of 32 bits there too)
 #define SL_LONG long
-#endif
 
 // the number at the start of sl_s in the base sl_base (2 to 36; 0: 0x... sixteen, 0... eight, else ten), spaces
 // first, a sign; *sl_end (if it is not NULL) the first byte behind it, sl_s without digits. Its value as unsigned and

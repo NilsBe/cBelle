@@ -39,7 +39,7 @@ int main() {
     printf("100%%\n");
     printf("[%08x] [%#010x] [%-#8x] [%.4x]\n", 0xbeef, 0xbeef, 0xbeef, 0xbe);
     printf("%hhd %hhu %hd %hu\n", 200, 300, 40000, 70000);
-    printf("%ld %lu %lx %zd %zu\n", 5, 6, 255, 7, 8);
+    printf("%ld %lu %lx %zd %zu\n", 5L, 6UL, 255UL, 7, 8);
     printf("[%p] [%10p] [%-10p]\n", (char *)0x1234, (char *)0xab, (char *)0xcd);
     char *none = 0;
     printf("[%p]\n", none);

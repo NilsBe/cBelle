@@ -284,6 +284,14 @@ for %%t in (windows-x86 windows-x64) do (
     if errorlevel 43 (echo mix64_test for %%t: exit code not 42 & goto failed)
     powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\mix64_%%t.txt') @(Get-Content 'tests\mix64_test.out')) { exit 1 }" || (echo mix64_test for %%t: not mix64_test.out & goto failed)
 )
+echo 10a2b. long_test.c (long as in C: 32 bits on Windows, 64 on Linux and macOS of 64 bits): long_test.out and exit code 42 on Windows (x86, x64)
+for %%t in (windows-x86 windows-x64) do (
+    bin\cbelle.exe tests\long_test.c "%T%\long_%%t.exe" --target %%t -I lib\windows -I lib || goto failed
+    "%T%\long_%%t.exe" > "%T%\long_%%t.txt"
+    if not errorlevel 42 (echo long_test for %%t: exit code not 42 & goto failed)
+    if errorlevel 43 (echo long_test for %%t: exit code not 42 & goto failed)
+    powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\long_%%t.txt') @(Get-Content 'tests\long_test.out')) { exit 1 }" || (echo long_test for %%t: not long_test.out & goto failed)
+)
 echo 10a3. float and double: double_test.c, float_test.c, fp_calls_test.c (their warnings in .warnings), fp_layout_test.c, fp_libc_test.c (printf, sprintf, strtod, atof, sqrt ... of msvcrt.dll: fp_libc_test.msvcrt.out) printf_float_test.c (%%f %%e %%g %%a of lib/printf.c, strtod of lib/strtod.c) math_test.c (^<math.h^>) and signal_test.c (^<signal.h^>, a handler of the program): the output of gcc and exit code 42 on Windows (x86, x64)
 for %%t in (windows-x86 windows-x64) do (
     for %%p in (double_test float_test fp_calls_test) do (
@@ -356,7 +364,7 @@ if not exist ..\examples\common\hello.c (echo   not in the repository of Asmonit
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\run_examples.ps1 "%CD%\bin\cbelle.exe" "%CD%\lib" "%T%" || goto failed
 :no_asmonite_examples
 
-echo 12. windows-arm64: test.c, imports.c, unsigned.c, struct_test.c, stage_a_test.c, locals_test.c, assign_test.c, values_test.c, static_test.c, if_test.c, goto_test.c, misc_test.c, va_test.c, printf_test.c, headers_test.c, pointers_test.c, short_test.c, fields_test.c, small_test.c, matrix_test.c, funcptr_test.c, struct_value_test.c, void_test.c, macro_test.c, struct_init_test.c, nested_test.c, small_c_test.c, schar_test.c, typedef_array_test.c, struct_place_test.c, bits_test.c, offsetof_test.c, gaps_test.c, scope_test.c, setjmp_test.c, pp_test.c, board_test.c, console_test.c, longlong_test.c, longlong_calls_test.c, mix64_test.c, double_test.c, float_test.c, fp_calls_test.c, fp_layout_test.c, fp_libc_test.c, printf_float_test.c, math_test.c in the A64 emulator (a64_emu.py), each as on Windows; callback.c and window.c translated (Windows calls back: on an ARM computer)
+echo 12. windows-arm64: test.c, imports.c, unsigned.c, struct_test.c, stage_a_test.c, locals_test.c, assign_test.c, values_test.c, static_test.c, if_test.c, goto_test.c, misc_test.c, va_test.c, printf_test.c, headers_test.c, pointers_test.c, short_test.c, fields_test.c, small_test.c, matrix_test.c, funcptr_test.c, struct_value_test.c, void_test.c, macro_test.c, struct_init_test.c, nested_test.c, small_c_test.c, schar_test.c, typedef_array_test.c, struct_place_test.c, bits_test.c, offsetof_test.c, gaps_test.c, scope_test.c, setjmp_test.c, pp_test.c, board_test.c, console_test.c, longlong_test.c, longlong_calls_test.c, mix64_test.c, long_test.c, double_test.c, float_test.c, fp_calls_test.c, fp_layout_test.c, fp_libc_test.c, printf_float_test.c, math_test.c in the A64 emulator (a64_emu.py), each as on Windows; callback.c and window.c translated (Windows calls back: on an ARM computer)
 bin\cbelle.exe tests\callback.c "%T%\callback_arm64.exe" --target windows-arm64 || goto failed
 bin\cbelle.exe %EXW%\window.c "%T%\window_arm64.exe" --target windows-arm64 || goto failed
 bin\cbelle.exe tests\windows_test.c "%T%\windows_test_arm64.exe" --target windows-arm64 -I lib\windows -I lib || goto failed
@@ -384,6 +392,10 @@ bin\cbelle.exe tests\mix64_test.c "%T%\mix64_test_arm64.exe" --target windows-ar
 python tools\a64_emu.py "%T%\mix64_test_arm64.exe" > "%T%\mix64_test_arm64.txt"
 if not "%ERRORLEVEL%"=="42" (echo tests\mix64_test.c for ARM64: exit code %ERRORLEVEL%, 42 wanted & goto failed)
 powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\mix64_test_arm64.txt') @(Get-Content 'tests\mix64_test.out')) { exit 1 }" || (echo tests\mix64_test.c for ARM64: the output is not mix64_test.out & goto failed)
+bin\cbelle.exe tests\long_test.c "%T%\long_test_arm64.exe" --target windows-arm64 -I lib\windows -I lib || goto failed
+python tools\a64_emu.py "%T%\long_test_arm64.exe" > "%T%\long_test_arm64.txt"
+if not "%ERRORLEVEL%"=="42" (echo tests\long_test.c for ARM64: exit code %ERRORLEVEL%, 42 wanted & goto failed)
+powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\long_test_arm64.txt') @(Get-Content 'tests\long_test.out')) { exit 1 }" || (echo tests\long_test.c for ARM64: the output is not long_test.out & goto failed)
 bin\cbelle.exe tests\longlong_calls_test.c "%T%\longlong_calls_test_arm64.exe" --target windows-arm64 -I lib\windows -I lib || goto failed
 python tools\a64_emu.py "%T%\longlong_calls_test_arm64.exe" > "%T%\longlong_calls_test_arm64.txt"
 if not "%ERRORLEVEL%"=="42" (echo tests\longlong_calls_test.c for ARM64: exit code %ERRORLEVEL%, 42 wanted & goto failed)
@@ -593,7 +605,7 @@ node tests\wasm_run.mjs "%T%\argv_test.wasm" one two three > "%T%\argv_test_wasm
 if not "%ERRORLEVEL%"=="3" (echo argv_test.wasm: exit code %ERRORLEVEL%, 3 wanted & goto failed)
 powershell -NoProfile -Command "if (Compare-Object @(Get-Content '%T%\argv_test_wasm.txt') @(Get-Content 'tests\argv_test.out')) { exit 1 }" || (echo argv_test.wasm: not argv_test.out & goto failed)
 rem long long (the pair $a and $hi, i64 for each operation), float and double (f32, f64) and math.h (math_wasm.c) on wasm: the output of gcc, exit code 42
-for %%p in (longlong_test longlong_calls_test mix64_test double_test float_test fp_calls_test fp_layout_test printf_float_test math_test) do (
+for %%p in (longlong_test longlong_calls_test mix64_test long_test double_test float_test fp_calls_test fp_layout_test printf_float_test math_test) do (
     bin\cbelle.exe tests\%%p.c "%T%\%%p.wasm" --target wasm32-wasi -I lib\wasi -I lib 2> nul || goto failed
     node tests\wasm_run.mjs "%T%\%%p.wasm" > "%T%\%%p_wasm.txt"
     if errorlevel 43 (echo %%p.wasm: exit code not 42 & goto failed)

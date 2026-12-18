@@ -58,7 +58,8 @@
 //                and a cast ((char)x, (short)x, (unsigned short)x); in a word with zeros above (&c a char * to its
 //                byte, &s a short *); without a value 0; sizeof(c) 1, sizeof(s) 2
 //   long         an int (unsigned long an unsigned) where C gives it 32 bits: Windows, the targets of 32 bits, the
-//                boards, wasm; an error on linux-x64, linux-arm64 and macOS, where C gives it 64 bits
+//                boards, wasm; a long long (unsigned long long) on linux-x64, linux-arm64 and macOS, where C gives
+//                it 64 bits (__LP64__)
 //   top level    enum { A = 1, B };  enum color { RED } c; (an enum is an int)  int x = 5;  char *p;  int a[10];
 //                unsigned u[4];  char text[80];  unsigned *sio = (unsigned *)0xD0000000; (an address with a cast: the
 //                registers of a board)
@@ -1411,6 +1412,11 @@ int elf64() {
 // body from the libSystem
 int macos() {
     return target == TARGET_MACOS_X64 || target == TARGET_MACOS_ARM64;
+}
+
+// long has 64 bits (LP64, as gcc and clang give it): linux-x64, linux-arm64, macOS; there it is a long long
+int lp64() {
+    return elf64() || macos();
 }
 
 // a system with a libc (Linux, macOS): the functions without a body from it, called as its ABI wants, exit at the end
@@ -2843,18 +2849,17 @@ int lex_number(int i, int line) {
         }
     }
     if (j != end) fail(line, "a letter right behind a number");
-    // LL, ULL: long long, unsigned long long; L, UL: long, an int or an unsigned where it has 32 bits
-    int w = 0;
+    // LL, ULL: long long, unsigned long long; L, UL: long, an int or an unsigned where it has 32 bits, a long long
+    // or an unsigned long long where it has 64 (lp64)
+    int w = 0, suffix = ells;
+    if (ells == 1 && lp64()) ells = 2;
     if (ells == 2) {
         if (!wide_target())
             fail(line, "LL: long long is on x86, x64, ARM64 and WebAssembly (not yet on ARM32 and the boards)");
         w = 1;
         if (u) w = 2;
     }
-    if (ells == 1 && (elf64() || macos()))
-        fail(line, "L: long has 64 bits on Linux and macOS of 64 bits, cbelle has it only where it has 32 (LL: long "
-                   "long)");
-    j = end + u + ells;
+    j = end + u + suffix;
     if (u && high != 0) w = 2;
     if (u && w == 0) {
         add_tok(TK_NUMBER, line, v, 1, 0);
@@ -3287,6 +3292,7 @@ int predefined(char *s, int n) {
     if (name_is(s, n, "_WIN64")) return windows() && (x64() || arm64());
     if (name_is(s, n, "__linux__")) return elf();
     if (name_is(s, n, "__APPLE__") || name_is(s, n, "__MACH__")) return macos();
+    if (name_is(s, n, "__LP64__") || name_is(s, n, "_LP64")) return lp64();
     if (name_is(s, n, "__i386__")) return target == TARGET_WINDOWS || target == TARGET_LINUX_X86;
     if (name_is(s, n, "__x86_64__")) return x64();
     if (name_is(s, n, "__aarch64__")) return arm64();
@@ -4697,11 +4703,17 @@ int struct_ahead() {
 
 // "long long" at token (also "long long int"), signed (TY_I64) or behind "unsigned" (TY_U64). long alone (also "long
 // int") is an int (TY_I32, TY_U32) where C gives it 32 bits: Windows, the targets of 32 bits, the boards, wasm; on
-// linux-x64, linux-arm64 and macOS C gives it 64 bits, there it is an error (same results as gcc on every target).
+// linux-x64, linux-arm64 and macOS C gives it 64 bits, there it is a long long (lp64; same results as gcc on every
+// target).
 // float and double: on the targets of long long (x86, x64, ARM64), in the FPU there
 void float_target_check() {
     if (!float_target())
         err_here("float and double are on x86, x64, ARM64 and WebAssembly (not yet on ARM32 and the boards)");
+}
+
+// the word long at k alone (not long long, long double) where it has 64 bits (lp64)
+int lone_wide_long(int k) {
+    return lp64() && tok_is(k, "long") && !tok_is(k + 1, "long") && !tok_is(k - 1, "long") && !tok_is(k + 1, "double");
 }
 
 int parse_long(int sign) {
@@ -4712,10 +4724,7 @@ int parse_long(int sign) {
         token += 2;
         return TY_F64;
     }
-    if (!tok_is(token + 1, "long")) {
-        if (elf64() || macos())
-            err_here("long has 64 bits on Linux and macOS of 64 bits, cbelle has it only where it has 32: write int "
-                     "(32 bits) or long long (64 bits)");
+    if (!tok_is(token + 1, "long") && !lp64()) {
         token++;
         if (is_word("int")) token++;
         if (sign) return TY_I32;
@@ -4723,7 +4732,8 @@ int parse_long(int sign) {
     }
     if (!wide_target())
         err_here("long long is on x86, x64, ARM64 and WebAssembly (not yet on ARM32 and the boards)");
-    token += 2;
+    token++;
+    if (is_word("long")) token++;
     if (is_word("int")) token++;
     if (sign) return TY_I64;
     return TY_U64;
@@ -5268,6 +5278,26 @@ int float_ahead() {
     return 0;
 }
 
+// a number of 64 bits in the constant from token on (as float_ahead)
+int wide_ahead() {
+    int depth = 0;
+    for (int k = token; toks[k].kind != TK_EOF; k++) {
+        if (toks[k].kind == TK_NUMBER && toks[k].wide) return 1;
+        if (toks[k].kind != TK_OP) continue;
+        if (token_in(k, "( [ { ")) depth++;
+        else if (token_in(k, ") ] } ")) {
+            if (depth == 0) return 0;
+            depth--;
+        } else if (depth == 0 && token_in(k, ", ; : ")) return 0;
+    }
+    return 0;
+}
+
+// a number at k with the end of the constant behind it (a , ; or a closing bracket)
+int number_alone(int k) {
+    return toks[k].kind == TK_NUMBER && toks[k + 1].kind == TK_OP && token_in(k + 1, ", ; ) ] } ");
+}
+
 // the constant converted to type t (a number type), as C converts it
 void cv_convert(int t) {
     unsigned h = cv_hi, l = cv_lo;
@@ -5373,13 +5403,91 @@ void cv_primary() {
     cv_type = TY_I32;
 }
 
+// a * b of 32 bits each: the 64 bits of the product into cv_hi:cv_lo (in halves of 16 bits)
+void cv_mul32(unsigned a, unsigned b) {
+    unsigned a0 = a & 0xFFFF, a1 = a >> 16, b0 = b & 0xFFFF, b1 = b >> 16;
+    unsigned p00 = a0 * b0, p01 = a0 * b1, p10 = a1 * b0;
+    unsigned mid = (p00 >> 16) + (p01 & 0xFFFF) + (p10 & 0xFFFF);
+    cv_lo = (mid << 16) | (p00 & 0xFFFF);
+    cv_hi = a1 * b1 + (p01 >> 16) + (p10 >> 16) + (mid >> 16);
+}
+
+// nh:nl / dh:dl, both unsigned of 64 bits (dh:dl not 0): the quotient into cv_hi:cv_lo, bit by bit
+void cv_div64(unsigned nh, unsigned nl, unsigned dh, unsigned dl) {
+    unsigned rh = 0, rl = 0;
+    cv_hi = 0;
+    cv_lo = 0;
+    for (int i = 63; i >= 0; i--) {
+        // the remainder one bit to the left, the next bit of n into it
+        rh = (rh << 1) | (rl >> 31);
+        rl = rl << 1;
+        if (i >= 32) rl = rl | ((nh >> (i - 32)) & 1);
+        else rl = rl | ((nl >> i) & 1);
+        if (rh > dh || (rh == dh && rl >= dl)) {
+            if (rl < dl) rh--;
+            rl = rl - dl;
+            rh = rh - dh;
+            if (i >= 32) cv_hi = cv_hi | (1u << (i - 32));
+            else cv_lo = cv_lo | (1u << i);
+        }
+    }
+}
+
 // the left constant (type lt, bits lh:ll) <operator op> the constant computed last: two integers as integers (of 32
-// bits), else both in the common type of floating point
+// bits; of 64 with a long long, in two words), else both in the common type of floating point
 void cv_apply(int op, int lt, unsigned lh, unsigned ll) {
     int c = pool[toks[op].start], rt = cv_type;
     unsigned rh = cv_hi, rl = cv_lo;
     if (!float_type(lt) && !float_type(rt)) {
-        if (wide_int(lt) || wide_int(rt)) err_name(op, ": a long long in a constant of floating point (a cast first)");
+        if (wide_int(lt) || wide_int(rt)) {
+            int t = TY_I64;
+            if (lt == TY_U64 || rt == TY_U64) t = TY_U64;
+            cv_convert(t);
+            rh = cv_hi;
+            rl = cv_lo;
+            cv_type = lt;
+            cv_hi = lh;
+            cv_lo = ll;
+            cv_convert(t);
+            lh = cv_hi;
+            ll = cv_lo;
+            if (c == '+') {
+                cv_lo = ll + rl;
+                cv_hi = lh + rh;
+                if (cv_lo < ll) cv_hi++;
+            } else if (c == '-') {
+                cv_lo = ll - rl;
+                cv_hi = lh - rh;
+                if (ll < rl) cv_hi--;
+            } else if (c == '*') {
+                cv_mul32(ll, rl);
+                cv_hi = cv_hi + ll * rh + lh * rl;
+            } else {
+                // / toward 0, as C: the magnitudes divided, the sign of the quotient negative when one of them is
+                if ((rh | rl) == 0) err_here("division by 0");
+                int minus = 0;
+                if (t == TY_I64 && (lh & 0x80000000) != 0) {
+                    minus = 1;
+                    lh = ~lh;
+                    if (ll == 0) lh++;
+                    ll = ~ll + 1;
+                }
+                if (t == TY_I64 && (rh & 0x80000000) != 0) {
+                    minus = !minus;
+                    rh = ~rh;
+                    if (rl == 0) rh++;
+                    rl = ~rl + 1;
+                }
+                cv_div64(lh, ll, rh, rl);
+                if (minus) {
+                    cv_hi = ~cv_hi;
+                    if (cv_lo == 0) cv_hi++;
+                    cv_lo = ~cv_lo + 1;
+                }
+            }
+            cv_type = t;
+            return;
+        }
         int t = TY_I32;
         if (lt == TY_U32 || rt == TY_U32) t = TY_U32;
         if (c == '/' && rl == 0) err_here("division by 0");
@@ -6423,6 +6531,13 @@ void wide_value(int want, int k) {
         return;
     }
     int neg = is_op("-") && toks[token + 1].kind == TK_NUMBER && toks[token + 1].wide;
+    if (!number_alone(token + neg) && wide_ahead()) {
+        // a constant with a long long in it (1000L * 1000L where long has 64 bits): computed in 64 bits
+        typed_const(want, k);
+        wide_low = cv_lo;
+        wide_high = cv_hi;
+        return;
+    }
     if (neg) token++;
     if (toks[token].kind == TK_NUMBER && toks[token].wide) {
         unsigned v = (unsigned)toks[token].value, high = (unsigned)toks[token].high;
@@ -10778,9 +10893,10 @@ int type_words_in_body(int k) {
                 two = 0;
                 n += block_slots_beyond(k);
             }
-            // (a typedef of long long and the word double count as both words long: the second slot and one to align)
+            // (a typedef of long long, the word double and a long alone where it has 64 bits count as both words
+            // long: the second slot and one to align)
             int d = find_typedef(k);
-            int as_long = tok_is(k, "double") || (d >= 0 && wide_type(typedef_type[d]));
+            int as_long = tok_is(k, "double") || (d >= 0 && wide_type(typedef_type[d])) || lone_wide_long(k);
             if (tok_is(k, "long") || as_long) {
                 n++;
                 two = 1;
@@ -15323,6 +15439,7 @@ void mark_reached(int m) {
                 if (tok_is(k, "long") && (tok_is(k + 1, "long") || ((tok_is(k + 1, "unsigned") ||
                     tok_is(k + 1, "signed") || tok_is(k + 1, "int")) && tok_is(k + 2, "long"))))
                     program_wide = 1;
+                if (lone_wide_long(k)) program_wide = 1;
                 for (int i = 0; i < n && !program_wide; i++) {
                     if (toks_same(names[i], k)) program_wide = 1;
                 }
@@ -17443,8 +17560,10 @@ int main() {
     get_args();
     read_source();
     lex();
-    if (gui && !windows()) fail(gui_line, "#pragma subsystem windows: only for a program for Windows");
-    if (resource_count > 0 && !windows()) fail(resource_line, "#pragma resource: only for a program for Windows");
+    if (gui && !windows()) 
+        fail(gui_line, "#pragma subsystem windows: only for a program for Windows");
+    if (resource_count > 0 && !windows()) 
+        fail(resource_line, "#pragma resource: only for a program for Windows");
     if (make_dll && target != TARGET_WINDOWS && target != TARGET_X64 && target != TARGET_ARM64 &&
         target != TARGET_WINDOWS_ARM)
         fail(max1(dll_line), "#pragma dll: a DLL only for Windows (windows-x86, -x64, -arm, -arm64)");

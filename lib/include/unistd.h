@@ -15,7 +15,7 @@
 #define SEEK_END 2
 
 typedef int ssize_t;
-typedef int off_t;
+typedef long off_t;
 
 #define open un_open
 #define read un_read

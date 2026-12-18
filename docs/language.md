@@ -39,10 +39,11 @@ as on Windows.
   left-hand side of `=`; a parameter `struct key tab[]` is a pointer, as `struct key *tab`. `&g`,
   `&nodes[i]`, `&p->value`, and `&text[i]` take addresses, and `sizeof(struct node)` yields a constant byte size. Board
   registers can use a `struct` pointer such as `struct uart *u = (struct uart *)0x60000000;`.
-- **`long`** (also `long int`, `unsigned long`, and the suffixes `L` and `UL`) is an `int` or `unsigned` on the
-  targets where C gives it 32 bits: Windows, the 32-bit targets, the boards, and WebAssembly. On `linux-x64`,
-  `linux-arm64`, and macOS, C gives `long` 64 bits; there cbelle reports an error (write `int` or `long long`), so
-  every target gets the result gcc gives.
+- **`long`** (also `long int`, `unsigned long`, and the suffixes `L` and `UL`) works as in C: it is an `int` or
+  `unsigned` on the targets where C gives it 32 bits (Windows, the 32-bit targets, the boards, and WebAssembly) and a
+  `long long` or `unsigned long long` of 64 bits on `linux-x64`, `linux-arm64`, and macOS, where `__LP64__` is
+  defined. There `%ld` reads 64 bits in `printf` and `scanf`, `LONG_MAX` is 9223372036854775807, and `strtol`,
+  `atol`, `labs`, `ftell`, and `lseek` return a `long`. `long_test.c` matches gcc on every target.
 - **`short`** (also `short int` and `unsigned short`) has 2 bytes and works as an array element and behind a
   pointer on every target: `short a[10]`, `unsigned short ports[] = {80, 443}`, `short *p`, global and local. A
   `short` reads as an `int` with sign extension, an `unsigned short` with zero extension; a store keeps the low 16
@@ -411,8 +412,6 @@ as on Windows.
   are lost`); a cast (`(int)x`) marks it as intended. As an array subscript and in `p + n` the low half counts
   (pointers have 32 bits). `mix64_test.c` matches gcc on every target with `long long`.
 - **Stricter rules than C:**
-  - `long` is `int` where C gives it 32 bits; on `linux-x64`, `linux-arm64`, and macOS (64 bits in C) it is an error;
-    write `int` or `long long`.
   - A local variable cannot hide an `enum` constant or a `typedef` name (C allows both). It does hide a global
     variable, a function and a local of an outer block up to the end of its block, as in C.
   - Pointer arithmetic requires the pointer first and an `int` or `unsigned` operand (`p + n`, `p - n`, `p += n`,
@@ -424,8 +423,7 @@ as on Windows.
   - Decimal literals above 2147483647 are rejected (above 9223372036854775807 without `ULL` on x86, x64, ARM64 and
     WebAssembly).
   - Hex literals from `0x80000000` upward have type `unsigned` as in C, as do literals with `u` or `U` (`0xCCu`,
-    `3000000000u`). On x86, x64, ARM64 and WebAssembly, values above 32 bits have type `unsigned long long`. `L` and
-    `UL` work where `long` has 32 bits.
+    `3000000000u`). On x86, x64, ARM64 and WebAssembly, values above 32 bits have type `unsigned long long`.
   - `\x` takes exactly two hex digits (C takes any number, so `\x41B` would be one character there).
 
 ## Known limitations

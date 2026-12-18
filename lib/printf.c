@@ -580,6 +580,11 @@ int pf_format(const char *pf_f, va_list pf_ap) {
             }
         } else if (*pf_f == 'l') {
             pf_f++;
+#if defined(__LP64__)
+            // %ld: a long has 64 bits on Linux and macOS of 64 bits (only a program with them has a long)
+            if (__cbelle_wide)
+                pf_size = 8;
+#endif
             if (*pf_f == 'l') {
                 pf_size = 8;
                 pf_f++;

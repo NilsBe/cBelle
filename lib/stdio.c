@@ -34,13 +34,8 @@ int puts(const char *sd_s) {
 #endif
 #define SD_BUF 512
 
-// the place in a file (fseek, ftell): a long, an int where long would have 64 bits (Linux and macOS of 64 bits:
-// cbelle has long only where it has 32)
-#if !defined(_WIN32) && (defined(__x86_64__) || defined(__aarch64__))
-#define SD_LONG int
-#else
+// the place in a file (fseek, ftell): a long (64 bits on Linux and macOS of 64 bits, the files of 32 bits there too)
 #define SD_LONG long
-#endif
 
 struct sd_file {
     int sd_handle;  // the handle of con_file_open
@@ -373,7 +368,7 @@ int fseek(FILE *sd_f, SD_LONG sd_offset, int sd_whence) {
     sd_f->sd_at = 0;
     sd_f->sd_len = 0;
     sd_f->sd_back = 0;
-    if (con_fd_seek(sd_f->sd_handle, sd_offset, sd_whence) < 0) return -1;
+    if (con_fd_seek(sd_f->sd_handle, (int)sd_offset, sd_whence) < 0) return -1;
     sd_f->sd_eof = 0;
     return 0;
 #else

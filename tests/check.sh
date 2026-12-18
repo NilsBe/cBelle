@@ -228,7 +228,16 @@ set +e
 set -e
 tr -d '\r' < tests/mix64_test.out | cmp - "$T/mix64.gcc"
 [ "$G" = "42" ] || { echo "mix64_test with gcc: exit code $G, 42 wanted"; exit 1; }
+echo "   long_test.c (long as in C: 64 bits on linux-x64, 32 on linux-x86) for both: its .out, that of gcc"
+gcc -funsigned-char -fwrapv -w -o "$T/long_gcc" tests/long_test.c
+set +e
+"$T/long_gcc" > "$T/long.gcc"; G=$?
+set -e
+tr -d '\r' < tests/long_test.out | cmp - "$T/long.gcc"
+[ "$G" = "42" ] || { echo "long_test with gcc: exit code $G, 42 wanted"; exit 1; }
 for t in linux-x64:l6 linux-x86:lx; do
+    "$T/cbelle_a" tests/long_test.c "$T/long_${t#*:}" --target ${t%:*} -I lib/linux/ -I lib/
+    chmod +x "$T/long_${t#*:}"
     "$T/cbelle_a" tests/mix64_test.c "$T/mix64_${t#*:}" --target ${t%:*} -I lib/linux/ -I lib/ > /dev/null
     chmod +x "$T/mix64_${t#*:}"
     "$T/cbelle_a" tests/longlong_calls_test.c "$T/llcalls_${t#*:}" --target ${t%:*} -I lib/linux/ -I lib/
@@ -246,6 +255,11 @@ if [ -e /lib64/ld-linux-x86-64.so.2 ] && [ "$(uname -m)" = "x86_64" ]; then
     set -e
     cmp "$T/mix64.gcc" "$T/mix64.l6"
     [ "$C" = "42" ] || { echo "mix64_test for linux-x64: exit code $C, 42 wanted"; exit 1; }
+    set +e
+    "$T/long_l6" > "$T/long.l6"; C=$?
+    set -e
+    cmp "$T/long.gcc" "$T/long.l6"
+    [ "$C" = "42" ] || { echo "long_test for linux-x64: exit code $C, 42 wanted"; exit 1; }
 fi
 if [ -e /lib/ld-linux.so.2 ] && [ "$(uname -m)" = "x86_64" -o "$(uname -m)" = "i686" ]; then
     set +e
@@ -258,6 +272,11 @@ if [ -e /lib/ld-linux.so.2 ] && [ "$(uname -m)" = "x86_64" -o "$(uname -m)" = "i
     set -e
     cmp "$T/mix64.gcc" "$T/mix64.lx"
     [ "$C" = "42" ] || { echo "mix64_test for linux-x86: exit code $C, 42 wanted"; exit 1; }
+    set +e
+    "$T/long_lx" > "$T/long.lx"; C=$?
+    set -e
+    cmp "$T/long.gcc" "$T/long.lx"
+    [ "$C" = "42" ] || { echo "long_test for linux-x86: exit code $C, 42 wanted"; exit 1; }
     if gcc -m32 -funsigned-char -fwrapv -w -o "$T/longlong_gcc32" tests/longlong_test.c 2> /dev/null; then
         set +e
         "$T/longlong_gcc32" > "$T/longlong.gcc32"; G=$?
@@ -310,9 +329,10 @@ if [ -n "$A64_RUN" ]; then
 else
     echo "   (translated only)"
 fi
-echo "   linux-arm64: longlong_calls_test.c and mix64_test.c, the output of gcc"
+echo "   linux-arm64: longlong_calls_test.c, mix64_test.c and long_test.c, the output of gcc"
 "$T/cbelle_a" tests/mix64_test.c "$T/mix64_l8" --target linux-arm64 -I lib/linux/ -I lib/ > /dev/null
-chmod +x "$T/mix64_l8"
+"$T/cbelle_a" tests/long_test.c "$T/long_l8" --target linux-arm64 -I lib/linux/ -I lib/
+chmod +x "$T/mix64_l8" "$T/long_l8"
 if [ -n "$A64_RUN" ]; then
     R=""
     [ "$A64_RUN" = "run" ] || R="$A64_RUN"
@@ -321,6 +341,11 @@ if [ -n "$A64_RUN" ]; then
     set -e
     cmp "$T/mix64.gcc" "$T/mix64.l8"
     [ "$C" = "42" ] || { echo "mix64_test for linux-arm64: exit code $C, 42 wanted"; exit 1; }
+    set +e
+    $R "$T/long_l8" > "$T/long.l8"; C=$?
+    set -e
+    cmp "$T/long.gcc" "$T/long.l8"
+    [ "$C" = "42" ] || { echo "long_test for linux-arm64: exit code $C, 42 wanted"; exit 1; }
 fi
 "$T/cbelle_a" tests/longlong_calls_test.c "$T/llcalls_l8" --target linux-arm64 -I lib/linux/ -I lib/
 chmod +x "$T/llcalls_l8"

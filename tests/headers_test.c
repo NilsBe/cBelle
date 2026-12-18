@@ -47,8 +47,14 @@ void kr_library() {
     div_t q = div(-17, 5);
     ldiv_t lq = ldiv(1000000, 7);
     printf("div %d %d ldiv %d %d labs %d\n", q.quot, q.rem, (int)lq.quot, (int)lq.rem, (int)labs(-100000));
+#if defined(__LP64__)
+    // a long of 64 bits: its high halves, the same numbers as those of 32 bits
+    printf("short %d %d %d long %d %d %u\n", SHRT_MIN, SHRT_MAX, USHRT_MAX, (int)(LONG_MIN >> 32),
+           (int)(LONG_MAX >> 32), (unsigned)(ULONG_MAX >> 32));
+#else
     printf("short %d %d %d long %d %d %u\n", SHRT_MIN, SHRT_MAX, USHRT_MAX, (int)LONG_MIN, (int)LONG_MAX,
            (unsigned)ULONG_MAX);
+#endif
     ptrdiff_t d = &v[5] - &v[1];
     assert(d == 4);
     assert(sizeof(char) == 1);

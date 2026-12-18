@@ -1,0 +1,15 @@
+long bits as the target has them: 1
+small 1000000
+product 10000000000, mask 1099511627775 ffffffffff, negative -5000000000
+table 1 -2 6000000000
+a 3000000000, b 9000000007, b / 7 1285714286, b % 1000 7
+u 18000000000000000000, u >> 3 2250000000000000000, shifted abcd000000000
+twice -6000000000
+mixed 2999999993, widened 4000000000, i < a 1
+account 1 9000000005 x
+arr 3000000000 9000000000, p[1] 9000000000, p - arr 1
+sscanf -6000000000 17
+strtol -1234, atol 99, labs 77
+ldiv 3 2
+LONG_MAX at least 2^31-1: 1, at most 2^63-1: 1
+failures 0

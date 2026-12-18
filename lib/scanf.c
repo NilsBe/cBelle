@@ -240,6 +240,13 @@ int sc_integer(struct sc_input *sc_in, int sc_conv, int sc_width, int sc_size, v
         sc_high = ~sc_high;
         if (sc_v == 0) sc_high++;
     }
+#if defined(__LP64__)
+    // %ld: a long has 64 bits on Linux and macOS of 64 bits (only a program with them has a long)
+    if (__cbelle_wide) {
+        if (sc_size == 1)
+            sc_size = 2;
+    }
+#endif
     if (sc_size >= 2) {
 #if defined(__x86_64__) || defined(__aarch64__) || defined(__i386__) || defined(__wasm__)
         if (__cbelle_wide) *(unsigned long long *)sc_dest = (unsigned long long)sc_high << 32 | sc_v;

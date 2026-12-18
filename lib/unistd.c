@@ -70,9 +70,9 @@ int un_write(int un_fd, const void *un_buf, int un_n) {
 
 // the place in un_fd un_offset bytes from its start (SEEK_SET), the place now (SEEK_CUR) or its end (SEEK_END): the
 // new place, -1 on an error
-int un_lseek(int un_fd, int un_offset, int un_whence) {
+long un_lseek(int un_fd, long un_offset, int un_whence) {
 #ifdef CON_FILES
-    int un_place = con_fd_seek(un_handle(un_fd), un_offset, un_whence);
+    int un_place = con_fd_seek(un_handle(un_fd), (int)un_offset, un_whence);
     if (un_place < 0) errno = 29;
     return un_place;
 #else
