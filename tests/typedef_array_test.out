@@ -4,3 +4,7 @@ state 5 42 x -3 42
 diagonal 0 3 4 0
 calls 3
 sizeof 24 16 4 16 24 16 48
+pointer 63 55 7 3
+pointer local o 4 3
+steps 24 16
+rows 19 14

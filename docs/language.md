@@ -56,14 +56,15 @@ as on Windows.
   `short *`. `sizeof(c)` is 1 and `sizeof(s)` is 2. The debugger shows them. `char` is unsigned (as with
   `-funsigned-char`); `signed char` (and `int8_t` of `<stdint.h>`) is a byte with a sign, as a variable, pointer,
   array, field and cast (`(signed char)200` is -56); `signed int`, `signed short` and plain `signed` work too.
-- **Arrays of more dimensions** (`int m[3][4]`, `short cube[2][3][4]`, `char names[3][8]`, `struct p grid[2][3]`)
-  work as globals, locals, and `static` variables on every target. `m[i][j]` is element `i * 4 + j`, and `m[i]` is
-  the address of its row (an `int *`). Initializers follow C, with inner braces (`{{1, 2}, {3}}`, the rest of a row
-  is 0) or flat; a string fills a row of `char` (`char names[3][8] = {"one", "two"}`), and the first size may be
-  left open when values follow (`int m[][2] = {...}`). A parameter `int m[][4]` (or `int m[3][4]`) is a pointer that
-  knows the sizes; `int a[]` as a parameter is an `int *`. `sizeof m` gives all elements and `sizeof m[0]` one row.
-  Not supported yet: as a `struct` field. The map has all sizes (`i32[3][4]`); the debugger shows the rows
-  (`[[1, 2, 3, 4], ...]`) and evaluates `m[1][2]`.
+- **Arrays of more dimensions** (`int m[3][4]`, `short cube[2][3][4]`, `char names[3][8]`, `struct p grid[2][3]`) work
+  as globals, locals, and `static` variables on every target. `m[i][j]` is element `i * 4 + j`, and `m[i]` is the
+  address of its row (an `int *`). Initializers follow C, with inner braces (`{{1, 2}, {3}}`, the rest of a row is 0) or
+  flat; a string fills a row of `char` (`char names[3][8] = {"one", "two"}`), and the first size may be left open when
+  values follow (`int m[][2] = {...}`). A parameter `int m[][4]` (or `int m[3][4]`) is a pointer that knows the sizes;
+  `int a[]` as a parameter is an `int *`. `sizeof m` gives all elements and `sizeof m[0]` one row. The name alone is a
+  pointer to its rows, as in C: `m + 2` steps over two rows, `*(m + 2)` is row 2, so `*(*(m + 2) + 3)` is `m[2][3]` (K&R
+  5.9); `&m[1]` points to a row, `&a` of an array to the whole array. Not supported yet: as a `struct` field. The map
+  has all sizes (`i32[3][4]`); the debugger shows the rows (`[[1, 2, 3, 4], ...]`) and evaluates `m[1][2]`.
 - **`struct` as a value and `union`**: `a = b;`, `*p = *q;`, `a[i] = x;`, and `struct p y = x;` copy the whole
   `struct` (the types must match). `union u { unsigned w; char b[4]; };` places every field at offset 0 and is as
   large as its largest field; otherwise it works like a `struct`. As a parameter (`int f(struct p x)`) the function
@@ -310,11 +311,12 @@ as on Windows.
   `POINT`, including in the map. Typedef names work in declarations, parameters, return types, casts like `(DWORD)x`,
   and `sizeof(POINT)`. Chained typedefs (`typedef DWORD WORD32;`) and identical redefinitions are allowed. A typedef of
   an array (`typedef int jmp_buf[6];`) makes every declaration with it an array of that size (global, local, `static`,
-  `extern`, a field; a parameter becomes a pointer to the first element, as in C); one size, elements `int`, `unsigned`,
-  `char`, `short`, `long long` or a `struct`. A typedef in a function lasts to the end of its block and hides an outer
-  one of the same name, as in C (a typedef with struct fields must stay at top level). Typedefs of functions are not
-  supported; `LPSTR *p` is a pointer to a pointer. The map records the underlying type (such as `unsigned` rather than
-  `DWORD`). `unsigned char` matches `char`, which is unsigned in cBelle.
+  `extern`, a field; a parameter becomes a pointer to the first element, as in C; `jmp_buf *p` is a pointer to the whole
+  array, `(*p)[i]` its element, `&env` its address); one size, elements `int`, `unsigned`, `char`, `short`, `long long`
+  or a `struct`. A typedef in a function lasts to the end of its block and hides an outer one of the same name, as in C
+  (a typedef with struct fields must stay at top level). Typedefs of functions are not supported; `LPSTR *p` is a
+  pointer to a pointer. The map records the underlying type (such as `unsigned` rather than `DWORD`). `unsigned char`
+  matches `char`, which is unsigned in cBelle.
 - **`extern`:** `extern int counter;`, `extern char text[];`, `extern struct p g;` (also inside a function) declare a
   variable defined elsewhere in the program (a single C file), with the same type, so it may be used above its
   definition. `extern int f(int x);` is a prototype. A missing definition or one of a different type is an error.

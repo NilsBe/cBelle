@@ -1,7 +1,7 @@
-// cBelle: arrays of more dimensions (plan_sprache.md B4) on every target, with the console functions all have:
-// global, local and static, with values in { } and flat, an open first size, rows as pointers, parameters int m[][4],
-// sizeof, arrays of chars, shorts and structs. Each line is a check; gcc -m32 -funsigned-char -fwrapv prints the same
-// lines (matrix_test.out).
+// cBelle: arrays of more dimensions (plan_sprache.md B4) on every target, with the console functions all have: global,
+// local and static, with values in { } and flat, an open first size, rows as pointers, parameters int m[][4], sizeof,
+// arrays of chars, shorts and structs; the name as a pointer to its rows, *(*(a + 2) + 7) (K&R 5.9). Each line is a
+// check; gcc -m32 -funsigned-char -fwrapv prints the same lines (matrix_test.out).
 #include "console.c"
 
 void show(char *tag, int a, int b) {
@@ -52,6 +52,14 @@ int first(int a[]) {
 
 void print_name(char s[]) {
     println(s);
+}
+
+// row r of m through the pointer to the rows: *(m + r), m + r a pointer to row r
+int row_total(int m[][4], int r) {
+    int s = 0;
+    for (int j = 0; j < 4; j++)
+        s += (*(m + r))[j];
+    return s;
 }
 
 int counter() {
@@ -127,5 +135,25 @@ int main() {
     int i = 1, j = 2;
     m[i][j] = m[i - 1][j - 1] * 10;
     show("index", m[1][2], m[i][j - 2]);
+
+    // the name as a pointer to its rows (K&R 5.9): a + 2 steps over two rows, *(a + 2) is that row
+    show("*(*(grid + 2) + 3)", *(*(grid + 2) + 3), **grid);
+    show("(grid + 1)[1][2]", (grid + 1)[1][2], (*(grid + 1))[2]);
+    show("row_total", row_total(grid, 2), row_total(grid + 1, 1));
+    show("rows apart", (grid + 3) - grid, (char *)(grid + 1) - (char *)grid);
+    show("deep", *(*(*(deep + 1) + 1) + 0), (*(deep[1] + 1))[1]);
+    show("deep apart", (char *)(deep + 1) - (char *)deep, (char *)(deep[0] + 1) - (char *)deep[0]);
+    show("cube", *(*(*(cube + 1) + 2) + 3), sizeof(*cube));
+    show("sizeof *", sizeof(*grid), sizeof(**grid));
+    print_name(*(names + 2));
+    print_name(*(names + 1) + 1);
+    show("pts", (*(pts + 1) + 2)->x, (*(pts + 1))[2].y);
+    *(*(grid + 1) + 3) = -7;
+    (*(grid + 2))[0] = -8;
+    (*(grid + 2))[0] *= 2;
+    show("store", grid[1][3], grid[2][0]);
+    int *g2 = *(grid + 2);
+    show("*(grid + 2)", g2[1], *(grid + 1) == grid[1]);
+    show("&grid[1]", (&grid[1])[1][1], &grid[1] == grid + 1);
     return 0;
 }

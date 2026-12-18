@@ -1,6 +1,7 @@
 typedef int buffer[4];
 buffer *p;
 int main() {
-    return 0;
+    int x = p;
+    return x;
 }
-// expect: (2): a pointer to the typedef of an array is not there
+// expect: (4): x: int wanted, int (*)[4] given

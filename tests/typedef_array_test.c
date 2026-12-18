@@ -1,7 +1,7 @@
 // typedef_array_test.c: the typedef of an array (typedef int jmp_buf[6]): a global, a local, several behind one type,
 // with values, a field of a struct, a parameter (a pointer to the first element), extern, static in a function,
-// sizeof, of char, short, long long and structs, a typedef of such a typedef. Output typedef_array_test.out, the same
-// as gcc.
+// sizeof, of char, short, long long and structs, a typedef of such a typedef; a pointer to it (buffer *p, &a: K&R B8,
+// jmp_buf *). Output typedef_array_test.out, the same as gcc.
 #include <stdio.h>
 
 typedef int buffer[6];
@@ -34,6 +34,16 @@ int sum(buffer b) {
     return total;
 }
 
+buffer *gp = &h;
+
+// a pointer to the array: (*p)[i], p[0][i], p + 1 steps over the whole array
+int sum_at(buffer *p, int n) {
+    int total = 0;
+    for (int k = 0; k < n; k++)
+        for (int i = 0; i < 6; i++) total += p[k][i];
+    return total + (*p)[0];
+}
+
 int count_calls() {
     static buffer calls;
     calls[0]++;
@@ -64,5 +74,16 @@ int main() {
     printf("calls %d\n", count_calls());
     printf("sizeof %d %d %d %d %d %d %d\n", (int)sizeof(buffer), (int)sizeof(name16), (int)sizeof(pair), (int)sizeof(line),
            (int)sizeof a, (int)sizeof title, (int)sizeof(struct state));
+
+    buffer *pa = &a, *pb;
+    name16 *pn = &local_name;
+    line *pl = &diagonal;
+    pb = &b;
+    (*pa)[2] = 50;
+    printf("pointer %d %d %d %d\n", sum(*pa), sum_at(pb, 1), sum_at(gp, 1), (*gp)[2]);
+    printf("pointer %s %c %d %d\n", *pn, (*pn)[1], (*pl)[1].y, pl[0][1].x);
+    printf("steps %d %d\n", (int)((char *)(pa + 1) - (char *)pa), (int)((char *)(pn + 1) - (char *)pn));
+    int m[2][6] = {{1, 1, 1, 1, 1, 1}, {2, 2, 2, 2, 2, 2}};
+    printf("rows %d %d\n", sum_at(m, 2), sum_at(m + 1, 1));
     return 0;
 }

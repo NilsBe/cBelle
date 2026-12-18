@@ -852,6 +852,8 @@ enum { TK_NAME = 0, TK_NUMBER = 1, TK_STRING = 2, TK_OP = 3, TK_EOF = 4, TK_PRAG
 // a word, its value with zeros above it: each store narrows it
 // (& 0xFF, & 0xFFFF), a load of a short gives its sign; its value is an int (value_type), as C widens it.
 // TY_FUNC + n: a pointer to a function of signature n (sig_ret, sig_count, sig_first; one number for each signature).
+// TY_ROW + n: a pointer to a row of an array of more dimensions (int a[10][20]: a, a + 2 point to rows of 20 int; K&R
+// 5.9), row n of row_flat, row_md, row_nd; only a value (no variable has it), it goes to its flat pointer (row_flat).
 // TY_PVOID: void *, a pointer to nothing known: it goes to every pointer to data and back without a cast, as in C, and
 // takes no *, [i], -> and no arithmetic (a cast first); TY_VOIDB: "void" in front of its "*", the base of a
 // declaration only (a declarator makes it TY_PVOID).
@@ -859,7 +861,7 @@ enum { TY_NONE = 0, TY_NUMBER = 1, TY_I32 = 2, TY_U32 = 3, TY_PCHAR = 4, TY_PINT
        TY_U64 = 8, TY_PI64 = 9, TY_PU64 = 10, TY_N64 = 11, TY_TCHARP = 12, TY_I16 = 13, TY_U16 = 14, TY_PI16 = 15,
        TY_PU16 = 16, TY_U8 = 17, TY_PVOID = 18, TY_VOIDB = 19, TY_I8 = 20,
        TY_PI8 = 21, TY_F32 = 22, TY_F64 = 23, TY_PF32 = 24, TY_PF64 = 25, TY_SPTR = 1000, TY_SVAL = 2000,
-       TY_FUNC = 3000, TY_DEEP = 65536 };
+       TY_FUNC = 3000, TY_ROW = 60000, TY_DEEP = 65536 };
 enum { MESSAGE_ROOM = 1024 };
 char *source = 0;
 int source_length = 0, source_room = 0;     // source_room: its bytes (the text of a macro goes behind the files)
@@ -1015,7 +1017,12 @@ int has_struct(int t) {
 
 // a pointer to a function (int (*f)(int, int))
 int is_func_ptr(int t) {
-    return t >= TY_FUNC && t < TY_DEEP;
+    return t >= TY_FUNC && t < TY_ROW;
+}
+
+// a pointer to a row of an array of more dimensions (TY_ROW + n)
+int is_row(int t) {
+    return t >= TY_ROW && t < TY_DEEP;
 }
 
 // The signatures of the pointers to functions: n has the type sig_ret[n] of its value and sig_count[n] parameters of
@@ -1059,7 +1066,7 @@ int struct_of(int t) {
 int is_pointer(int t) {
     return t == TY_PCHAR || t == TY_PINT || t == TY_PU32 || t == TY_PI64 || t == TY_PU64 || t == TY_PI16 ||
            t == TY_PU16 || t == TY_PVOID || t == TY_PI8 || t == TY_PF32 || t == TY_PF64 || is_struct_ptr(t) ||
-           is_func_ptr(t) || t >= TY_DEEP;
+           is_func_ptr(t) || is_row(t) || t >= TY_DEEP;
 }
 
 // short *, unsigned short *: an element of 2 bytes
@@ -1154,7 +1161,13 @@ const char *type_name(int t) {
     return "void";
 }
 
+void msg_row(int t);
+
 void msg_type(int t) {
+    if (is_row(t)) {
+        msg_row(t);
+        return;
+    }
     if (t >= TY_DEEP) {
         // char **: char * and a star
         msg_type(t - TY_DEEP);
@@ -4721,8 +4734,10 @@ int parse_long(int sign) {
 // cbelle), "short" and "unsigned short" (TY_I16, TY_U16; also with int behind it), "struct name" (TY_SVAL + its
 // number), the name of a typedef (its type), "enum ..." (an int); with allow_void also "void" (TY_NONE)
 // an array follows: "[" at the token, or the base is a typedef of an array
+int row_decl_name = -1;     // the name of a pointer to the typedef of an array (jmp_buf *p): no array itself
+
 int array_next() {
-    return is_op("[") || tdim > 0;
+    return is_op("[") || (tdim > 0 && row_decl_name != token - 1);
 }
 
 int parse_enum_type();
@@ -4872,9 +4887,21 @@ int func_declarator(int ret) {
 
 // the type of a declarator with the words base (parse_base): with its "*" a pointer, each further "*" a pointer to
 // it. A typedef of a pointer is one already (LPSTR *p: a pointer to a pointer). "(*f)(int)": a pointer to a function.
+int typedef_row(int base);
+
 int declarator_type(int base) {
-    if (tdim > 0 && is_op("*")) err_here("a pointer to the typedef of an array is not there");
     fp_close = -1;
+    if (tdim > 0 && is_op("*")) {
+        // jmp_buf *p: a pointer to the array of the typedef, a pointer to a row of its size (K&R B8)
+        int t = typedef_row(base);
+        token++;
+        while (is_op("*")) {
+            token++;
+            t = t + TY_DEEP;
+        }
+        row_decl_name = token;
+        return t;
+    }
     int t = plain_declarator(base);
     if (is_op("(") && tok_is(token + 1, "*")) return func_declarator(t);
     return t;
@@ -4953,8 +4980,11 @@ int element_type(int t) {
 }
 
 // what *p gives for a pointer p: struct n for a pointer to it, else the element (element_type)
+int row_target(int t);
+
 int pointed_to(int t) {
     if (t == TY_PVOID) void_no_element();
+    if (is_row(t)) return row_target(t);
     if (t >= TY_DEEP) return t - TY_DEEP;
     if (has_struct(t)) return struct_val(struct_of(t));
     return element_type(t);
@@ -4964,8 +4994,13 @@ int pointed_to(int t) {
 int parse_type(int allow_void) {
     int base = parse_base(allow_void);
     if (tdim > 0) {
-        // a parameter of the type of a typedef of an array (void f(jmp_buf env)): a pointer to its first element
-        if (is_op("*")) err_here("a pointer to the typedef of an array is not there");
+        // a parameter of the type of a typedef of an array (void f(jmp_buf env)): a pointer to its first element;
+        // jmp_buf *where a pointer to the array
+        if (is_op("*")) {
+            int t = declarator_type(base);
+            tdim = 0;
+            return t;
+        }
         tdim = 0;
         if (is_struct_val(base)) return struct_ptr(struct_of(base));
         if (base == TY_PCHAR) return TY_PCHAR;
@@ -5853,6 +5888,83 @@ int dims_below(int d, int nd, int i) {
     return p;
 }
 
+// The pointers to rows (TY_ROW + n): the flat pointer row_flat[n] of the array (int a[10][20]: int *), the sizes of
+// the row from dim_list[row_md[n]] on, row_nd[n] of them (a: 20, one). The same row has the same number.
+int *row_flat = 0, *row_md = 0, *row_nd = 0;
+int row_total = 0;
+
+// the type of a pointer to a row of nd sizes from dim_list[md] on, of the elements of flat pointer flat
+int row_type(int flat, int md, int nd) {
+    for (int i = 0; i < row_total; i++) {
+        if (row_flat[i] != flat || row_nd[i] != nd) continue;
+        int same = 1;
+        for (int j = 0; j < nd; j++) {
+            if (dim_list[row_md[i] + j] != dim_list[md + j]) same = 0;
+        }
+        if (same) return TY_ROW + i;
+    }
+    row_flat = ensure_room_int(row_flat, row_total);
+    row_md = ensure_room_int(row_md, row_total);
+    row_nd = ensure_room_int(row_nd, row_total);
+    row_flat[row_total] = flat;
+    row_md[row_total] = md;
+    row_nd[row_total] = nd;
+    row_total++;
+    return TY_ROW + row_total - 1;
+}
+
+// a pointer to a row of n elements of flat pointer flat (jmp_buf *p, &a of int a[8]: int (*)[8])
+int row_sized(int flat, int n) {
+    for (int i = 0; i < row_total; i++) {
+        if (row_flat[i] == flat && row_nd[i] == 1 && dim_list[row_md[i]] == n) return TY_ROW + i;
+    }
+    dim_list = ensure_room_int(dim_list, dim_total);
+    dim_list[dim_total] = n;
+    dim_total++;
+    return row_type(flat, dim_total - 1, 1);
+}
+
+// the pointer to the array of the typedef (tdim elements) of type base: jmp_buf *p
+int typedef_row(int base) {
+    int flat = array_type(base);
+    if (base == TY_PCHAR) flat = TY_PCHAR;
+    if (is_struct_val(base)) flat = struct_ptr(struct_of(base));
+    return row_sized(flat, tdim);
+}
+
+// the flat pointer of row pointer t (int (*)[20]: int *): where it goes as a value (an argument, an assignment)
+int row_decay(int t) {
+    if (is_row(t)) return row_flat[t - TY_ROW];
+    return t;
+}
+
+// what *p of row pointer t gives: the row, an array, as the pointer to its first element (a row of one size: the flat
+// pointer; int (*)[3][4]: int (*)[4])
+int row_target(int t) {
+    int n = t - TY_ROW;
+    if (row_nd[n] == 1) return row_flat[n];
+    return row_type(row_flat[n], row_md[n] + 1, row_nd[n] - 1);
+}
+
+// the bytes of a row (p + 1 steps over them)
+int row_bytes(int t) {
+    int n = t - TY_ROW;
+    return dims_below(row_md[n] - 1, row_nd[n] + 1, 0) * element_size(row_flat[n]);
+}
+
+// int (*)[20] in a message
+void msg_row(int t) {
+    int n = t - TY_ROW, flat = row_flat[n];
+    if (flat == TY_PCHAR) msg_str("char");
+    else msg_type(pointed_to(flat));
+    msg_str(" (*)");
+    for (int j = 0; j < row_nd[n]; j++) {
+        msg_str("[");
+        msg_number(dim_list[row_md[n] + j]);
+        msg_str("]");
+    }
+}
+
 // the sizes behind the first one (the [4][5] behind int m[3]; first: the first one, 0 when it is open, int m[][4]):
 // all into dim_list, their place there; dims_n their number (1: there are none, nothing is stored), dims_inner the
 // product of those behind the first
@@ -5945,7 +6057,7 @@ int block_slots_beyond(int k) {
         }
         if (toks[token].kind != TK_NAME) break;
         token++;
-        if (array_next() || (stars == 0 && is_struct_val(base))) {
+        if (is_op("[") || (tdim > 0 && stars == 0) || (stars == 0 && is_struct_val(base))) {
             int count = 0;
             if (tdim > 0) count = tdim;
             else if (is_op("[")) {
@@ -6689,7 +6801,15 @@ void global_declarator(int base, int line) {
             int got = 0, kind = syms[g].kind;
             if (named > token && (kind == SK_GLOBAL || (kind == SK_ARRAY && is_struct_val(syms[g].type))))
                 got = address_type(syms[g].type);
-            else if (named == token && syms[g].kind == SK_ARRAY && !is_struct_val(syms[g].type)) got = syms[g].type;
+            else if (named == token && syms[g].kind == SK_ARRAY && !is_struct_val(syms[g].type)) {
+                got = syms[g].type;
+                // the name of an array of more dimensions: a pointer to its rows (quad *gp = table;)
+                if (syms[g].ndims > 1) got = row_type(got, syms[g].dims + 1, syms[g].ndims - 1);
+            } else if (named > token && kind == SK_ARRAY) {
+                // &a of an array: a pointer to the whole array (quad *gp = &gq;)
+                if (syms[g].ndims > 1) got = row_type(syms[g].type, syms[g].dims, syms[g].ndims);
+                else got = row_sized(syms[g].type, syms[g].count);
+            }
             if (got == 0 || !token_in(named + 1, "; , "))
                 fail_name(line, k, ": a pointer of the top level takes &g of a global or the name of an array (alone)");
             msg_token_start(k);
@@ -11624,6 +11744,11 @@ int stdcall_pair(int a, int b) {
 // with a long long, an unsigned long long and a number), or an int with an unsigned: an unsigned, as in C; a void *
 // with a pointer to data: a void * (p == q, c ? p : q)
 int common_type(int a, int b, int op) {
+    if (a != b) {
+        // a pointer to a row and another pointer: as its flat pointer
+        a = row_decay(a);
+        b = row_decay(b);
+    }
     if (a == TY_NUMBER || (a == TY_N64 && wide_int(b))) return b;
     if (b == TY_NUMBER || (b == TY_N64 && wide_int(a))) return a;
     int m = wide_mix(a, b);
@@ -11653,6 +11778,9 @@ void check_assign(int want, int got) {
         msg_str(": the function has no value");
         err_msg();
     }
+    // a pointer to a row as its flat pointer (f(a) for void f(int m[][20])), where no pointer to a row is wanted
+    int given = got;
+    if (!is_row(want)) got = row_decay(got);
     if (got == TY_NUMBER && is_pointer(want) && !expr_is_zero) {
         msg_str(": ");
         msg_type(want);
@@ -11705,7 +11833,7 @@ void check_assign(int want, int got) {
         msg_str(": ");
         msg_type(want);
         msg_str(" wanted, ");
-        msg_type(got);
+        msg_type(given);
         msg_str(" given");
         err_msg();
     }
@@ -12223,6 +12351,7 @@ int chain_size = 0;
 int chain_fields = 0;       // the chain has a field (a message names the place by its tokens)
 int chain_end = 0;          // the token behind the chain
 int chain_call = 0;         // the chain ends with a call through a pointer to a function (ops[i](a, b))
+int chain_row = 0;          // the chain ends with a row of an array of more dimensions (g[1]): what & gives, else 0
 int struct_place_ok = 0;    // *p of a pointer to a struct may wait as a place (struct_operand, an assignment)
 
 // the waiting place as an address in eax: the pointer + the index * its size
@@ -12256,6 +12385,7 @@ int postfix(int k, int t, int keep) {
     chain_size = 0;
     chain_fields = 0;
     chain_call = 0;
+    chain_row = 0;
     int first = token, md = 0, nd = 0;
     if (dims_token == k) {
         md = dims_at;
@@ -12285,13 +12415,25 @@ int postfix(int k, int t, int keep) {
         if (is_op("(")) {
             t = call_pointer(t);
             chain_call = 1;
+        } else if (is_op("[") && is_row(t)) {
+            // (a + 1)[i] of a pointer to a row: row i behind it, the address of its first element
+            token++;
+            emit_push();
+            int i = expr();
+            if (i == TY_NONE || is_pointer(i)) err_here("the index is a number");
+            if (float_type(i)) err_index_float(i);
+            if (wide_int(i)) clear_high();
+            expect("]");
+            emit_operator_number('*', 1, (unsigned)row_bytes(t));
+            emit_right_operand();
+            emit_operator('+', 0);
+            t = row_target(t);
         } else if (is_op("[")) {
             if (token > first && !is_pointer(t)) err_here("only a pointer or an array takes an index");
-            int size = index_of(k, t), row = 0, array = t;
+            int size = index_of(k, t), row = 0, array = t, all = nd, used = 1;
             if (nd > 1) {
                 // an array of more dimensions: the index of the element (m[i][j]: i * 4 + j); fewer indices give
                 // the address of the first element of their row
-                int used = 1;
                 while (used < nd && is_op("[")) {
                     emit_operator_number('*', 1, (unsigned)dim_list[md + used]);
                     emit_push();
@@ -12330,9 +12472,12 @@ int postfix(int k, int t, int keep) {
                 t = pointed_to(t);
             }
             if (row > 0) {
-                // a row: the address of its first element, a pointer as the array is
+                // a row: the address of its first element; a row of more sizes a pointer to its rows (int m[2][3][4]:
+                // m[1] an int (*)[4])
                 chain_address();
                 t = array;
+                if (all - used > 1) t = row_type(array, md + used + 1, all - used - 1);
+                chain_row = row_type(array, md + used, all - used);        // &g[1]: int (*)[5]
             }
         } else {
             int arrow = is_op("->");
@@ -12409,6 +12554,8 @@ int postfix(int k, int t, int keep) {
             }
         }
     }
+    // the name of an array of more dimensions alone: a pointer to its rows (int a[10][20]: int (*)[20]), as in C
+    if (nd > 1) t = row_type(t, md + 1, nd - 1);
     chain_end = token;
     if (!keep && chain_size > 0) {
         if (is_struct_val(t)) err_here("a struct gives a value by a field (g.field) or by & (&g)");
@@ -12616,8 +12763,26 @@ int address_of() {
         int alone = !is_op("[") && !is_op(".") && !is_op("->");
         int array = l >= 0 && locals[l].count > 0;
         if (l < 0) array = syms[s].kind == SK_ARRAY && !is_struct_val(syms[s].type);
-        if (alone && array)
-            err_name(k, " is an array: its name is the address already (a, &a[i])");
+        if (alone && array) {
+            // &a of an array: a pointer to the whole array, its address (int a[8]: int (*)[8]; int m[3][4]:
+            // int (*)[3][4]), as in C
+            int flat = 0, count = 0, md = 0, nd = 0;
+            if (l >= 0) {
+                flat = locals[l].type;
+                count = locals[l].count;
+                md = locals[l].dims;
+                nd = locals[l].ndims;
+            } else {
+                flat = syms[s].type;
+                count = syms[s].count;
+                md = syms[s].dims;
+                nd = syms[s].ndims;
+            }
+            emit_name(k, l, s);
+            dims_token = -1;
+            if (nd > 1) return row_type(flat, md, nd);
+            return row_sized(flat, count);
+        }
         if ((l >= 0 && locals[l].slots == 0 && alone) || (l < 0 && syms[s].kind == SK_GLOBAL && alone)) {
             // &x of a local or parameter (its place in the frame), of a global variable (its address)
             if (l >= 0) t = locals[l].type;
@@ -12629,6 +12794,7 @@ int address_of() {
             return p;
         }
         t = postfix(k, emit_name(k, l, s), 1);
+        if (chain_size == 0 && chain_row > 0 && chain_end == token) return chain_row;     // &g[1]: its address
     }
     if (chain_size == 0) err_here("& takes a variable, an element, a field or a struct: &x, &p[i], &p->field, &g");
     if (chain_size == 6) err_here("& is not for a bit field (as in C: its bits have no address of their own)");
@@ -12671,6 +12837,11 @@ int dereference() {
         // *f of a pointer to a function: f itself, as in C ((*f)(x) calls it)
         chain_size = 0;
         return t;
+    }
+    if (is_row(t)) {
+        // *(a + 2) of a pointer to a row: the row, the address of its first element (no code)
+        chain_size = 0;
+        return row_target(t);
     }
     emit_push();
     emit_number(0);
@@ -12797,6 +12968,7 @@ void var_to_second(int var_at) {
 // the bytes of what pointer type t points to (int *, unsigned *: 4; struct name *: the struct; char *: 1)
 int element_size(int t) {
     if (t == TY_PVOID) void_no_element();
+    if (is_row(t)) return row_bytes(t);
     if (is_struct_ptr(t)) {
         struct_known(struct_of(t));
         return sdefs[struct_of(t)].size;
@@ -12854,6 +13026,11 @@ int sizeof_operand() {
         sizeof_operand();
         int t = sizeof_type;
         if (!is_pointer(t)) err_type(token - 1, ": * takes a pointer, not ", t, "");
+        if (sizeof_nd > 1 && sizeof_used < sizeof_nd - 1) {
+            // *a of an array of more dimensions: its first row, as a[0]
+            sizeof_used++;
+            return dims_below(sizeof_md, sizeof_nd, sizeof_used - 1) * element_size(t);
+        }
         sizeof_type = pointed_to(t);
         if (byte_pointer(t) || short_pointer(t)) return element_size(t);
         return value_size(sizeof_type);
@@ -14069,14 +14246,18 @@ int assignment(int as_value, int pre_op) {
     }
     k = token;
     place_parens = parens;
-    if (is_op("*") || (is_op("(") && tok_is(token + 1, "*") && !is_op_at(closing_end(token), "."))) {
-        // *p, (*p): as p[0] ((*p).f: below, as (p + 1)->f)
+    int behind = closing_end(token);
+    if (is_op("*") || (is_op("(") && tok_is(token + 1, "*") && !is_op_at(behind, ".") && !is_op_at(behind, "[") &&
+                       !is_op_at(behind, "->"))) {
+        // *p, (*p): as p[0] ((*p).f, (*pp)[i], (*pp)->f: below, as (p + 1)->f)
         int paren = is_op("(");
         if (paren) token++;
         struct_place_ok = 1;
         t = dereference();
         struct_place_ok = 0;
         if (paren) expect(")");
+        if (chain_size == 0 && !is_func_ptr(t))
+            err_here("a row of an array is no place: its elements are, (*(a + 1))[j] = x, a[1][j] = x");
         if (is_struct_val(t)) {
             // *p = *q of a struct
             chain_address();
